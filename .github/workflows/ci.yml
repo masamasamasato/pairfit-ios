@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: OpenAPI 検証と Models.swift の生成差分チェック
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 依存パッケージを入れる
+        run: pip install pyyaml openapi-spec-validator
+      - name: openapi.yaml を検証
+        run: |
+          python - <<'PY'
+          from openapi_spec_validator import validate
+          from openapi_spec_validator.readers import read_from_filename
+          spec, _ = read_from_filename("Packages/PairFitAPI/Sources/PairFitAPI/openapi.yaml")
+          validate(spec)
+          print("openapi.yaml は OpenAPI として妥当です。")
+          PY
+      - name: Models.swift の生成差分と構文を検証
+        run: python scripts/check_models.py

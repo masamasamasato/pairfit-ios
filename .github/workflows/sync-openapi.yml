@@ -1,0 +1,80 @@
+name: OpenAPI 自動同期
+
+on:
+  repository_dispatch:
+    types: [openapi-updated]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-openapi
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: 最新スキーマから Swift モデルを再生成して PR を作成
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PAYLOAD_SHA: ${{ github.event.client_payload.sha }}
+      PAYLOAD_URL: ${{ github.event.client_payload.openapi_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: pairfit-swagger から最新の openapi.yaml を取得
+        id: fetch
+        run: |
+          set -euo pipefail
+          prefix="https://raw.githubusercontent.com/masamasamasato/pairfit-swagger/"
+          sha="$PAYLOAD_SHA"
+          url="$PAYLOAD_URL"
+          if [ -z "$sha" ]; then
+            sha="$(curl -fsSL -H "Accept: application/vnd.github+json" \
+              https://api.github.com/repos/masamasamasato/pairfit-swagger/commits/main \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::pairfit-swagger のコミット SHA の形式が不正です: $sha"
+            exit 1
+          fi
+          if [ -z "$url" ]; then
+            url="${prefix}${sha}/openapi/openapi.yaml"
+          fi
+          case "$url" in
+            "$prefix"*) ;;
+            *)
+              echo "::error::openapi_url は ${prefix} で始まる URL だけを受け付けます: $url"
+              exit 1
+              ;;
+          esac
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${sha:0:7}" >> "$GITHUB_OUTPUT"
+          OPENAPI_URL="$url" bash scripts/sync-openapi.sh
+
+      - name: 依存パッケージを入れる
+        run: pip install pyyaml openapi-spec-validator
+
+      - name: openapi.yaml を検証
+        run: |
+          python - <<'PY'
+          from openapi_spec_validator import validate
+          from openapi_spec_validator.readers import read_from_filename
+          spec, _ = read_from_filename("Packages/PairFitAPI/Sources/PairFitAPI/openapi.yaml")
+          validate(spec)
+          print("openapi.yaml は OpenAPI として妥当です。")
+          PY
+
+      - name: Models.swift の構文と生成結果を検証
+        run: python scripts/check_models.py
+
+      - name: 差分があれば PR を作成・更新
+        env:
+          SHA: ${{ steps.fetch.outputs.sha }}
+          SHORT_SHA: ${{ steps.fetch.outputs.short_sha }}
+        run: bash scripts/open-sync-pr.sh
