@@ -151,6 +151,41 @@ final class HomeReviewFixTests: XCTestCase {
         XCTAssertEqual(extras, ["new.jpg"])
     }
 
+    func testケース23_親ディレクトリを含む写真名では保存先の外を読み書き削除しないことを確認する() throws {
+        let inputData23 = FileManager.default.temporaryDirectory
+            .appendingPathComponent("spot-safe-\(UUID().uuidString)", isDirectory: true)
+        let store = SpotPhotoStore(directory: inputData23)
+        let outside = inputData23.deletingLastPathComponent()
+            .appendingPathComponent("outside-\(UUID().uuidString).jpg")
+        try Data("secret".utf8).write(to: outside)
+        defer {
+            try? FileManager.default.removeItem(at: inputData23)
+            try? FileManager.default.removeItem(at: outside)
+        }
+        let traversal = "../\(outside.lastPathComponent)"
+        XCTAssertNil(store.safeFileURL(for: traversal))
+        XCTAssertNil(store.image(named: traversal))
+        store.delete(traversal)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8), format: format).image { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        XCTAssertThrowsError(try store.saveJPEG(image, fileName: traversal))
+        XCTAssertEqual(try Data(contentsOf: outside), Data("secret".utf8))
+    }
+
+    func testケース24_旅チャレンジが表示オフのときホーム用のコースを持たないことを確認する() throws {
+        let inputData24 = Self.hiddenChallengeJSON
+        let summary = try JSONDecoder().decode(HomeSummary.self, from: Data(inputData24.utf8))
+        let screen = HomeSummaryMapper.map(summary)
+        XCTAssertNil(screen.journeyCourseID)
+        XCTAssertNil(screen.journeyMyKm)
+        XCTAssertNil(screen.journeyPartnerKm)
+    }
+
     private static func route(km: Double) -> WalkRoute {
         WalkRoute(
             name: "確認用",
@@ -196,6 +231,36 @@ final class HomeReviewFixTests: XCTestCase {
         "partner_total_distance_km": null,
         "distance_diff_km": null,
         "next_checkpoint": { "name": "横浜", "remaining_km": 16.2 }
+      }
+    }
+    """
+
+    private static let hiddenChallengeJSON = """
+    {
+      "period": "week",
+      "me": {
+        "user_id": "usr_01J8ZK3M9Q",
+        "name": "あなた",
+        "gender": "male",
+        "color_code": "#3A668C",
+        "body_stage": 2,
+        "weight_change_kg": -0.6,
+        "distance_km": 12.4
+      },
+      "partner": null,
+      "lead": {
+        "weight": { "leader": "me", "diff_kg": 0.2 },
+        "distance": { "leader": "me", "diff_km": 2.6 }
+      },
+      "weight_series": [],
+      "distance_series": [],
+      "travel_challenge": {
+        "course_id": "world",
+        "course_name": "世界一周",
+        "displayed": false,
+        "total_distance_km": 40075.0,
+        "me_total_distance_km": 18.4,
+        "partner_total_distance_km": null
       }
     }
     """
