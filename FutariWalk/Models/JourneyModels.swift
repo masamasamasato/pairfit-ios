@@ -472,6 +472,8 @@ struct JourneyState: Codable, Equatable {
     var localHealthKitKm: [String: Double]
     /// 個別リセット時点の距離。再取得後も差し引く。
     var resetBaselineKm: [String: Double]
+    /// 個別リセットした時刻。それ以前の散歩削除で基準距離を戻す。
+    var resetAtByCourse: [String: Date]
 
     static let empty = JourneyState(
         selectedCourseID: .kanto,
@@ -480,7 +482,8 @@ struct JourneyState: Codable, Equatable {
         healthKitWeekStart: nil,
         healthKitCreditedKm: 0,
         localHealthKitKm: [:],
-        resetBaselineKm: [:]
+        resetBaselineKm: [:],
+        resetAtByCourse: [:]
     )
 
     init(
@@ -490,7 +493,8 @@ struct JourneyState: Codable, Equatable {
         healthKitWeekStart: Date? = nil,
         healthKitCreditedKm: Double = 0,
         localHealthKitKm: [String: Double] = [:],
-        resetBaselineKm: [String: Double] = [:]
+        resetBaselineKm: [String: Double] = [:],
+        resetAtByCourse: [String: Date] = [:]
     ) {
         self.selectedCourseID = selectedCourseID
         self.activeCourseIDs = Self.normalizedActiveCourses(
@@ -502,10 +506,11 @@ struct JourneyState: Codable, Equatable {
         self.healthKitCreditedKm = healthKitCreditedKm
         self.localHealthKitKm = localHealthKitKm
         self.resetBaselineKm = resetBaselineKm
+        self.resetAtByCourse = resetAtByCourse
     }
 
     enum CodingKeys: String, CodingKey {
-        case selectedCourseID, activeCourseIDs, distancesKm, healthKitWeekStart, healthKitCreditedKm, localHealthKitKm, resetBaselineKm
+        case selectedCourseID, activeCourseIDs, distancesKm, healthKitWeekStart, healthKitCreditedKm, localHealthKitKm, resetBaselineKm, resetAtByCourse
     }
 
     init(from decoder: Decoder) throws {
@@ -521,6 +526,7 @@ struct JourneyState: Codable, Equatable {
         healthKitCreditedKm = try container.decodeIfPresent(Double.self, forKey: .healthKitCreditedKm) ?? 0
         localHealthKitKm = try container.decodeIfPresent([String: Double].self, forKey: .localHealthKitKm) ?? [:]
         resetBaselineKm = try container.decodeIfPresent([String: Double].self, forKey: .resetBaselineKm) ?? [:]
+        resetAtByCourse = try container.decodeIfPresent([String: Date].self, forKey: .resetAtByCourse) ?? [:]
     }
 
     func distance(for id: JourneyCourseID) -> Double {
@@ -615,7 +621,32 @@ struct JourneyState: Codable, Equatable {
         let current = distance(for: courseID)
         let next = (resetBaselineKm[courseID.rawValue] ?? 0) + current
         resetBaselineKm[courseID.rawValue] = (next * 100).rounded() / 100
+        resetAtByCourse[courseID.rawValue] = Date()
         distancesKm[courseID.rawValue] = 0
+    }
+
+    mutating func noteDeletedWalk(_ route: WalkRoute) {
+        adjustResetBaseline(for: route, deltaKm: -route.distanceKm)
+    }
+
+    mutating func noteRestoredWalk(_ route: WalkRoute) {
+        adjustResetBaseline(for: route, deltaKm: route.distanceKm)
+    }
+
+    private mutating func adjustResetBaseline(for route: WalkRoute, deltaKm: Double) {
+        let courseIDs: [JourneyCourseID]
+        if !route.appliedJourneyCourseIDs.isEmpty {
+            courseIDs = route.appliedJourneyCourseIDs
+        } else if let id = route.appliedJourneyCourseID {
+            courseIDs = [id]
+        } else {
+            courseIDs = resetAtByCourse.keys.compactMap(JourneyCourseID.init(rawValue:))
+        }
+        for id in courseIDs {
+            guard let resetAt = resetAtByCourse[id.rawValue], route.startedAt <= resetAt else { continue }
+            let next = max(0, (resetBaselineKm[id.rawValue] ?? 0) + deltaKm)
+            resetBaselineKm[id.rawValue] = (next * 100).rounded() / 100
+        }
     }
 
     mutating func resetAll() {
@@ -624,6 +655,7 @@ struct JourneyState: Codable, Equatable {
         }
         localHealthKitKm = [:]
         resetBaselineKm = [:]
+        resetAtByCourse = [:]
         healthKitCreditedKm = 0
     }
 

@@ -71,7 +71,7 @@ enum ApiScreenMapper {
             snapshot.profile.targetWeightKg = BodyMetrics.clampedWeight(target)
         }
         if let area = me.area, !area.isEmpty {
-            snapshot.profile.residence = residence(area)
+            snapshot.profile.residence = residence(area, existing: snapshot.profile.residence)
         }
         snapshot.hasCompletedOnboarding = me.profile_registered
     }
@@ -120,7 +120,9 @@ enum ApiScreenMapper {
             endedAt: ended,
             points: [],
             distanceKm: Double(summary.distance_m) / ApiConst.metersPerKm,
-            remoteID: summary.walk_id
+            remoteID: summary.walk_id,
+            listSpotCount: summary.spot_count,
+            listThumbnailURL: summary.thumbnail_url
         )
     }
 
@@ -133,6 +135,8 @@ enum ApiScreenMapper {
         merged.appliedJourneyCourseID = cached.appliedJourneyCourseID
         merged.appliedJourneyCourseIDs = cached.appliedJourneyCourseIDs
         merged.remoteID = route.remoteID ?? cached.remoteID
+        merged.listSpotCount = route.listSpotCount ?? cached.listSpotCount
+        merged.listThumbnailURL = route.listThumbnailURL ?? cached.listThumbnailURL
         return merged
     }
 
@@ -195,6 +199,25 @@ enum ApiScreenMapper {
         }
         route.spotIDs = (detail.spots ?? []).map { ApiId.uuid(from: $0.spot_id) }
         route.remoteID = detail.walk_id
+        if let spotCount = detail.spot_count {
+            route.listSpotCount = spotCount
+        }
+    }
+
+    static func mergedWeights(
+        server: [WeightLog],
+        local: [WeightLog],
+        pendingDays: Set<String>,
+        hiddenDays: Set<String>
+    ) -> [WeightLog] {
+        let blocked = pendingDays.union(hiddenDays)
+        var merged = server.filter { !blocked.contains(ApiTime.day($0.date)) }
+        merged.append(contentsOf: local.filter { pendingDays.contains(ApiTime.day($0.date)) })
+        let serverDays = Set(server.map { ApiTime.day($0.date) })
+        merged.append(contentsOf: localWeightsToKeep(local, serverDays: serverDays).filter {
+            !blocked.contains(ApiTime.day($0.date))
+        })
+        return merged.sorted { $0.date > $1.date }
     }
 
     static func spot(from remote: Spot) -> FavoriteSpot {
@@ -301,12 +324,29 @@ enum ApiScreenMapper {
         }
     }
 
-    static func residence(_ area: String) -> ResidenceArea {
-        ResidenceArea(
+    static func residence(_ area: String, existing: ResidenceArea = .unset) -> ResidenceArea {
+        if existing.administrativeArea == area, existing.countryCode != nil {
+            var kept = existing
+            kept.administrativeArea = area
+            return kept.normalized()
+        }
+        if let place = ResidenceResolver.fallbackPlaces.first(where: { $0.administrativeArea == area }) {
+            return ResidenceArea(
+                latitude: nil,
+                longitude: nil,
+                countryCode: place.countryCode,
+                countryName: place.countryName,
+                administrativeArea: area,
+                subRegion: nil,
+                locality: nil,
+                granularity: .area
+            ).normalized()
+        }
+        return ResidenceArea(
             latitude: nil,
             longitude: nil,
-            countryCode: ApiConst.japanCountryCode,
-            countryName: ApiConst.japanCountryName,
+            countryCode: existing.countryCode ?? ApiConst.japanCountryCode,
+            countryName: existing.countryName.isEmpty ? ApiConst.japanCountryName : existing.countryName,
             administrativeArea: area,
             subRegion: nil,
             locality: nil,

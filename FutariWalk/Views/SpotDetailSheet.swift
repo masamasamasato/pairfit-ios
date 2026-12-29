@@ -21,6 +21,7 @@ struct SpotDetailSheet: View {
     @State private var didLoad = false
     @State private var importTask: Task<Void, Never>?
     @State private var sheetClosed = false
+    @State private var isSaving = false
 
     private var cameraAvailable: Bool {
         UIImagePickerController.isSourceTypeAvailable(.camera)
@@ -46,12 +47,14 @@ struct SpotDetailSheet: View {
                     Button("閉じる") {
                         closeSheet()
                     }
+                    .disabled(isSaving)
                     .accessibilityIdentifier("button_spot_close")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         save()
                     }
+                    .disabled(isSaving)
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("button_spot_save")
                 }
@@ -95,6 +98,7 @@ struct SpotDetailSheet: View {
                 closeSheet(dismissAfter: false)
             }
         }
+        .interactiveDismissDisabled(isSaving)
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
         .statusToast()
@@ -110,6 +114,7 @@ struct SpotDetailSheet: View {
                 .padding(.vertical, DS.Space.sm)
                 .background(DS.ColorToken.groupedFill)
                 .clipShape(DS.continuousRect(DS.Radius.md))
+                .disabled(isSaving)
                 .accessibilityIdentifier("field_spot_name")
 
             Text(Self.recordedAtText(createdAt))
@@ -148,6 +153,7 @@ struct SpotDetailSheet: View {
                     .clipShape(DS.continuousRect(DS.Radius.md))
             }
             .buttonStyle(.plain)
+            .disabled(isSaving)
             .accessibilityIdentifier("button_spot_add_photo")
         }
     }
@@ -172,6 +178,7 @@ struct SpotDetailSheet: View {
             }
             .buttonStyle(.plain)
             .padding(6)
+            .disabled(isSaving)
             .accessibilityIdentifier("button_spot_delete_photo")
             .accessibilityLabel("写真を削除")
         }
@@ -191,6 +198,7 @@ struct SpotDetailSheet: View {
                     .padding(.horizontal, DS.Space.sm)
                     .padding(.vertical, DS.Space.xs)
                     .frame(minHeight: 108)
+                    .disabled(isSaving)
                     .accessibilityIdentifier("field_spot_memo")
             }
             .background(DS.ColorToken.groupedFill)
@@ -202,6 +210,7 @@ struct SpotDetailSheet: View {
         Button("このスポットを削除") {
             showDeleteConfirm = true
         }
+        .disabled(isSaving)
         .font(DS.FontToken.cardTitle)
         .foregroundStyle(Color(hex: 0xC2410C))
         .frame(maxWidth: .infinity)
@@ -228,8 +237,10 @@ struct SpotDetailSheet: View {
         spot.name = trimmedName.isEmpty ? FavoriteSpot.defaultName : trimmedName
         spot.memo = draftMemo.trimmingCharacters(in: .whitespacesAndNewlines)
         spot.photoFileNames = draftPhotos
+        isSaving = true
         Task {
             let saved = await model.updateSpotAndWait(spot)
+            isSaving = false
             guard saved else { return }
             originalPhotos = draftPhotos
             sheetClosed = true
@@ -239,6 +250,7 @@ struct SpotDetailSheet: View {
     }
 
     private func closeSheet(dismissAfter: Bool = true) {
+        guard !isSaving else { return }
         sheetClosed = true
         importTask?.cancel()
         discardUnsavedPhotos()
@@ -253,7 +265,7 @@ struct SpotDetailSheet: View {
     }
 
     private func appendPhoto(_ image: UIImage) {
-        guard !sheetClosed, !Task.isCancelled else { return }
+        guard !sheetClosed, !isSaving, !Task.isCancelled else { return }
         Task {
             let allowed = await model.requestPhotoUpload(spotID: spotID)
             guard allowed, !sheetClosed else { return }
@@ -267,6 +279,7 @@ struct SpotDetailSheet: View {
     }
 
     private func removePhoto(_ fileName: String) {
+        guard !isSaving else { return }
         draftPhotos.removeAll { $0 == fileName }
         if !originalPhotos.contains(fileName) {
             model.discardSpotPhotos([fileName])

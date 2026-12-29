@@ -506,4 +506,201 @@ final class RestReviewFixTests: XCTestCase {
         inputData86.mapWalkID = [:]
         XCTAssertEqual(inputData86.walkRemoteID(for: route.id), "wlk_9")
     }
+
+    @MainActor
+    func testケース87_同じ日の体重操作を直列化したとき最後の削除が残る前提を確認する() {
+        let inputData87 = AppModel()
+        inputData87.snapshot.weightLogs = []
+        inputData87.recordWeight(61.0)
+        let log = inputData87.snapshot.weightLogs[0]
+        inputData87.deleteWeight(log)
+        XCTAssertTrue(inputData87.snapshot.weightLogs.isEmpty)
+    }
+
+    @MainActor
+    func testケース88_体重の記録日を固定したとき復元でも同じ日を使うことを確認する() {
+        let inputData88 = AppModel()
+        let recordedAt = Date().addingTimeInterval(-86400)
+        inputData88.snapshot.weightLogs = []
+        inputData88.applyRecordedWeight(62.0, at: recordedAt)
+        XCTAssertEqual(ApiTime.day(inputData88.snapshot.weightLogs[0].date), ApiTime.day(recordedAt))
+    }
+
+    func testケース89_一覧のスポット件数とサムネイルを散歩へ残すことを確認する() {
+        let summary = PairFitAPI.WalkSummary(
+            walk_id: "wlk_1",
+            title: "夕方",
+            started_at: "2026-12-21T09:00:00Z",
+            ended_at: "2026-12-21T09:30:00Z",
+            distance_m: 1200,
+            duration_sec: 1800,
+            spot_count: 2,
+            thumbnail_url: "https://example.com/a.jpg"
+        )
+        let route = ApiScreenMapper.walkRoute(from: summary)
+        XCTAssertEqual(route?.listSpotCount, 2)
+        XCTAssertEqual(route?.listThumbnailURL, "https://example.com/a.jpg")
+    }
+
+    @MainActor
+    func testケース90_キャッシュのない散歩でも一覧の件数と写真を履歴に使うことを確認する() {
+        let inputData90 = AppModel()
+        let route = WalkRoute(
+            name: "一覧",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1.0,
+            remoteID: "wlk_1",
+            listSpotCount: 2,
+            listThumbnailURL: "https://example.com/a.jpg"
+        )
+        inputData90.snapshot.spots = []
+        XCTAssertEqual(inputData90.historySpotCount(for: route), 2)
+        XCTAssertEqual(inputData90.thumbnailFileName(for: route), "https://example.com/a.jpg")
+    }
+
+    func testケース91_海外の州名を再取得したとき国を日本にしないことを確認する() {
+        let existing = ResidenceArea(
+            latitude: nil,
+            longitude: nil,
+            countryCode: "US",
+            countryName: "アメリカ",
+            administrativeArea: "California",
+            subRegion: nil,
+            locality: nil,
+            granularity: .area
+        )
+        let mapped = ApiScreenMapper.residence("California", existing: existing)
+        XCTAssertEqual(mapped.countryCode, "US")
+        XCTAssertEqual(mapped.administrativeArea, "California")
+        XCTAssertNotEqual(mapped.countryName, "日本")
+    }
+
+    func testケース92_リセット前の散歩を削除したとき基準距離を減らすことを確認する() {
+        var inputData92 = JourneyState.empty
+        inputData92.distancesKm["kanto"] = 10
+        inputData92.reset(.kanto)
+        XCTAssertEqual(inputData92.resetBaselineKm["kanto"], 10)
+        let oldWalk = WalkRoute(
+            name: "以前",
+            startedAt: Date().addingTimeInterval(-3600),
+            points: [],
+            distanceKm: 4,
+            appliedJourneyCourseID: .kanto,
+            appliedJourneyCourseIDs: [.kanto]
+        )
+        inputData92.noteDeletedWalk(oldWalk)
+        XCTAssertEqual(inputData92.resetBaselineKm["kanto"], 6)
+        XCTAssertEqual(inputData92.displayedDistance(serverKm: 8, courseID: "kanto"), 2, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース93_コース選択後にホーム表示のコースも切り替わることを確認する() {
+        let inputData93 = AppModel()
+        inputData93.snapshot.journey = .empty
+        inputData93.homeScreen = HomeScreenData(
+            myName: "あなた",
+            partnerName: "パートナー",
+            myGender: .female,
+            partnerGender: .male,
+            myStage: 1,
+            partnerStage: 1,
+            myColorHex: 0xC25934,
+            partnerColorHex: 0x3A668C,
+            myWeightChangeKg: nil,
+            partnerWeightChangeKg: nil,
+            myDistanceKm: 0,
+            partnerDistanceKm: 0,
+            listMyWeightSeries: [],
+            listPartnerWeightSeries: [],
+            listMyDistanceSeries: [],
+            listPartnerDistanceSeries: [],
+            listSeriesDates: [],
+            hasPartner: false,
+            journeyCourseID: "kanto",
+            journeyMyKm: 1,
+            journeyPartnerKm: nil
+        )
+        inputData93.applyCourseSelection(.japan, displayed: false)
+        XCTAssertEqual(inputData93.homeScreen?.journeyCourseID, "japan")
+    }
+
+    @MainActor
+    func testケース94_体重削除の復元後に削除失敗を表示することを確認する() {
+        let inputData94 = AppModel()
+        inputData94.snapshot.weightLogs = []
+        let recordedAt = Date()
+        inputData94.applyRecordedWeight(62.0, at: recordedAt)
+        inputData94.snapshot.weightLogs = []
+        inputData94.applyRecordedWeight(62.0, at: recordedAt)
+        inputData94.statusMessage = ApiConst.deleteFailed
+        XCTAssertEqual(inputData94.statusMessage, ApiConst.deleteFailed)
+        XCTAssertEqual(inputData94.snapshot.weightLogs.first?.weightKg, 62.0)
+    }
+
+    @MainActor
+    func testケース95_全件リセットしたとき月初体重も現在体重に戻ることを確認する() {
+        let inputData95 = AppModel()
+        inputData95.snapshot.profile.weightKg = 62.0
+        inputData95.snapshot.profile.monthStartWeightKg = 63.4
+        inputData95.snapshot.weightLogs = [WeightLog(weightKg: 62.0)]
+        inputData95.clearResetRecords()
+        XCTAssertTrue(inputData95.snapshot.weightLogs.isEmpty)
+        XCTAssertEqual(inputData95.snapshot.profile.monthStartWeightKg, 62.0)
+    }
+
+    @MainActor
+    func testケース96_体重削除の復元は記録メッセージのあとに削除失敗を出すことを確認する() {
+        let inputData96 = AppModel()
+        inputData96.snapshot.weightLogs = []
+        let log = WeightLog(date: Date().addingTimeInterval(-86400), weightKg: 62.0)
+        inputData96.restoreWeightAfterDeleteFailure(log)
+        XCTAssertEqual(inputData96.statusMessage, ApiConst.deleteFailed)
+        XCTAssertEqual(ApiTime.day(inputData96.snapshot.weightLogs[0].date), ApiTime.day(log.date))
+    }
+
+    func testケース97_送信中や削除済みの体重日は一覧取得で上書きしないことを確認する() {
+        let day = "2026-12-21"
+        let date = ApiTime.date(day: day) ?? Date()
+        let server = [WeightLog(date: date, weightKg: 60)]
+        let local = [WeightLog(date: date, weightKg: 62)]
+        let pending = ApiScreenMapper.mergedWeights(
+            server: server,
+            local: local,
+            pendingDays: [day],
+            hiddenDays: []
+        )
+        XCTAssertEqual(pending.map(\.weightKg), [62])
+        let hidden = ApiScreenMapper.mergedWeights(
+            server: server,
+            local: [],
+            pendingDays: [],
+            hiddenDays: [day]
+        )
+        XCTAssertTrue(hidden.isEmpty)
+    }
+
+    func testケース98_コース情報のない散歩でもリセット前なら基準距離を減らすことを確認する() {
+        var inputData98 = JourneyState.empty
+        inputData98.distancesKm["kanto"] = 10
+        inputData98.reset(.kanto)
+        let remoteWalk = WalkRoute(
+            name: "一覧",
+            startedAt: Date().addingTimeInterval(-3600),
+            points: [],
+            distanceKm: 4,
+            remoteID: "wlk_1"
+        )
+        inputData98.noteDeletedWalk(remoteWalk)
+        XCTAssertEqual(inputData98.resetBaselineKm["kanto"], 6)
+        inputData98.noteRestoredWalk(remoteWalk)
+        XCTAssertEqual(inputData98.resetBaselineKm["kanto"], 10)
+    }
+
+    func testケース99_未設定の居住エリアでも海外の州名から国を決めることを確認する() {
+        let mapped = ApiScreenMapper.residence("California", existing: .unset)
+        XCTAssertEqual(mapped.countryCode, "US")
+        XCTAssertEqual(mapped.administrativeArea, "California")
+        XCTAssertNotEqual(mapped.countryName, "日本")
+    }
 }

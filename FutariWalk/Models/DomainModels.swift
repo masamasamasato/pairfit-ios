@@ -177,6 +177,10 @@ struct WalkRoute: Codable, Equatable, Identifiable {
     var spotIDs: [UUID]
     /// サーバー上の散歩 ID。未送信なら nil。
     var remoteID: String?
+    /// 一覧応答のスポット件数。詳細未取得でも履歴に出す。
+    var listSpotCount: Int?
+    /// 一覧応答のサムネイル URL。
+    var listThumbnailURL: String?
 
     var durationSeconds: TimeInterval {
         max(0, endedAt.timeIntervalSince(startedAt))
@@ -192,7 +196,9 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         appliedJourneyCourseID: JourneyCourseID? = nil,
         appliedJourneyCourseIDs: [JourneyCourseID] = [],
         spotIDs: [UUID] = [],
-        remoteID: String? = nil
+        remoteID: String? = nil,
+        listSpotCount: Int? = nil,
+        listThumbnailURL: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -204,11 +210,14 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         self.appliedJourneyCourseIDs = appliedJourneyCourseIDs
         self.spotIDs = spotIDs
         self.remoteID = remoteID
+        self.listSpotCount = listSpotCount
+        self.listThumbnailURL = listThumbnailURL
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, startedAt, endedAt, points, distanceKm
         case appliedJourneyCourseID, appliedJourneyCourseIDs, spotIDs, remoteID
+        case listSpotCount, listThumbnailURL
     }
 
     init(from decoder: Decoder) throws {
@@ -223,6 +232,8 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         appliedJourneyCourseIDs = try container.decodeIfPresent([JourneyCourseID].self, forKey: .appliedJourneyCourseIDs) ?? []
         spotIDs = try container.decodeIfPresent([UUID].self, forKey: .spotIDs) ?? []
         remoteID = try container.decodeIfPresent(String.self, forKey: .remoteID)
+        listSpotCount = try container.decodeIfPresent(Int.self, forKey: .listSpotCount)
+        listThumbnailURL = try container.decodeIfPresent(String.self, forKey: .listThumbnailURL)
     }
 }
 

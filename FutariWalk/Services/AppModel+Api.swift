@@ -54,6 +54,12 @@ extension AppModel {
         } else {
             snapshot.journey.select(id)
         }
+        if var home = homeScreen {
+            home.journeyCourseID = snapshot.journey.selectedCourseID.rawValue
+            home.journeyMyKm = snapshot.journey.distance(for: snapshot.journey.selectedCourseID)
+            home.journeyPartnerKm = snapshot.partner.journeyDistance(for: snapshot.journey.selectedCourseID)
+            homeScreen = home
+        }
     }
 
     func joinPair(code: String) async -> Bool {
@@ -161,14 +167,28 @@ extension AppModel {
         if skipsApi { return }
         do {
             let history = try await api.listWeights(period: HomeBattlePeriod.month.rawValue)
-            let localOnly = ApiScreenMapper.localWeightsToKeep(
-                snapshot.weightLogs,
-                serverDays: Set(history.records.map(\.recorded_date))
-            )
+            let local = snapshot.weightLogs
+            let localWeightKg = snapshot.profile.weightKg
+            let localMonthStartKg = snapshot.profile.monthStartWeightKg
+            let serverLogs = history.records.compactMap { record -> WeightLog? in
+                guard let date = ApiTime.date(day: record.recorded_date) else { return nil }
+                return WeightLog(id: ApiId.uuid(from: record.recorded_date), date: date, weightKg: record.weight_kg)
+            }
+            let serverDays = Set(history.records.map(\.recorded_date))
+            hiddenWeightDays = hiddenWeightDays.intersection(serverDays)
             ApiScreenMapper.applyWeights(history, to: &snapshot)
-            snapshot.weightLogs.append(contentsOf: localOnly)
-            snapshot.weightLogs.sort { $0.date > $1.date }
-            if !localOnly.isEmpty {
+            snapshot.weightLogs = ApiScreenMapper.mergedWeights(
+                server: serverLogs,
+                local: local,
+                pendingDays: Set(pendingWeightDays.keys),
+                hiddenDays: hiddenWeightDays
+            )
+            if snapshot.weightLogs.isEmpty {
+                snapshot.profile.weightKg = localWeightKg
+                snapshot.profile.monthStartWeightKg = localMonthStartKg
+            } else if !pendingWeightDays.isEmpty || !hiddenWeightDays.isEmpty || snapshot.weightLogs.contains(where: {
+                !serverDays.contains(ApiTime.day($0.date))
+            }) {
                 refreshWeightFromLogs()
             }
         } catch {
@@ -189,6 +209,11 @@ extension AppModel {
                 return kept
             }
             let remoteIDs = Set(listWalks.map(\.walk_id))
+            hiddenWalkRemoteIDs = hiddenWalkRemoteIDs.intersection(remoteIDs)
+            merged.removeAll { route in
+                guard let remoteID = route.remoteID else { return false }
+                return hiddenWalkRemoteIDs.contains(remoteID)
+            }
             let localOnly = ApiScreenMapper.localWalksToKeep(
                 existing,
                 remoteIDs: remoteIDs,
@@ -200,7 +225,7 @@ extension AppModel {
                 }
             }
             snapshot.routes = localOnly + merged
-            mapWalkID = mapNext
+            mapWalkID = mapNext.filter { !hiddenWalkRemoteIDs.contains($0.value) }
         } catch {
             return
         }
@@ -218,6 +243,11 @@ extension AppModel {
                 return spot
             }
             let remoteIDs = Set(listSpots.map(\.spot_id))
+            hiddenSpotRemoteIDs = hiddenSpotRemoteIDs.intersection(remoteIDs)
+            let visibleRemoteSpots = remoteSpots.filter { spot in
+                guard let remoteID = spot.remoteID else { return true }
+                return !hiddenSpotRemoteIDs.contains(remoteID)
+            }
             let localOnly = ApiScreenMapper.localSpotsToKeep(
                 existing,
                 remoteIDs: remoteIDs,
@@ -228,8 +258,8 @@ extension AppModel {
                     mapNext[spot.id] = remoteID
                 }
             }
-            snapshot.spots = localOnly + remoteSpots
-            mapSpotID = mapNext
+            snapshot.spots = localOnly + visibleRemoteSpots
+            mapSpotID = mapNext.filter { !hiddenSpotRemoteIDs.contains($0.value) }
             for index in snapshot.routes.indices {
                 snapshot.routes[index].spotIDs = snapshot.routes[index].spotIDs.map { id in
                     if snapshot.spots.contains(where: { $0.id == id }) { return id }

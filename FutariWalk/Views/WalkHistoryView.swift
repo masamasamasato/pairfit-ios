@@ -19,7 +19,7 @@ struct WalkHistoryView: View {
                         } label: {
                             WalkHistoryRow(
                                 route: route,
-                                spotCount: model.spots(for: route).count,
+                                spotCount: model.historySpotCount(for: route),
                                 thumbnailName: model.thumbnailFileName(for: route)
                             )
                         }
