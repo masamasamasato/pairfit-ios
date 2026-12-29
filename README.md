@@ -45,7 +45,7 @@ open FutariWalk.xcodeproj
 
 Debug ビルドの既定はローカルモック、Release ビルドの既定は本番です。起動引数 `-PairFitAPIEnv localMock` / `apiGatewayMock` / `production` でも切り替えられます。認証は当面ダミートークン `mock-token` を `Authorization` ヘッダーに付けます。
 
-ホーム（S-01）は `GET /v1/home/summary?period=week|month|start` を呼びます。取得に失敗したときは、これまでのデモ表示に戻します。ホームとパートナー向けの応答は生体重・BMI を含みません。
+ホーム（S-01）は `getHomeSummary` を呼びます。起動・プロフィール・記録・散歩・スポット・旅チャレンジも、対応する API を呼びます。取得に失敗したときは、これまでのデモ表示に戻します。保存や削除に失敗したときは「保存できませんでした」「削除できませんでした」と出します。ホームとパートナー向けの応答は生体重・BMI を含みません。写真は署名付き URL の取得まで行い、モックでは実アップロードしません。
 
 ローカルモックは pairfit-swagger で起動します。
 

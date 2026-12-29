@@ -92,6 +92,9 @@ struct RecordView: View {
                 }
             }
         }
+        .task {
+            await model.loadWeights()
+        }
         .accessibilityIdentifier("screen_record")
     }
 
@@ -250,6 +253,11 @@ struct RecordView: View {
                         }
                     }
                     .padding(.vertical, DS.Space.xxs)
+                    .contextMenu {
+                        Button("削除", role: .destructive) {
+                            model.deleteWeight(log)
+                        }
+                    }
                 }
             }
         }

@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import UIKit
+import PairFitAPI
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -16,10 +17,40 @@ final class AppModel: ObservableObject {
     let tracker = WalkTrackingService()
     let photoStore: SpotPhotoStore
     private let sync: CoupleSyncService
-    private let api: PairFitClient
+    let api: PairFitClient
+    var mapWalkID: [UUID: String] = [:]
+    var mapSpotID: [UUID: String] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var homeLoadID = 0
     private(set) var keepsStoredSnapshot = false
+    var creatingWalkIDs = Set<UUID>()
+    private var deletedWhileCreating = Set<UUID>()
+    var creatingSpotIDs = Set<UUID>()
+    private var deletedWhileCreatingSpots = Set<UUID>()
+    var deletingWalkIDs = Set<UUID>()
+    var deletingSpotIDs = Set<UUID>()
+    private var weightSyncTasks: [String: Task<Void, Never>] = [:]
+    var pendingWeightDays: [String: Int] = [:]
+    var hiddenWeightDays = Set<String>()
+    var hiddenWalkRemoteIDs = Set<String>()
+    var hiddenSpotRemoteIDs = Set<String>()
+    private(set) var isResetting = false
+    private(set) var resetGeneration = 0
+    var courseSelectTask: Task<Void, Never>?
+    var profileSaveTask: Task<Void, Never>?
+    var profileSavePending = 0
+    var profileEditID = 0
+    var courseFetchID = 0
+    var courseSelectPending = 0
+    var pairFetchID = 0
+    var walkListFetchID = 0
+    var spotListFetchID = 0
+    var travelFetchID = 0
+    var walkChangeID = 0
+    var weightDayGeneration: [String: Int] = [:]
+    var spotEditGeneration: [UUID: Int] = [:]
+    private var lastHealthWeeklyKm: Double?
+    private var lastHealthFallback = true
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -64,6 +95,9 @@ final class AppModel: ObservableObject {
     func bootstrap() async {
         do {
             snapshot = try await sync.loadSnapshot()
+            ApiId.restore(snapshot.remoteUUIDs)
+            snapshot.rememberDemoSeedIfNeeded()
+            snapshot.journey.finishLegacyHealthKitSplit(routes: snapshot.routes)
             keepsStoredSnapshot = false
         } catch {
             keepsStoredSnapshot = true
@@ -72,8 +106,30 @@ final class AppModel: ObservableObject {
             return
         }
         restoreDemoPhotosIfNeeded()
+        restoreRemoteIDs()
+        await loadMe()
         isLoaded = true
-        await persist()
+        Task {
+            await refreshRest()
+            await persist()
+        }
+    }
+
+    func restoreRemoteIDs() {
+        for route in snapshot.routes {
+            if let remoteID = route.remoteID {
+                mapWalkID[route.id] = remoteID
+            }
+        }
+        for spot in snapshot.spots {
+            if let remoteID = spot.remoteID {
+                mapSpotID[spot.id] = remoteID
+            }
+        }
+    }
+
+    var skipsApi: Bool {
+        ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil
     }
 
     func loadHomeSummary(period: HomeBattlePeriod) async {
@@ -82,10 +138,20 @@ final class AppModel: ObservableObject {
         }
         homeLoadID += 1
         let loadID = homeLoadID
+        let selectionID = courseFetchID
+        let pairID = pairFetchID
+        let generation = resetGeneration
         do {
             let summary = try await api.getHomeSummary(period: period)
-            applyHomeScreen(HomeSummaryMapper.map(summary), loadID: loadID)
+            guard acceptsRemoteFetch(generation) else { return }
+            guard acceptsPairFetch(pairID) else { return }
+            applyHomeScreen(
+                homeScreenKeepingJourney(HomeSummaryMapper.map(summary), startedSelection: selectionID),
+                loadID: loadID
+            )
         } catch {
+            guard acceptsRemoteFetch(generation) else { return }
+            guard acceptsPairFetch(pairID) else { return }
             applyHomeScreen(nil, loadID: loadID)
         }
     }
@@ -95,18 +161,45 @@ final class AppModel: ObservableObject {
         homeScreen = screen
     }
 
+    func acceptsPairFetch(_ started: Int) -> Bool {
+        pairFetchID == started
+    }
+
+    func noteWalkChange() {
+        walkChangeID += 1
+    }
+
+    func shouldReloadTravel(startedWalkChange: Int) -> Bool {
+        walkChangeID != startedWalkChange
+    }
+
+    func homeScreenKeepingJourney(_ screen: HomeScreenData, startedSelection: Int) -> HomeScreenData {
+        guard courseFetchID != startedSelection, let current = homeScreen else { return screen }
+        var kept = screen
+        kept.journeyCourseID = current.journeyCourseID
+        kept.journeyMyKm = current.journeyMyKm
+        kept.journeyPartnerKm = current.journeyPartnerKm
+        return kept
+    }
+
     func beginHomeLoad() -> Int {
         homeLoadID += 1
         return homeLoadID
     }
 
     func refreshHealthDistance() async {
+        if !skipsApi {
+            await loadWalks()
+        }
         let health = await healthKit.weeklyWalkingDistanceKm()
+        lastHealthWeeklyKm = health.km
+        lastHealthFallback = health.usedFallback
         snapshot.myWeeklyDistanceKm = health.km
         snapshot.myMonthlyDistanceKm = max(snapshot.myMonthlyDistanceKm, health.km)
         snapshot.myLifetimeDistanceKm = max(snapshot.myLifetimeDistanceKm, snapshot.myMonthlyDistanceKm)
         snapshot.usedHealthKitFallback = health.usedFallback
         applyHealthKitWalkingDistance(weeklyKm: health.km, usedFallback: health.usedFallback)
+        await loadTravel()
         await persist()
     }
 
@@ -121,13 +214,17 @@ final class AppModel: ObservableObject {
         snapshot.profile.monthStartWeightKg = snapshot.profile.weightKg
         snapshot.profile.residence = input.residence.normalized()
         snapshot.weightLogs = [WeightLog(weightKg: snapshot.profile.weightKg)]
+        snapshot.demoSeedIDs.removeAll { id in
+            !snapshot.routes.contains { $0.id.uuidString == id } && !snapshot.spots.contains { $0.id.uuidString == id }
+        }
         snapshot.hasCompletedOnboarding = true
         selectedTab = .home
-        Task { await persist() }
+        saveProfile(includeCurrentWeight: true)
     }
 
     func persist() async {
         if keepsStoredSnapshot { return }
+        snapshot.remoteUUIDs = ApiId.exported()
         do {
             try await sync.saveSnapshot(snapshot)
         } catch {
@@ -138,37 +235,43 @@ final class AppModel: ObservableObject {
     func updateDisplayName(_ name: String) {
         guard !keepsStoredSnapshot else { return }
         snapshot.profile.displayName = ProfileIdentity.normalizedDisplayName(name)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateResidence(_ area: ResidenceArea) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.residence = area.normalized()
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateGender(_ gender: Gender) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.applyGender(gender)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateImageColor(_ color: ImageColor) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.selectImageColor(color)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateHeight(_ cm: Double) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.heightCm = BodyMetrics.clampedHeight(cm)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateWeight(_ kg: Double) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.weightKg = BodyMetrics.clampedWeight(kg)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateTargetWeight(_ kg: Double) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.targetWeightKg = BodyMetrics.clampedWeight(kg)
-        Task { await persist() }
+        saveProfile()
     }
 
     func nudgeWeight(_ delta: Double) {
@@ -177,10 +280,106 @@ final class AppModel: ObservableObject {
 
     func recordWeight(_ kg: Double) {
         guard !keepsStoredSnapshot else { return }
-        snapshot.profile.weightKg = BodyMetrics.clampedWeight(kg)
-        let log = WeightLog(weightKg: snapshot.profile.weightKg)
-        snapshot.weightLogs.insert(log, at: 0)
-        statusMessage = "体重 \(PrivacySharing.formatKg(log.weightKg)) を記録しました"
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
+        let weight = BodyMetrics.clampedWeight(kg)
+        let recordedAt = Date()
+        let day = ApiTime.day(recordedAt)
+        applyRecordedWeight(weight, at: recordedAt)
+        weightDayGeneration[day, default: 0] += 1
+        if skipsApi { return }
+        hiddenWeightDays.remove(day)
+        enqueueWeightSync(day) {
+            do {
+                _ = try await self.api.saveWeight(body: WeightInput(recorded_date: day, weight_kg: weight))
+            } catch {
+                self.statusMessage = ApiConst.saveFailed
+            }
+        }
+    }
+
+    func deleteWeight(_ log: WeightLog) {
+        guard !isResetting else {
+            statusMessage = ApiConst.deleteFailed
+            return
+        }
+        if skipsApi {
+            snapshot.weightLogs.removeAll { $0.id == log.id }
+            refreshWeightFromLogs()
+            Task { await persist() }
+            return
+        }
+        let day = ApiTime.day(log.date)
+        guard snapshot.weightLogs.contains(where: { $0.id == log.id }) else { return }
+        weightDayGeneration[day, default: 0] += 1
+        snapshot.weightLogs.removeAll { $0.id == log.id }
+        refreshWeightFromLogs()
+        Task { await persist() }
+        hiddenWeightDays.insert(day)
+        enqueueWeightSync(day) {
+            do {
+                try await self.api.deleteWeight(recordedDate: day)
+            } catch {
+                self.restoreDeletedWeightIfIdle(log, day: day)
+            }
+        }
+    }
+
+    func restoreDeletedWeightIfIdle(_ log: WeightLog, day: String) {
+        guard (pendingWeightDays[day] ?? 0) <= 1 else { return }
+        hiddenWeightDays.remove(day)
+        restoreWeightAfterDeleteFailure(log)
+    }
+
+    func restoreWeightAfterDeleteFailure(_ log: WeightLog) {
+        if let index = snapshot.weightLogs.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: log.date) }) {
+            snapshot.weightLogs[index] = log
+        } else {
+            snapshot.weightLogs.insert(log, at: 0)
+        }
+        refreshWeightFromLogs()
+        statusMessage = ApiConst.deleteFailed
+        Task { await persist() }
+    }
+
+    private func enqueueWeightSync(_ day: String, _ work: @escaping () async -> Void) {
+        pendingWeightDays[day, default: 0] += 1
+        let previous = weightSyncTasks[day]
+        weightSyncTasks[day] = Task {
+            await previous?.value
+            await work()
+            let left = (self.pendingWeightDays[day] ?? 1) - 1
+            if left <= 0 {
+                self.pendingWeightDays[day] = nil
+            } else {
+                self.pendingWeightDays[day] = left
+            }
+        }
+    }
+
+    func refreshWeightFromLogs() {
+        let ordered = snapshot.weightLogs.sorted { $0.date > $1.date }
+        guard let latest = ordered.first else {
+            snapshot.profile.monthStartWeightKg = snapshot.profile.weightKg
+            return
+        }
+        snapshot.profile.weightKg = latest.weightKg
+        let monthLogs = ordered.filter { Calendar.current.isDate($0.date, equalTo: latest.date, toGranularity: .month) }
+        snapshot.profile.monthStartWeightKg = (monthLogs.last ?? latest).weightKg
+    }
+
+    func applyRecordedWeight(_ weight: Double, at date: Date = Date()) {
+        snapshot.profile.weightKg = weight
+        if let index = snapshot.weightLogs.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) {
+            snapshot.weightLogs[index].weightKg = weight
+            snapshot.weightLogs[index].date = date
+            snapshot.forgetDemoSeed(snapshot.weightLogs[index].id)
+        } else {
+            snapshot.weightLogs.insert(WeightLog(date: date, weightKg: weight), at: 0)
+        }
+        statusMessage = "体重 \(PrivacySharing.formatKg(weight)) を記録しました"
         Task { await persist() }
     }
 
@@ -199,6 +398,10 @@ final class AppModel: ObservableObject {
 
     func saveRoute(_ route: WalkRoute) {
         guard !keepsStoredSnapshot else { return }
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
         if snapshot.routes.contains(where: { $0.id == route.id }) {
             return
         }
@@ -213,21 +416,146 @@ final class AppModel: ObservableObject {
             credited.appliedJourneyCourseIDs = snapshot.journey.activeCourses
         }
         snapshot.routes.insert(credited, at: 0)
+        noteWalkChange()
         snapshot.myMonthlyDistanceKm = PrivacySharing.roundedTenth(snapshot.myMonthlyDistanceKm + credited.distanceKm)
         snapshot.myLifetimeDistanceKm = PrivacySharing.roundedTenth(snapshot.myLifetimeDistanceKm + credited.distanceKm)
         if snapshot.usedHealthKitFallback, credited.startedAt >= HealthKitService.currentWeekStart() {
             snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(snapshot.myWeeklyDistanceKm + credited.distanceKm)
         }
-        Task { await persist() }
+        creatingWalkIDs.insert(credited.id)
+        Task {
+            await persist()
+            guard !skipsApi else {
+                creatingWalkIDs.remove(credited.id)
+                return
+            }
+            await waitForSpotCreates(credited.spotIDs)
+            let latest = snapshot.routes.first(where: { $0.id == credited.id }) ?? credited
+            let spotIDs = latest.spotIDs.compactMap { spotRemoteID(for: $0) }
+            let body = ApiScreenMapper.walkInput(from: latest, spotIDs: spotIDs)
+            do {
+                let detail = try await api.createWalk(body: body)
+                if deletedWhileCreating.contains(credited.id) {
+                    deletedWhileCreating.remove(credited.id)
+                    hiddenWalkRemoteIDs.insert(detail.walk_id)
+                    do {
+                        try await api.deleteWalk(walkId: detail.walk_id)
+                    } catch {
+                        hiddenWalkRemoteIDs.remove(detail.walk_id)
+                        restoreWalkAfterDeleteFailure(credited, walkId: detail.walk_id)
+                    }
+                    creatingWalkIDs.remove(credited.id)
+                    await persist()
+                    return
+                }
+                creatingWalkIDs.remove(credited.id)
+                mapWalkID[credited.id] = detail.walk_id
+                if let index = snapshot.routes.firstIndex(where: { $0.id == credited.id }) {
+                    snapshot.routes[index].remoteID = detail.walk_id
+                    snapshot.journey.noteRestoredWalk(snapshot.routes[index])
+                    noteWalkChange()
+                }
+                absorbListedWalk(remoteID: detail.walk_id, localID: credited.id)
+                await persist()
+            } catch {
+                creatingWalkIDs.remove(credited.id)
+                deletedWhileCreating.remove(credited.id)
+                statusMessage = ApiConst.saveFailed
+                await persist()
+            }
+        }
     }
 
     func deleteRoute(id: UUID) {
         guard !keepsStoredSnapshot else { return }
+        guard !isResetting else {
+            statusMessage = ApiConst.deleteFailed
+            return
+        }
         guard let route = snapshot.routes.first(where: { $0.id == id }) else { return }
+        if skipsApi {
+            snapshot.routes.removeAll { $0.id == id }
+            reverseRouteCredit(route)
+            snapshot.journey.noteDeletedWalk(route)
+            snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
+            noteWalkChange()
+            Task { await persist() }
+            return
+        }
+        if creatingWalkIDs.contains(id) {
+            deletedWhileCreating.insert(id)
+            snapshot.routes.removeAll { $0.id == id }
+            reverseRouteCredit(route)
+            snapshot.journey.noteDeletedWalk(route)
+            snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
+            noteWalkChange()
+            Task { await persist() }
+            return
+        }
+        guard !deletingWalkIDs.contains(id) else { return }
+        beginWalkDelete(route)
         snapshot.routes.removeAll { $0.id == id }
         reverseRouteCredit(route)
+        snapshot.journey.noteDeletedWalk(route)
         snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
+        noteWalkChange()
         Task { await persist() }
+        Task {
+            do {
+                if let walkId = mapWalkID[id] ?? route.remoteID {
+                    try await api.deleteWalk(walkId: walkId)
+                    hiddenWalkRemoteIDs.insert(walkId)
+                }
+                mapWalkID[id] = nil
+                deletingWalkIDs.remove(id)
+                dropHiddenRecords()
+                await loadTravel()
+                await persist()
+            } catch {
+                deletingWalkIDs.remove(id)
+                if let walkId = mapWalkID[id] ?? route.remoteID {
+                    hiddenWalkRemoteIDs.remove(walkId)
+                }
+                restoreWalkAfterDeleteFailure(route, walkId: mapWalkID[id] ?? route.remoteID)
+                await persist()
+            }
+        }
+    }
+
+    func restoreSpotAfterDeleteFailure(_ spot: FavoriteSpot) {
+        statusMessage = ApiConst.deleteFailed
+        if let remoteID = spot.remoteID, !remoteID.isEmpty {
+            mapSpotID[spot.id] = remoteID
+        }
+        guard !snapshot.spots.contains(where: { $0.id == spot.id }) else { return }
+        snapshot.spots.insert(spot, at: 0)
+    }
+
+    func restoreWalkAfterDeleteFailure(_ route: WalkRoute, walkId: String?) {
+        statusMessage = ApiConst.deleteFailed
+        var restored = route
+        if let walkId, !walkId.isEmpty {
+            restored.remoteID = walkId
+            mapWalkID[route.id] = walkId
+        }
+        guard !snapshot.routes.contains(where: { $0.id == route.id }) else { return }
+        snapshot.routes.insert(restored, at: 0)
+        snapshot.journey.noteRestoredWalk(restored)
+        noteWalkChange()
+        snapshot.journey.releaseHeldWalkForHealthKit(restored)
+        let courseIDs = route.appliedJourneyCourseIDs.isEmpty
+            ? [route.appliedJourneyCourseID].compactMap { $0 }
+            : route.appliedJourneyCourseIDs
+        guard !courseIDs.isEmpty else { return }
+        snapshot.myMonthlyDistanceKm = PrivacySharing.roundedTenth(snapshot.myMonthlyDistanceKm + route.distanceKm)
+        snapshot.myLifetimeDistanceKm = PrivacySharing.roundedTenth(snapshot.myLifetimeDistanceKm + route.distanceKm)
+        if snapshot.usedHealthKitFallback, route.startedAt >= HealthKitService.currentWeekStart() {
+            snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(snapshot.myWeeklyDistanceKm + route.distanceKm)
+        }
+        let remaining = snapshot.journey.coursesStillCrediting(route, courseIDs: courseIDs)
+        for id in remaining {
+            snapshot.journey.add(route.distanceKm, to: id)
+        }
     }
 
     private func reverseRouteCredit(_ route: WalkRoute) {
@@ -245,6 +573,11 @@ final class AppModel: ObservableObject {
     }
 
     func finishWalk() -> WalkSummary? {
+        guard !keepsStoredSnapshot else { return nil }
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return nil
+        }
         guard let route = tracker.stop() else { return nil }
         saveRoute(route)
         let saved = snapshot.routes.first { $0.id == route.id } ?? route
@@ -267,8 +600,14 @@ final class AppModel: ObservableObject {
         return snapshot.spots.filter { linked.contains($0.id) }
     }
 
+    func historySpotCount(for route: WalkRoute) -> Int {
+        let local = spots(for: route).count
+        if local > 0 { return local }
+        return route.listSpotCount ?? 0
+    }
+
     func thumbnailFileName(for route: WalkRoute) -> String? {
-        spots(for: route).first(where: \.hasPhotos)?.photoFileNames.first
+        spots(for: route).first(where: \.hasPhotos)?.photoFileNames.first ?? route.listThumbnailURL
     }
 
     func applyHealthKitWalkingDistance(weeklyKm: Double, usedFallback: Bool, now: Date = Date()) {
@@ -291,31 +630,244 @@ final class AppModel: ObservableObject {
     }
 
     func selectJourneyCourse(_ id: JourneyCourseID) {
-        snapshot.journey.select(id)
-        Task { await persist() }
+        selectCourse(id, displayed: false)
     }
 
     func selectDisplayedJourneyCourse(_ id: JourneyCourseID) {
-        snapshot.journey.selectDisplayedCourse(id)
-        Task { await persist() }
+        selectCourse(id, displayed: true)
     }
 
     func resetJourneyCourse(_ id: JourneyCourseID) {
         guard !keepsStoredSnapshot else { return }
-        snapshot.journey.reset(id)
+        snapshot.journey.reset(id, unsyncedKm: unsyncedDistance(for: id))
+        noteWalkChange()
         Task { await persist() }
     }
 
+    func unsyncedDistance(for id: JourneyCourseID) -> Double {
+        snapshot.routes.reduce(0) { sum, route in
+            guard route.remoteID == nil else { return sum }
+            let courseIDs = route.appliedJourneyCourseIDs.isEmpty
+                ? [route.appliedJourneyCourseID].compactMap { $0 }
+                : route.appliedJourneyCourseIDs
+            let remaining = snapshot.journey.coursesStillCrediting(route, courseIDs: courseIDs)
+            guard remaining.contains(id) else { return sum }
+            return sum + route.distanceKm
+        }
+    }
+
     func resetAllJourneyCourses() {
+        guard !isResetting else { return }
+        isResetting = true
+        homeLoadID += 1
+        resetGeneration += 1
+        if skipsApi, !hasPendingSaves {
+            clearResetRecords()
+            commitReset()
+            Task { await persist() }
+            return
+        }
+        Task { await finishReset() }
+    }
+
+    var hasPendingSaves: Bool {
+        !creatingWalkIDs.isEmpty
+            || !creatingSpotIDs.isEmpty
+            || !pendingWeightDays.isEmpty
+            || !deletingWalkIDs.isEmpty
+            || !deletingSpotIDs.isEmpty
+            || profileSavePending > 0
+            || courseSelectPending > 0
+    }
+
+    func commitReset() {
+        resetGeneration += 1
+        isResetting = false
+    }
+
+    func beginWalkDelete(_ route: WalkRoute) {
+        deletingWalkIDs.insert(route.id)
+        if let walkId = mapWalkID[route.id] ?? route.remoteID {
+            hiddenWalkRemoteIDs.insert(walkId)
+        }
+    }
+
+    func beginSpotDelete(_ spot: FavoriteSpot) {
+        deletingSpotIDs.insert(spot.id)
+        if let spotId = mapSpotID[spot.id] ?? spot.remoteID {
+            hiddenSpotRemoteIDs.insert(spotId)
+        }
+    }
+
+    func dropHiddenRecords() {
+        snapshot.routes.removeAll { route in
+            guard let remoteID = route.remoteID else { return false }
+            return hiddenWalkRemoteIDs.contains(remoteID)
+        }
+        snapshot.spots.removeAll { spot in
+            guard let remoteID = spot.remoteID else { return false }
+            return hiddenSpotRemoteIDs.contains(remoteID)
+        }
+    }
+
+    func rememberHealthKit(weeklyKm: Double, usedFallback: Bool) {
+        lastHealthWeeklyKm = weeklyKm
+        lastHealthFallback = usedFallback
+    }
+
+    func reapplyHealthKitIfNeeded() {
+        guard let weeklyKm = lastHealthWeeklyKm else { return }
+        applyHealthKitWalkingDistance(weeklyKm: weeklyKm, usedFallback: lastHealthFallback)
+    }
+
+    func absorbListedWalk(remoteID: String, localID: UUID) {
+        let listedID = ApiId.uuid(from: remoteID)
+        snapshot.routes.removeAll { route in
+            route.id != localID && (route.remoteID == remoteID || route.id == listedID)
+        }
+        mapWalkID = mapWalkID.filter { $0.value != remoteID || $0.key == localID }
+        mapWalkID[localID] = remoteID
+        reapplyHealthKitIfNeeded()
+    }
+
+    func absorbListedSpot(remoteID: String, localID: UUID) {
+        let listedID = ApiId.uuid(from: remoteID)
+        snapshot.spots.removeAll { spot in
+            spot.id != localID && (spot.remoteID == remoteID || spot.id == listedID)
+        }
+        for index in snapshot.routes.indices {
+            snapshot.routes[index].spotIDs = snapshot.routes[index].spotIDs.map { $0 == listedID ? localID : $0 }
+        }
+        mapSpotID = mapSpotID.filter { $0.value != remoteID || $0.key == localID }
+        mapSpotID[localID] = remoteID
+    }
+
+    func noteSpotEdit(_ id: UUID) {
+        spotEditGeneration[id, default: 0] += 1
+    }
+
+    func spotRemoteID(for id: UUID) -> String? {
+        mapSpotID[id] ?? snapshot.spots.first(where: { $0.id == id })?.remoteID
+    }
+
+    func spotNeedsServerCreate(_ spot: FavoriteSpot) -> Bool {
+        spotRemoteID(for: spot.id) == nil && !creatingSpotIDs.contains(spot.id)
+    }
+
+    func waitForSpotCreates(_ spotIDs: [UUID]) async {
+        while spotIDs.contains(where: { creatingSpotIDs.contains($0) }) {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    func acceptsRemoteFetch(_ generation: Int) -> Bool {
+        !isResetting && generation == resetGeneration
+    }
+
+    private func finishReset() async {
+        await waitForPendingSaves()
+        if skipsApi {
+            clearResetRecords()
+            commitReset()
+            await persist()
+            return
+        }
+        do {
+            _ = try await api.resetMyData()
+            let health = await healthKit.weeklyWalkingDistanceKm()
+            clearResetRecords(healthKitWeeklyKm: health.km)
+            rememberHealthKit(weeklyKm: health.km, usedFallback: health.usedFallback)
+            snapshot.myWeeklyDistanceKm = health.km
+            snapshot.usedHealthKitFallback = health.usedFallback
+            commitReset()
+            await loadTravel()
+            await persist()
+        } catch {
+            isResetting = false
+            statusMessage = ApiConst.deleteFailed
+        }
+    }
+
+    private func waitForPendingSaves() async {
+        while hasPendingSaves {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    func clearResetRecords(healthKitWeeklyKm: Double = 0) {
         snapshot.journey.resetAll()
-        Task { await persist() }
+        snapshot.journey.healthKitCreditedKm = healthKitWeeklyKm
+        snapshot.journey.healthKitWeekStart = HealthKitService.currentWeekStart()
+        snapshot.weightLogs = []
+        snapshot.routes = []
+        snapshot.myWeeklyDistanceKm = 0
+        snapshot.myMonthlyDistanceKm = 0
+        snapshot.myLifetimeDistanceKm = 0
+        mapWalkID = [:]
+        refreshWeightFromLogs()
     }
 
     func addSpot(name: String, memo: String, point: GeoPoint, photoFileNames: [String] = []) {
         guard !keepsStoredSnapshot else { return }
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
         let spot = FavoriteSpot(name: name, memo: memo, point: point, photoFileNames: photoFileNames)
         snapshot.spots.insert(spot, at: 0)
-        Task { await persist() }
+        creatingSpotIDs.insert(spot.id)
+        Task {
+            await persist()
+            guard !skipsApi else {
+                creatingSpotIDs.remove(spot.id)
+                return
+            }
+            do {
+                let current = snapshot.spots.first(where: { $0.id == spot.id }) ?? spot
+                let created = try await api.createSpot(
+                    body: SpotInput(name: current.name, lat: point.latitude, lng: point.longitude, memo: current.memo)
+                )
+                if deletedWhileCreatingSpots.contains(spot.id) {
+                    deletedWhileCreatingSpots.remove(spot.id)
+                    hiddenSpotRemoteIDs.insert(created.spot_id)
+                    do {
+                        try await api.deleteSpot(spotId: created.spot_id)
+                        photoStore.deleteAll(current.photoFileNames)
+                    } catch {
+                        hiddenSpotRemoteIDs.remove(created.spot_id)
+                        var restored = current
+                        restored.remoteID = created.spot_id
+                        restoreSpotAfterDeleteFailure(restored)
+                    }
+                    creatingSpotIDs.remove(spot.id)
+                    await persist()
+                    return
+                }
+                creatingSpotIDs.remove(spot.id)
+                mapSpotID[spot.id] = created.spot_id
+                if let index = snapshot.spots.firstIndex(where: { $0.id == spot.id }) {
+                    snapshot.spots[index].remoteID = created.spot_id
+                    absorbListedSpot(remoteID: created.spot_id, localID: spot.id)
+                    let latest = snapshot.spots.first(where: { $0.id == spot.id }) ?? snapshot.spots[index]
+                    if latest.name != current.name || latest.memo != current.memo {
+                        do {
+                            _ = try await api.updateSpot(
+                                spotId: created.spot_id,
+                                body: SpotUpdate(name: latest.name, memo: latest.memo, photo_s3_keys: nil)
+                            )
+                        } catch {
+                            statusMessage = ApiConst.saveFailed
+                        }
+                    }
+                }
+                await persist()
+            } catch {
+                creatingSpotIDs.remove(spot.id)
+                deletedWhileCreatingSpots.remove(spot.id)
+                statusMessage = ApiConst.saveFailed
+                await persist()
+            }
+        }
     }
 
     func pinSpot(at point: GeoPoint) {
@@ -324,20 +876,123 @@ final class AppModel: ObservableObject {
 
     func updateSpot(_ spot: FavoriteSpot) {
         guard !keepsStoredSnapshot else { return }
-        guard let index = snapshot.spots.firstIndex(where: { $0.id == spot.id }) else { return }
+        if skipsApi {
+            _ = applySpotLocally(spot)
+            return
+        }
+        Task { _ = await updateSpotAndWait(spot) }
+    }
+
+    func updateSpotAndWait(_ spot: FavoriteSpot) async -> Bool {
+        guard !keepsStoredSnapshot else { return false }
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return false
+        }
+        guard snapshot.spots.contains(where: { $0.id == spot.id }) else { return false }
+        if skipsApi {
+            return applySpotLocally(spot)
+        }
+        guard let previous = snapshot.spots.first(where: { $0.id == spot.id }) else { return false }
+        let saved = preparedSpot(spot, previous: previous)
+        do {
+            if creatingSpotIDs.contains(spot.id) {
+                return applySpotLocally(saved)
+            }
+            if let spotId = mapSpotID[spot.id] ?? previous.remoteID {
+                let keys = previous.photoKeys == saved.photoKeys
+                    ? nil
+                    : saved.photoKeys
+                _ = try await api.updateSpot(
+                    spotId: spotId,
+                    body: SpotUpdate(name: spot.name, memo: spot.memo, photo_s3_keys: keys)
+                )
+            } else {
+                let created = try await api.createSpot(
+                    body: SpotInput(name: saved.name, lat: saved.point.latitude, lng: saved.point.longitude, memo: saved.memo)
+                )
+                mapSpotID[spot.id] = created.spot_id
+                var synced = saved
+                synced.remoteID = created.spot_id
+                return applySpotLocally(synced)
+            }
+            return applySpotLocally(saved)
+        } catch {
+            statusMessage = ApiConst.saveFailed
+            return false
+        }
+    }
+
+    @discardableResult
+    private func applySpotLocally(_ spot: FavoriteSpot) -> Bool {
+        guard let index = snapshot.spots.firstIndex(where: { $0.id == spot.id }) else { return false }
         let previous = snapshot.spots[index]
-        let removed = Set(previous.photoFileNames).subtracting(spot.photoFileNames)
+        let saved = preparedSpot(spot, previous: previous)
+        let removed = Set(previous.photoFileNames).subtracting(saved.photoFileNames)
         photoStore.deleteAll(Array(removed))
-        snapshot.spots[index] = spot
+        snapshot.spots[index] = saved
+        noteSpotEdit(saved.id)
         Task { await persist() }
+        return true
+    }
+
+    private func preparedSpot(_ spot: FavoriteSpot, previous: FavoriteSpot) -> FavoriteSpot {
+        var saved = spot
+        let draftKeys = spot.photoKeys.filter { !$0.isEmpty }
+        let previousKeys = previous.photoKeys.filter { !$0.isEmpty }
+        if !draftKeys.isEmpty, draftKeys != previousKeys || spot.photoFileNames.count >= previous.photoFileNames.count {
+            saved.photoKeys = previous.photoKeys.filter { draftKeys.contains($0) }
+        } else {
+            saved.photoKeys = previous.remainingPhotoKeys(keeping: spot.photoFileNames)
+        }
+        saved.photoFileNames = previous.photoFileNames(matching: saved.photoKeys, fallback: spot.photoFileNames)
+        saved.remoteID = previous.remoteID ?? spot.remoteID
+        return saved
     }
 
     func deleteSpot(id: UUID) {
         guard !keepsStoredSnapshot else { return }
+        guard !isResetting else {
+            statusMessage = ApiConst.deleteFailed
+            return
+        }
         guard let spot = snapshot.spots.first(where: { $0.id == id }) else { return }
-        photoStore.deleteAll(spot.photoFileNames)
+        if skipsApi {
+            photoStore.deleteAll(spot.photoFileNames)
+            snapshot.spots.removeAll { $0.id == id }
+            Task { await persist() }
+            return
+        }
+        if creatingSpotIDs.contains(id) {
+            deletedWhileCreatingSpots.insert(id)
+            snapshot.spots.removeAll { $0.id == id }
+            Task { await persist() }
+            return
+        }
+        guard !deletingSpotIDs.contains(id) else { return }
+        beginSpotDelete(spot)
         snapshot.spots.removeAll { $0.id == id }
         Task { await persist() }
+        Task {
+            do {
+                if let spotId = mapSpotID[id] ?? spot.remoteID {
+                    try await api.deleteSpot(spotId: spotId)
+                    hiddenSpotRemoteIDs.insert(spotId)
+                }
+                photoStore.deleteAll(spot.photoFileNames)
+                mapSpotID[id] = nil
+                deletingSpotIDs.remove(id)
+                dropHiddenRecords()
+                await persist()
+            } catch {
+                deletingSpotIDs.remove(id)
+                if let spotId = mapSpotID[id] ?? spot.remoteID {
+                    hiddenSpotRemoteIDs.remove(spotId)
+                }
+                restoreSpotAfterDeleteFailure(spot)
+                await persist()
+            }
+        }
     }
 
     func saveSpotPhoto(_ image: UIImage) throws -> String {
@@ -357,6 +1012,15 @@ final class AppModel: ObservableObject {
     }
 
     func prepareShare() async {
-        shareURL = try? await sync.makeShareURL()
+        if skipsApi {
+            shareURL = try? await sync.makeShareURL()
+            return
+        }
+        do {
+            let invite = try await api.createPairInvite()
+            shareURL = URL(string: invite.invite_code)
+        } catch {
+            statusMessage = ApiConst.saveFailed
+        }
     }
 }

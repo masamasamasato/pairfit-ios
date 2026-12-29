@@ -154,10 +154,8 @@ struct WalkSummaryView: View {
 
     @ViewBuilder
     private func spotThumb(_ spot: FavoriteSpot) -> some View {
-        if let fileName = spot.photoFileNames.first, let image = model.photoStore.image(named: fileName) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
+        if let fileName = spot.photoFileNames.first, model.photoStore.image(named: fileName) != nil || SpotPhotoStore.isRemote(fileName) {
+            SpotPhotoView(fileName: fileName, photoStore: model.photoStore)
                 .frame(width: 52, height: 52)
                 .clipShape(DS.continuousRect(DS.Radius.sm))
         } else {

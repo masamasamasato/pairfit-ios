@@ -11,6 +11,7 @@ struct SpotDetailSheet: View {
     @State private var draftName = ""
     @State private var draftMemo = ""
     @State private var draftPhotos: [String] = []
+    @State private var draftPhotoKeys: [String] = []
     @State private var originalPhotos: [String] = []
     @State private var createdAt = Date()
     @State private var pickerItems: [PhotosPickerItem] = []
@@ -21,6 +22,7 @@ struct SpotDetailSheet: View {
     @State private var didLoad = false
     @State private var importTask: Task<Void, Never>?
     @State private var sheetClosed = false
+    @State private var isSaving = false
 
     private var cameraAvailable: Bool {
         UIImagePickerController.isSourceTypeAvailable(.camera)
@@ -46,12 +48,14 @@ struct SpotDetailSheet: View {
                     Button("閉じる") {
                         closeSheet()
                     }
+                    .disabled(isSaving)
                     .accessibilityIdentifier("button_spot_close")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         save()
                     }
+                    .disabled(isSaving)
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("button_spot_save")
                 }
@@ -96,8 +100,10 @@ struct SpotDetailSheet: View {
                 closeSheet(dismissAfter: false)
             }
         }
+        .interactiveDismissDisabled(isSaving)
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
+        .statusToast()
         .accessibilityIdentifier("sheet_spot_detail")
     }
 
@@ -110,6 +116,7 @@ struct SpotDetailSheet: View {
                 .padding(.vertical, DS.Space.sm)
                 .background(DS.ColorToken.groupedFill)
                 .clipShape(DS.continuousRect(DS.Radius.md))
+                .disabled(isSaving)
                 .accessibilityIdentifier("field_spot_name")
 
             Text(Self.recordedAtText(createdAt))
@@ -148,6 +155,7 @@ struct SpotDetailSheet: View {
                     .clipShape(DS.continuousRect(DS.Radius.md))
             }
             .buttonStyle(.plain)
+            .disabled(isSaving)
             .accessibilityIdentifier("button_spot_add_photo")
         }
     }
@@ -155,13 +163,7 @@ struct SpotDetailSheet: View {
     private func photoThumb(_ fileName: String) -> some View {
         ZStack(alignment: .topTrailing) {
             Group {
-                if let image = model.photoStore.image(named: fileName) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    DS.ColorToken.groupedFill
-                }
+                SpotPhotoView(fileName: fileName, photoStore: model.photoStore)
             }
             .frame(width: 148, height: 112)
             .clipShape(DS.continuousRect(DS.Radius.md))
@@ -178,6 +180,7 @@ struct SpotDetailSheet: View {
             }
             .buttonStyle(.plain)
             .padding(6)
+            .disabled(isSaving)
             .accessibilityIdentifier("button_spot_delete_photo")
             .accessibilityLabel("写真を削除")
         }
@@ -197,6 +200,7 @@ struct SpotDetailSheet: View {
                     .padding(.horizontal, DS.Space.sm)
                     .padding(.vertical, DS.Space.xs)
                     .frame(minHeight: 108)
+                    .disabled(isSaving)
                     .accessibilityIdentifier("field_spot_memo")
             }
             .background(DS.ColorToken.groupedFill)
@@ -208,6 +212,7 @@ struct SpotDetailSheet: View {
         Button("このスポットを削除") {
             showDeleteConfirm = true
         }
+        .disabled(isSaving)
         .font(DS.FontToken.cardTitle)
         .foregroundStyle(Color(hex: 0xC2410C))
         .frame(maxWidth: .infinity)
@@ -220,6 +225,7 @@ struct SpotDetailSheet: View {
         draftName = spot.name
         draftMemo = spot.memo
         draftPhotos = spot.photoFileNames
+        draftPhotoKeys = spot.photoKeys
         originalPhotos = spot.photoFileNames
         createdAt = spot.createdAt
         didLoad = true
@@ -234,11 +240,17 @@ struct SpotDetailSheet: View {
         spot.name = trimmedName.isEmpty ? FavoriteSpot.defaultName : trimmedName
         spot.memo = draftMemo.trimmingCharacters(in: .whitespacesAndNewlines)
         spot.photoFileNames = draftPhotos
-        model.updateSpot(spot)
-        originalPhotos = draftPhotos
-        sheetClosed = true
-        importTask?.cancel()
-        dismiss()
+        spot.photoKeys = draftPhotoKeys
+        isSaving = true
+        Task {
+            let saved = await model.updateSpotAndWait(spot)
+            isSaving = false
+            guard saved else { return }
+            originalPhotos = draftPhotos
+            sheetClosed = true
+            importTask?.cancel()
+            dismiss()
+        }
     }
 
     static func keepsDraftOnDisappear(showCamera: Bool, showLibraryPicker: Bool) -> Bool {
@@ -246,6 +258,7 @@ struct SpotDetailSheet: View {
     }
 
     private func closeSheet(dismissAfter: Bool = true) {
+        guard !isSaving else { return }
         sheetClosed = true
         importTask?.cancel()
         discardUnsavedPhotos()
@@ -260,17 +273,28 @@ struct SpotDetailSheet: View {
     }
 
     private func appendPhoto(_ image: UIImage) {
-        guard !sheetClosed, !Task.isCancelled else { return }
-        do {
-            let fileName = try model.saveSpotPhoto(image)
-            draftPhotos.append(fileName)
-        } catch {
-            model.statusMessage = "写真を保存できませんでした"
+        guard !sheetClosed, !isSaving, !Task.isCancelled else { return }
+        Task {
+            let allowed = await model.requestPhotoUpload(spotID: spotID)
+            guard allowed, !sheetClosed, !isSaving else { return }
+            do {
+                let fileName = try model.saveSpotPhoto(image)
+                draftPhotos.append(fileName)
+                draftPhotoKeys.append("")
+            } catch {
+                model.statusMessage = "写真を保存できませんでした"
+            }
         }
     }
 
     private func removePhoto(_ fileName: String) {
-        draftPhotos.removeAll { $0 == fileName }
+        guard !isSaving else { return }
+        if let index = draftPhotos.firstIndex(of: fileName) {
+            draftPhotos.remove(at: index)
+            if draftPhotoKeys.indices.contains(index) {
+                draftPhotoKeys.remove(at: index)
+            }
+        }
         if !originalPhotos.contains(fileName) {
             model.discardSpotPhotos([fileName])
         }

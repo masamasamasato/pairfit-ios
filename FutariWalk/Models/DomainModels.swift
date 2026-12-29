@@ -175,6 +175,12 @@ struct WalkRoute: Codable, Equatable, Identifiable {
     var appliedJourneyCourseIDs: [JourneyCourseID]
     /// この散歩に紐づくスポット。
     var spotIDs: [UUID]
+    /// サーバー上の散歩 ID。未送信なら nil。
+    var remoteID: String?
+    /// 一覧応答のスポット件数。詳細未取得でも履歴に出す。
+    var listSpotCount: Int?
+    /// 一覧応答のサムネイル URL。
+    var listThumbnailURL: String?
 
     var durationSeconds: TimeInterval {
         max(0, endedAt.timeIntervalSince(startedAt))
@@ -189,7 +195,10 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         distanceKm: Double,
         appliedJourneyCourseID: JourneyCourseID? = nil,
         appliedJourneyCourseIDs: [JourneyCourseID] = [],
-        spotIDs: [UUID] = []
+        spotIDs: [UUID] = [],
+        remoteID: String? = nil,
+        listSpotCount: Int? = nil,
+        listThumbnailURL: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -200,11 +209,15 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         self.appliedJourneyCourseID = appliedJourneyCourseID
         self.appliedJourneyCourseIDs = appliedJourneyCourseIDs
         self.spotIDs = spotIDs
+        self.remoteID = remoteID
+        self.listSpotCount = listSpotCount
+        self.listThumbnailURL = listThumbnailURL
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, startedAt, endedAt, points, distanceKm
-        case appliedJourneyCourseID, appliedJourneyCourseIDs, spotIDs
+        case appliedJourneyCourseID, appliedJourneyCourseIDs, spotIDs, remoteID
+        case listSpotCount, listThumbnailURL
     }
 
     init(from decoder: Decoder) throws {
@@ -218,6 +231,9 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         appliedJourneyCourseID = try container.decodeIfPresent(JourneyCourseID.self, forKey: .appliedJourneyCourseID)
         appliedJourneyCourseIDs = try container.decodeIfPresent([JourneyCourseID].self, forKey: .appliedJourneyCourseIDs) ?? []
         spotIDs = try container.decodeIfPresent([UUID].self, forKey: .spotIDs) ?? []
+        remoteID = try container.decodeIfPresent(String.self, forKey: .remoteID)
+        listSpotCount = try container.decodeIfPresent(Int.self, forKey: .listSpotCount)
+        listThumbnailURL = try container.decodeIfPresent(String.self, forKey: .listThumbnailURL)
     }
 }
 
@@ -315,6 +331,10 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
     var point: GeoPoint
     var createdAt: Date
     var photoFileNames: [String]
+    /// 写真に対応する S3 キー。ローカル写真は空。
+    var photoKeys: [String]
+    /// サーバー上のスポット ID。未送信なら nil。
+    var remoteID: String?
 
     static let defaultName = "お気に入りスポット"
     static let demoMemo = "夕焼けがきれいだった川沿いのベンチ。今度コーヒー持ってまた来たい"
@@ -332,7 +352,9 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
         memo: String,
         point: GeoPoint,
         createdAt: Date = Date(),
-        photoFileNames: [String] = []
+        photoFileNames: [String] = [],
+        photoKeys: [String] = [],
+        remoteID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -340,10 +362,12 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
         self.point = point
         self.createdAt = createdAt
         self.photoFileNames = photoFileNames
+        self.photoKeys = photoKeys
+        self.remoteID = remoteID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, memo, point, createdAt, photoFileNames
+        case id, name, memo, point, createdAt, photoFileNames, photoKeys, remoteID
     }
 
     init(from decoder: Decoder) throws {
@@ -354,6 +378,31 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
         point = try container.decode(GeoPoint.self, forKey: .point)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         photoFileNames = try container.decodeIfPresent([String].self, forKey: .photoFileNames) ?? []
+        photoKeys = try container.decodeIfPresent([String].self, forKey: .photoKeys) ?? []
+        remoteID = try container.decodeIfPresent(String.self, forKey: .remoteID)
+    }
+
+    func remainingPhotoKeys(keeping names: [String], keys: [String] = []) -> [String] {
+        if !keys.isEmpty, !photoKeys.isEmpty {
+            return photoKeys.filter { keys.contains($0) }
+        }
+        return zip(photoFileNames, photoKeys).compactMap { name, key in
+            names.contains(name) ? key : nil
+        }
+    }
+
+    func photoFileNames(matching keys: [String], fallback: [String]) -> [String] {
+        guard !keys.isEmpty else { return fallback }
+        var names = keys.enumerated().map { index, key in
+            if let found = photoKeys.firstIndex(of: key), photoFileNames.indices.contains(found) {
+                return photoFileNames[found]
+            }
+            return fallback.indices.contains(index) ? fallback[index] : key
+        }
+        for name in fallback where !names.contains(name) && !SpotPhotoStore.isRemote(name) {
+            names.append(name)
+        }
+        return names
     }
 }
 
@@ -470,6 +519,8 @@ struct CoupleSnapshot: Codable, Equatable {
     var usedHealthKitFallback: Bool
     var journey: JourneyState
     var hasCompletedOnboarding: Bool
+    var remoteUUIDs: [String: String]
+    var demoSeedIDs: [String]
 
     init(
         profile: UserProfile,
@@ -483,7 +534,9 @@ struct CoupleSnapshot: Codable, Equatable {
         myLifetimeDistanceKm: Double? = nil,
         usedHealthKitFallback: Bool,
         journey: JourneyState = .empty,
-        hasCompletedOnboarding: Bool = true
+        hasCompletedOnboarding: Bool = true,
+        remoteUUIDs: [String: String] = [:],
+        demoSeedIDs: [String] = []
     ) {
         self.profile = profile
         self.partner = partner
@@ -497,12 +550,14 @@ struct CoupleSnapshot: Codable, Equatable {
         self.usedHealthKitFallback = usedHealthKitFallback
         self.journey = journey
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.remoteUUIDs = remoteUUIDs
+        self.demoSeedIDs = demoSeedIDs
     }
 
     enum CodingKeys: String, CodingKey {
         case profile, partner, weightLogs, stamps, routes, spots
         case myWeeklyDistanceKm, myMonthlyDistanceKm, myLifetimeDistanceKm
-        case usedHealthKitFallback, journey, hasCompletedOnboarding
+        case usedHealthKitFallback, journey, hasCompletedOnboarding, remoteUUIDs, demoSeedIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -519,6 +574,36 @@ struct CoupleSnapshot: Codable, Equatable {
         usedHealthKitFallback = try container.decode(Bool.self, forKey: .usedHealthKitFallback)
         journey = try container.decodeIfPresent(JourneyState.self, forKey: .journey) ?? .empty
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
+        remoteUUIDs = try container.decodeIfPresent([String: String].self, forKey: .remoteUUIDs) ?? [:]
+        demoSeedIDs = try container.decodeIfPresent([String].self, forKey: .demoSeedIDs) ?? []
+    }
+
+    static let demoWalkNames: Set<String> = [
+        "皇居外苑〜丸の内",
+        "隅田川テラス夕暮れ散歩",
+        "代々木公園おさんぽ"
+    ]
+
+    var demoSeedIDSet: Set<String> { Set(demoSeedIDs) }
+
+    mutating func rememberDemoSeedIfNeeded(includeWeights: Bool = false) {
+        guard demoSeedIDs.isEmpty else { return }
+        let demoWalks = routes.filter { $0.remoteID == nil && Self.demoWalkNames.contains($0.name) }
+        let demoSpots = spots.filter {
+            $0.remoteID == nil
+                && $0.name == "川沿いのベンチ"
+                && $0.photoFileNames == FavoriteSpot.demoPhotoFileNames
+        }
+        guard !demoWalks.isEmpty || !demoSpots.isEmpty else { return }
+        var ids = demoWalks.map(\.id.uuidString) + demoSpots.map(\.id.uuidString)
+        if includeWeights || !hasCompletedOnboarding {
+            ids += weightLogs.map(\.id.uuidString)
+        }
+        demoSeedIDs = ids
+    }
+
+    mutating func forgetDemoSeed(_ id: UUID) {
+        demoSeedIDs.removeAll { $0 == id.uuidString }
     }
 
     static let demo: CoupleSnapshot = {
@@ -544,7 +629,7 @@ struct CoupleSnapshot: Codable, Equatable {
             currentKg: 69.5,
             calendar: calendar
         )
-        return CoupleSnapshot(
+        var snapshot = CoupleSnapshot(
             profile: .demo,
             partner: partner,
             weightLogs: HomeDashboardMetrics.demoHistoryWeightLogs(
@@ -576,6 +661,8 @@ struct CoupleSnapshot: Codable, Equatable {
                 distancesKm: ["kanto": 18.4, "japan": 142.6]
             )
         )
+        snapshot.rememberDemoSeedIfNeeded(includeWeights: true)
+        return snapshot
     }()
 
     /// 初回シード用の過去散歩。今週の歩行距離集計に入らない日付にする。

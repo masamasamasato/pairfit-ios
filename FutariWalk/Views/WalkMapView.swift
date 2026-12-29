@@ -107,6 +107,9 @@ struct WalkMapView: View {
             }
             .animation(DS.Motion.spring, value: mode)
         }
+        .task {
+            await model.loadSpots()
+        }
         .accessibilityIdentifier("screen_map")
     }
 

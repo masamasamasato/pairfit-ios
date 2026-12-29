@@ -49,6 +49,10 @@ struct JourneyView: View {
             .padding(.bottom, DS.Space.xl + DS.Space.xl + DS.Space.xl)
         }
         .onAppear { fitMap() }
+        .task {
+            await model.loadTravel()
+            fitMap()
+        }
         .onChange(of: course.id) { _, _ in
             withAnimation(DS.Motion.spring) {
                 fitMap()

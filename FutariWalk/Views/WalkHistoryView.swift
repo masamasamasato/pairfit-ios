@@ -19,8 +19,8 @@ struct WalkHistoryView: View {
                         } label: {
                             WalkHistoryRow(
                                 route: route,
-                                spotCount: model.spots(for: route).count,
-                                thumbnail: thumbnail(for: route)
+                                spotCount: model.historySpotCount(for: route),
+                                thumbnailName: model.thumbnailFileName(for: route)
                             )
                         }
                         .listRowInsets(EdgeInsets(top: 6, leading: DS.Space.screen, bottom: 6, trailing: DS.Space.screen))
@@ -41,19 +41,19 @@ struct WalkHistoryView: View {
         .navigationTitle("過去の散歩")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
+        .task {
+            await model.loadWalks()
+        }
         .accessibilityIdentifier("screen_walk_history")
     }
 
-    private func thumbnail(for route: WalkRoute) -> UIImage? {
-        guard let fileName = model.thumbnailFileName(for: route) else { return nil }
-        return model.photoStore.image(named: fileName)
-    }
 }
 
 private struct WalkHistoryRow: View {
+    @EnvironmentObject private var model: AppModel
     let route: WalkRoute
     let spotCount: Int
-    let thumbnail: UIImage?
+    let thumbnailName: String?
 
     var body: some View {
         HStack(spacing: DS.Space.sm) {
@@ -87,10 +87,8 @@ private struct WalkHistoryRow: View {
 
     @ViewBuilder
     private var thumbnailView: some View {
-        if let thumbnail {
-            Image(uiImage: thumbnail)
-                .resizable()
-                .scaledToFill()
+        if let thumbnailName {
+            SpotPhotoView(fileName: thumbnailName, photoStore: model.photoStore)
                 .frame(width: 56, height: 56)
                 .clipShape(DS.continuousRect(DS.Radius.sm))
         } else {
@@ -147,6 +145,10 @@ struct WalkRouteDetailView: View {
             }
         }
         .onAppear { fitMap() }
+        .task {
+            await model.loadWalk(id: routeID)
+            fitMap()
+        }
         .accessibilityIdentifier("screen_walk_route_detail")
     }
 

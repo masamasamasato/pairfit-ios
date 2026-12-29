@@ -34,5 +34,6 @@ struct RootTabView: View {
         }
         .tint(DS.ColorToken.accent)
         .background(DS.ColorToken.canvas)
+        .statusToast(enabled: model.selectedTab != .record)
     }
 }

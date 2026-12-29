@@ -9,12 +9,47 @@ enum ApiConst {
     static let dummyToken = "mock-token"
     static let authHeader = "Authorization"
     static let bearerPrefix = "Bearer "
+    static let contentTypeHeader = "Content-Type"
+    static let jsonType = "application/json"
+
+    static let mePath = "/v1/me"
+    static let meDataPath = "/v1/me/data"
+    static let pairPath = "/v1/pair"
+    static let pairInvitePath = "/v1/pair/invite"
+    static let pairJoinPath = "/v1/pair/join"
     static let homeSummaryPath = "/v1/home/summary"
+    static let weightsPath = "/v1/weights"
+    static let walksPath = "/v1/walks"
+    static let spotsPath = "/v1/spots"
+    static let mediaUploadPath = "/v1/media/presigned-upload"
+    static let travelPath = "/v1/travel-challenges"
+    static let travelActivateSuffix = "/activate"
     static let periodQuery = "period"
+
+    static let getMethod = "GET"
+    static let postMethod = "POST"
+    static let putMethod = "PUT"
+    static let patchMethod = "PATCH"
+    static let deleteMethod = "DELETE"
 
     static let envArg = "-PairFitAPIEnv"
     static let envDefaultsKey = "pairfit.api.env"
     static let testEnvKey = "XCTestConfigurationFilePath"
     static let timeoutSec: TimeInterval = 10
     static let okStatus = 200
+    static let createdStatus = 201
+    static let noContentStatus = 204
+    static let notFoundStatus = 404
+
+    static let metersPerKm = 1000.0
+    static let uuidByteCount = 16
+    static let geoPairCount = 2
+    static let dayFormat = "yyyy-MM-dd"
+    static let posixLocale = "en_US_POSIX"
+    static let httpPrefix = "http"
+    static let defaultWalkTitle = "散歩"
+    static let saveFailed = "保存できませんでした"
+    static let deleteFailed = "削除できませんでした"
+    static let japanCountryCode = "JP"
+    static let japanCountryName = "日本"
 }
