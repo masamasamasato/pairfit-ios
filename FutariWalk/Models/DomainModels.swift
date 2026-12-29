@@ -1,0 +1,628 @@
+import Foundation
+import CoreLocation
+
+enum Gender: String, Codable, CaseIterable, Identifiable {
+    case female
+    case male
+    case other
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .female: return "女性"
+        case .male: return "男性"
+        case .other: return "その他"
+        }
+    }
+
+    /// 線画アバターは男女の素材だけなので、その他は女性側の素材を使う。
+    var avatarGender: Gender {
+        self == .male ? .male : .female
+    }
+}
+
+struct UserProfile: Codable, Equatable, ImageColorOwning {
+    var displayName: String
+    var partnerName: String
+    var gender: Gender
+    var imageColor: ImageColor
+    var imageColorManuallySet: Bool
+    var heightCm: Double
+    var weightKg: Double
+    var targetWeightKg: Double
+    var privacyLevel: PrivacyLevel
+    var monthStartWeightKg: Double
+    var residence: ResidenceArea
+
+    var bmi: Double {
+        BMICalculator.bmi(weightKg: weightKg, heightCm: heightCm)
+    }
+
+    var bmiStage: BMIStage {
+        BMICalculator.stage(for: bmi)
+    }
+
+    static let demo = UserProfile(
+        displayName: "",
+        partnerName: "パートナー",
+        gender: .female,
+        imageColor: .terracotta,
+        imageColorManuallySet: false,
+        heightCm: 165,
+        weightKg: 62.0,
+        targetWeightKg: 58.0,
+        privacyLevel: .deltaOnly,
+        monthStartWeightKg: 63.4,
+        residence: .unset
+    )
+
+    enum CodingKeys: String, CodingKey {
+        case displayName, partnerName, gender, imageColor, imageColorManuallySet
+        case heightCm, weightKg
+        case targetWeightKg, privacyLevel, monthStartWeightKg, residence
+    }
+
+    init(
+        displayName: String,
+        partnerName: String,
+        gender: Gender,
+        imageColor: ImageColor? = nil,
+        imageColorManuallySet: Bool = false,
+        heightCm: Double,
+        weightKg: Double,
+        targetWeightKg: Double,
+        privacyLevel: PrivacyLevel,
+        monthStartWeightKg: Double,
+        residence: ResidenceArea = .unset
+    ) {
+        self.displayName = displayName
+        self.partnerName = partnerName
+        self.gender = gender
+        self.imageColor = imageColor ?? ImageColor.defaultColor(for: gender)
+        self.imageColorManuallySet = imageColorManuallySet
+        self.heightCm = heightCm
+        self.weightKg = weightKg
+        self.targetWeightKg = targetWeightKg
+        self.privacyLevel = privacyLevel
+        self.monthStartWeightKg = monthStartWeightKg
+        self.residence = residence
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        partnerName = try container.decode(String.self, forKey: .partnerName)
+        gender = try container.decode(Gender.self, forKey: .gender)
+        imageColor = try container.decodeIfPresent(ImageColor.self, forKey: .imageColor)
+            ?? ImageColor.defaultColor(for: gender)
+        imageColorManuallySet = try container.decodeIfPresent(Bool.self, forKey: .imageColorManuallySet) ?? false
+        heightCm = try container.decode(Double.self, forKey: .heightCm)
+        weightKg = try container.decode(Double.self, forKey: .weightKg)
+        privacyLevel = try container.decode(PrivacyLevel.self, forKey: .privacyLevel)
+        monthStartWeightKg = try container.decode(Double.self, forKey: .monthStartWeightKg)
+        targetWeightKg = try container.decodeIfPresent(Double.self, forKey: .targetWeightKg) ?? monthStartWeightKg
+        residence = try container.decodeIfPresent(ResidenceArea.self, forKey: .residence) ?? .unset
+    }
+}
+
+struct WeightLog: Codable, Equatable, Identifiable {
+    var id: UUID
+    var date: Date
+    var weightKg: Double
+
+    init(id: UUID = UUID(), date: Date = Date(), weightKg: Double) {
+        self.id = id
+        self.date = date
+        self.weightKg = PrivacySharing.roundedTenth(weightKg)
+    }
+}
+
+struct CheerStamp: Codable, Equatable, Identifiable {
+    var id: UUID
+    var emoji: String
+    var label: String
+    var sentAt: Date
+    var fromMe: Bool
+
+    init(id: UUID = UUID(), emoji: String, label: String, sentAt: Date = Date(), fromMe: Bool = true) {
+        self.id = id
+        self.emoji = emoji
+        self.label = label
+        self.sentAt = sentAt
+        self.fromMe = fromMe
+    }
+
+    static let catalog: [(emoji: String, label: String)] = [
+        ("💪", "がんばれ"),
+        ("👏", "いいね"),
+        ("🔥", "ファイト"),
+        ("✨", "すごい"),
+        ("🥰", "だいすき"),
+        ("🚶", "あるこう")
+    ]
+}
+
+struct GeoPoint: Codable, Equatable, Hashable {
+    var latitude: Double
+    var longitude: Double
+
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+
+    init(latitude: Double, longitude: Double) {
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    init(_ coordinate: CLLocationCoordinate2D) {
+        self.latitude = coordinate.latitude
+        self.longitude = coordinate.longitude
+    }
+}
+
+struct WalkRoute: Codable, Equatable, Identifiable {
+    var id: UUID
+    var name: String
+    var startedAt: Date
+    var endedAt: Date
+    var points: [GeoPoint]
+    var distanceKm: Double
+    /// 旅チャレンジへ反映したコース。未反映なら nil。
+    var appliedJourneyCourseID: JourneyCourseID?
+    /// この散歩に紐づくスポット。
+    var spotIDs: [UUID]
+
+    var durationSeconds: TimeInterval {
+        max(0, endedAt.timeIntervalSince(startedAt))
+    }
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        startedAt: Date,
+        endedAt: Date = Date(),
+        points: [GeoPoint],
+        distanceKm: Double,
+        appliedJourneyCourseID: JourneyCourseID? = nil,
+        spotIDs: [UUID] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.points = points
+        self.distanceKm = distanceKm
+        self.appliedJourneyCourseID = appliedJourneyCourseID
+        self.spotIDs = spotIDs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, startedAt, endedAt, points, distanceKm
+        case appliedJourneyCourseID, spotIDs
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        startedAt = try container.decode(Date.self, forKey: .startedAt)
+        endedAt = try container.decode(Date.self, forKey: .endedAt)
+        points = try container.decode([GeoPoint].self, forKey: .points)
+        distanceKm = try container.decode(Double.self, forKey: .distanceKm)
+        appliedJourneyCourseID = try container.decodeIfPresent(JourneyCourseID.self, forKey: .appliedJourneyCourseID)
+        spotIDs = try container.decodeIfPresent([UUID].self, forKey: .spotIDs) ?? []
+    }
+}
+
+enum WalkRouteFormatting {
+    static func distanceText(_ km: Double) -> String {
+        String(format: "%.2f km", km)
+    }
+
+    static func durationText(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        if hours > 0 {
+            return "\(hours)時間\(minutes)分"
+        }
+        if minutes > 0 {
+            return "\(minutes)分"
+        }
+        return "\(total)秒"
+    }
+
+    static func elapsedClock(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        }
+        return String(format: "%02d:%02d", minutes, secs)
+    }
+
+    static func dateText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.dateFormat = "M月d日"
+        return formatter.string(from: date)
+    }
+
+    static func paceText(distanceKm: Double, durationSeconds: TimeInterval) -> String {
+        guard distanceKm > 0.01, durationSeconds > 0 else { return "—" }
+        let minutesPerKm = (durationSeconds / 60) / distanceKm
+        let minutes = Int(minutesPerKm)
+        let seconds = Int(((minutesPerKm - Double(minutes)) * 60).rounded())
+        if seconds == 60 {
+            return "\(minutes + 1)分00秒/km"
+        }
+        return String(format: "%d分%02d秒/km", minutes, seconds)
+    }
+}
+
+struct WalkStartCountdown: Equatable {
+    private(set) var remaining: Int?
+
+    var isActive: Bool { remaining != nil }
+
+    mutating func begin() {
+        remaining = 3
+    }
+
+    /// 1秒進める。`1` の次で記録開始なら true。
+    mutating func advance() -> Bool {
+        guard let remaining else { return false }
+        if remaining <= 1 {
+            self.remaining = nil
+            return true
+        }
+        self.remaining = remaining - 1
+        return false
+    }
+
+    mutating func cancel() {
+        remaining = nil
+    }
+}
+
+struct WalkSummary: Equatable, Identifiable {
+    var route: WalkRoute
+    var spots: [FavoriteSpot]
+
+    var id: UUID { route.id }
+
+    var paceText: String {
+        WalkRouteFormatting.paceText(
+            distanceKm: route.distanceKm,
+            durationSeconds: route.durationSeconds
+        )
+    }
+}
+
+struct FavoriteSpot: Codable, Equatable, Identifiable {
+    var id: UUID
+    var name: String
+    var memo: String
+    var point: GeoPoint
+    var createdAt: Date
+    var photoFileNames: [String]
+
+    static let defaultName = "お気に入りスポット"
+    static let demoMemo = "夕焼けがきれいだった川沿いのベンチ。今度コーヒー持ってまた来たい"
+    static let demoPhotoFileNames = [
+        "demo_riverside_bench.jpg",
+        "demo_riverside_path.jpg"
+    ]
+
+    var hasPhotos: Bool { !photoFileNames.isEmpty }
+    var hasMemo: Bool { !memo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        memo: String,
+        point: GeoPoint,
+        createdAt: Date = Date(),
+        photoFileNames: [String] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.memo = memo
+        self.point = point
+        self.createdAt = createdAt
+        self.photoFileNames = photoFileNames
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, memo, point, createdAt, photoFileNames
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        memo = try container.decodeIfPresent(String.self, forKey: .memo) ?? ""
+        point = try container.decode(GeoPoint.self, forKey: .point)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        photoFileNames = try container.decodeIfPresent([String].self, forKey: .photoFileNames) ?? []
+    }
+}
+
+struct PartnerSnapshot: Codable, Equatable, ImageColorOwning {
+    var displayName: String
+    var weeklyDistanceKm: Double
+    var monthWeightDeltaKg: Double
+    var monthStartWeightKg: Double
+    var currentWeightKg: Double
+    var privacyLevel: PrivacyLevel
+    var gender: Gender
+    var imageColor: ImageColor
+    var imageColorManuallySet: Bool
+    var heightCm: Double
+    var weightLogs: [WeightLog]
+    var journeyDistancesKm: [String: Double]
+    var monthlyDistanceKm: Double
+    var lifetimeDistanceKm: Double
+
+    var bmi: Double {
+        BMICalculator.bmi(weightKg: currentWeightKg, heightCm: heightCm)
+    }
+
+    func journeyDistance(for id: JourneyCourseID) -> Double {
+        journeyDistancesKm[id.rawValue] ?? 0
+    }
+
+    static let demo = PartnerSnapshot(
+        displayName: "パートナー",
+        weeklyDistanceKm: 14.2,
+        monthWeightDeltaKg: -0.9,
+        monthStartWeightKg: 70.4,
+        currentWeightKg: 69.5,
+        privacyLevel: .deltaOnly,
+        gender: .male,
+        imageColor: .slateBlue,
+        imageColorManuallySet: false,
+        heightCm: 175,
+        weightLogs: [],
+        journeyDistancesKm: ["kanto": 31.2, "japan": 168.0],
+        monthlyDistanceKm: 26.8,
+        lifetimeDistanceKm: 58.3
+    )
+
+    enum CodingKeys: String, CodingKey {
+        case displayName, weeklyDistanceKm, monthWeightDeltaKg
+        case monthStartWeightKg, currentWeightKg, privacyLevel
+        case gender, imageColor, imageColorManuallySet, heightCm, weightLogs, journeyDistancesKm
+        case monthlyDistanceKm, lifetimeDistanceKm
+    }
+
+    init(
+        displayName: String,
+        weeklyDistanceKm: Double,
+        monthWeightDeltaKg: Double,
+        monthStartWeightKg: Double,
+        currentWeightKg: Double,
+        privacyLevel: PrivacyLevel,
+        gender: Gender = .male,
+        imageColor: ImageColor? = nil,
+        imageColorManuallySet: Bool = false,
+        heightCm: Double = 175,
+        weightLogs: [WeightLog] = [],
+        journeyDistancesKm: [String: Double] = [:],
+        monthlyDistanceKm: Double? = nil,
+        lifetimeDistanceKm: Double? = nil
+    ) {
+        self.displayName = displayName
+        self.weeklyDistanceKm = weeklyDistanceKm
+        self.monthWeightDeltaKg = monthWeightDeltaKg
+        self.monthStartWeightKg = monthStartWeightKg
+        self.currentWeightKg = currentWeightKg
+        self.privacyLevel = privacyLevel
+        self.gender = gender
+        self.imageColor = imageColor ?? ImageColor.defaultColor(for: gender)
+        self.imageColorManuallySet = imageColorManuallySet
+        self.heightCm = heightCm
+        self.weightLogs = weightLogs
+        self.journeyDistancesKm = journeyDistancesKm
+        self.monthlyDistanceKm = monthlyDistanceKm ?? weeklyDistanceKm
+        self.lifetimeDistanceKm = lifetimeDistanceKm ?? self.monthlyDistanceKm
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        weeklyDistanceKm = try container.decode(Double.self, forKey: .weeklyDistanceKm)
+        monthWeightDeltaKg = try container.decode(Double.self, forKey: .monthWeightDeltaKg)
+        monthStartWeightKg = try container.decode(Double.self, forKey: .monthStartWeightKg)
+        currentWeightKg = try container.decode(Double.self, forKey: .currentWeightKg)
+        privacyLevel = try container.decode(PrivacyLevel.self, forKey: .privacyLevel)
+        gender = try container.decodeIfPresent(Gender.self, forKey: .gender) ?? .male
+        imageColor = try container.decodeIfPresent(ImageColor.self, forKey: .imageColor)
+            ?? ImageColor.defaultColor(for: gender)
+        imageColorManuallySet = try container.decodeIfPresent(Bool.self, forKey: .imageColorManuallySet) ?? false
+        heightCm = try container.decodeIfPresent(Double.self, forKey: .heightCm) ?? 175
+        weightLogs = try container.decodeIfPresent([WeightLog].self, forKey: .weightLogs) ?? []
+        journeyDistancesKm = try container.decodeIfPresent([String: Double].self, forKey: .journeyDistancesKm) ?? [:]
+        monthlyDistanceKm = try container.decodeIfPresent(Double.self, forKey: .monthlyDistanceKm) ?? weeklyDistanceKm
+        lifetimeDistanceKm = try container.decodeIfPresent(Double.self, forKey: .lifetimeDistanceKm) ?? monthlyDistanceKm
+    }
+}
+
+struct CoupleSnapshot: Codable, Equatable {
+    var profile: UserProfile
+    var partner: PartnerSnapshot
+    var weightLogs: [WeightLog]
+    var stamps: [CheerStamp]
+    var routes: [WalkRoute]
+    var spots: [FavoriteSpot]
+    var myWeeklyDistanceKm: Double
+    var myMonthlyDistanceKm: Double
+    var myLifetimeDistanceKm: Double
+    var usedHealthKitFallback: Bool
+    var journey: JourneyState
+    var hasCompletedOnboarding: Bool
+
+    init(
+        profile: UserProfile,
+        partner: PartnerSnapshot,
+        weightLogs: [WeightLog],
+        stamps: [CheerStamp],
+        routes: [WalkRoute],
+        spots: [FavoriteSpot],
+        myWeeklyDistanceKm: Double,
+        myMonthlyDistanceKm: Double? = nil,
+        myLifetimeDistanceKm: Double? = nil,
+        usedHealthKitFallback: Bool,
+        journey: JourneyState = .empty,
+        hasCompletedOnboarding: Bool = true
+    ) {
+        self.profile = profile
+        self.partner = partner
+        self.weightLogs = weightLogs
+        self.stamps = stamps
+        self.routes = routes
+        self.spots = spots
+        self.myWeeklyDistanceKm = myWeeklyDistanceKm
+        self.myMonthlyDistanceKm = myMonthlyDistanceKm ?? myWeeklyDistanceKm
+        self.myLifetimeDistanceKm = myLifetimeDistanceKm ?? self.myMonthlyDistanceKm
+        self.usedHealthKitFallback = usedHealthKitFallback
+        self.journey = journey
+        self.hasCompletedOnboarding = hasCompletedOnboarding
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case profile, partner, weightLogs, stamps, routes, spots
+        case myWeeklyDistanceKm, myMonthlyDistanceKm, myLifetimeDistanceKm
+        case usedHealthKitFallback, journey, hasCompletedOnboarding
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        profile = try container.decode(UserProfile.self, forKey: .profile)
+        partner = try container.decode(PartnerSnapshot.self, forKey: .partner)
+        weightLogs = try container.decode([WeightLog].self, forKey: .weightLogs)
+        stamps = try container.decode([CheerStamp].self, forKey: .stamps)
+        routes = try container.decode([WalkRoute].self, forKey: .routes)
+        spots = try container.decode([FavoriteSpot].self, forKey: .spots)
+        myWeeklyDistanceKm = try container.decode(Double.self, forKey: .myWeeklyDistanceKm)
+        myMonthlyDistanceKm = try container.decodeIfPresent(Double.self, forKey: .myMonthlyDistanceKm) ?? myWeeklyDistanceKm
+        myLifetimeDistanceKm = try container.decodeIfPresent(Double.self, forKey: .myLifetimeDistanceKm) ?? myMonthlyDistanceKm
+        usedHealthKitFallback = try container.decode(Bool.self, forKey: .usedHealthKitFallback)
+        journey = try container.decodeIfPresent(JourneyState.self, forKey: .journey) ?? .empty
+        hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
+    }
+
+    static let demo: CoupleSnapshot = {
+        let calendar = Calendar.current
+        let now = Date()
+        let bench = FavoriteSpot(
+            name: "川沿いのベンチ",
+            memo: FavoriteSpot.demoMemo,
+            point: GeoPoint(latitude: 35.6812, longitude: 139.7671),
+            createdAt: calendar.date(byAdding: .day, value: -8, to: now) ?? now,
+            photoFileNames: FavoriteSpot.demoPhotoFileNames
+        )
+        var partner = PartnerSnapshot.demo
+        partner.weightLogs = HomeDashboardMetrics.demoHistoryWeightLogs(
+            now: now,
+            startKg: 72.6,
+            monthKg: 70.9,
+            weekKg: 69.9,
+            calendar: calendar
+        ) + HomeDashboardMetrics.demoWeekWeightLogs(
+            now: now,
+            baselineKg: 69.9,
+            currentKg: 69.5,
+            calendar: calendar
+        )
+        return CoupleSnapshot(
+            profile: .demo,
+            partner: partner,
+            weightLogs: HomeDashboardMetrics.demoHistoryWeightLogs(
+                now: now,
+                startKg: 66.2,
+                monthKg: 63.9,
+                weekKg: 62.6,
+                calendar: calendar
+            ) + [
+                WeightLog(date: calendar.date(byAdding: .day, value: -20, to: now) ?? now, weightKg: 63.4)
+            ] + HomeDashboardMetrics.demoWeekWeightLogs(
+                now: now,
+                baselineKg: 62.6,
+                currentKg: 62.0,
+                calendar: calendar
+            ),
+            stamps: [
+                CheerStamp(emoji: "💪", label: "がんばれ", sentAt: now.addingTimeInterval(-3600), fromMe: false)
+            ],
+            routes: demoRoutes(now: now, calendar: calendar, benchSpotID: bench.id),
+            spots: [bench],
+            myWeeklyDistanceKm: 18.4,
+            myMonthlyDistanceKm: 32.6,
+            myLifetimeDistanceKm: 71.4,
+            usedHealthKitFallback: true,
+            journey: JourneyState(
+                selectedCourseID: .kanto,
+                activeCourseIDs: [.kanto, .japan],
+                distancesKm: ["kanto": 18.4, "japan": 142.6]
+            )
+        )
+    }()
+
+    /// 初回シード用の過去散歩。今週の歩行距離集計に入らない日付にする。
+    static func demoRoutes(now: Date = Date(), calendar: Calendar = .current, benchSpotID: UUID) -> [WalkRoute] {
+        func day(_ offset: Int, hour: Int, minute: Int) -> Date {
+            let base = calendar.date(byAdding: .day, value: offset, to: now) ?? now
+            return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: base) ?? base
+        }
+
+        let imperialStart = day(-8, hour: 16, minute: 10)
+        let sumidaStart = day(-12, hour: 17, minute: 20)
+        let yoyogiStart = day(-16, hour: 10, minute: 5)
+
+        return [
+            WalkRoute(
+                name: "皇居外苑〜丸の内",
+                startedAt: imperialStart,
+                endedAt: imperialStart.addingTimeInterval(32 * 60),
+                points: [
+                    GeoPoint(latitude: 35.6798, longitude: 139.7586),
+                    GeoPoint(latitude: 35.6814, longitude: 139.7608),
+                    GeoPoint(latitude: 35.6826, longitude: 139.7634),
+                    GeoPoint(latitude: 35.6819, longitude: 139.7662),
+                    GeoPoint(latitude: 35.6812, longitude: 139.7671)
+                ],
+                distanceKm: 2.46,
+                spotIDs: [benchSpotID]
+            ),
+            WalkRoute(
+                name: "隅田川テラス夕暮れ散歩",
+                startedAt: sumidaStart,
+                endedAt: sumidaStart.addingTimeInterval(41 * 60),
+                points: [
+                    GeoPoint(latitude: 35.7101, longitude: 139.8014),
+                    GeoPoint(latitude: 35.7068, longitude: 139.7992),
+                    GeoPoint(latitude: 35.7024, longitude: 139.7968),
+                    GeoPoint(latitude: 35.6986, longitude: 139.7941)
+                ],
+                distanceKm: 3.18
+            ),
+            WalkRoute(
+                name: "代々木公園おさんぽ",
+                startedAt: yoyogiStart,
+                endedAt: yoyogiStart.addingTimeInterval(24 * 60),
+                points: [
+                    GeoPoint(latitude: 35.6712, longitude: 139.6948),
+                    GeoPoint(latitude: 35.6694, longitude: 139.6972),
+                    GeoPoint(latitude: 35.6678, longitude: 139.6996),
+                    GeoPoint(latitude: 35.6661, longitude: 139.7014)
+                ],
+                distanceKm: 1.82
+            )
+        ]
+    }
+}
