@@ -863,12 +863,12 @@ final class AppModel: ObservableObject {
 
     private func preparedSpot(_ spot: FavoriteSpot, previous: FavoriteSpot) -> FavoriteSpot {
         var saved = spot
-        let byName = previous.remainingPhotoKeys(keeping: spot.photoFileNames)
-        let keptKeys = spot.photoKeys.filter { !$0.isEmpty }
-        if byName.isEmpty, !keptKeys.isEmpty, keptKeys.allSatisfy({ previous.photoKeys.contains($0) }) {
-            saved.photoKeys = previous.photoKeys.filter { keptKeys.contains($0) }
+        let draftKeys = spot.photoKeys.filter { !$0.isEmpty }
+        let previousKeys = previous.photoKeys.filter { !$0.isEmpty }
+        if !draftKeys.isEmpty, draftKeys != previousKeys || spot.photoFileNames.count >= previous.photoFileNames.count {
+            saved.photoKeys = previous.photoKeys.filter { draftKeys.contains($0) }
         } else {
-            saved.photoKeys = byName
+            saved.photoKeys = previous.remainingPhotoKeys(keeping: spot.photoFileNames)
         }
         saved.photoFileNames = previous.photoFileNames(matching: saved.photoKeys, fallback: spot.photoFileNames)
         saved.remoteID = previous.remoteID ?? spot.remoteID

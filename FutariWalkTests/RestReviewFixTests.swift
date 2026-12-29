@@ -1366,6 +1366,26 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(kept.photoKeys, [])
     }
 
+    @MainActor
+    func testケース142_閲覧URLが一部だけ変わっても保持した写真キーは残すことを確認する() {
+        let inputData142 = AppModel()
+        let previous = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            photoFileNames: ["https://example.com/a-new.jpg", "https://example.com/b.jpg"],
+            photoKeys: ["spots/a.jpg", "spots/b.jpg"],
+            remoteID: "spt_1"
+        )
+        inputData142.snapshot.spots = [previous]
+        var draft = previous
+        draft.memo = "更新"
+        draft.photoFileNames = ["https://example.com/a-old.jpg", "https://example.com/b.jpg"]
+        inputData142.updateSpot(draft)
+        XCTAssertEqual(inputData142.snapshot.spots[0].photoKeys, ["spots/a.jpg", "spots/b.jpg"])
+        XCTAssertEqual(inputData142.snapshot.spots[0].photoFileNames, ["https://example.com/a-new.jpg", "https://example.com/b.jpg"])
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
