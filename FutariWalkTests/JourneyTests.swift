@@ -453,6 +453,9 @@ final class JourneyTests: XCTestCase {
         )
 
         model.resetAllJourneyCourses()
+        for _ in 0..<50 where model.isResetting {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
         XCTAssertEqual(model.snapshot.journey.distance(for: .japan), 0)
         XCTAssertEqual(model.snapshot.journey.distance(for: .world), 0)
     }

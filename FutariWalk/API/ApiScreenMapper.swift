@@ -257,6 +257,25 @@ enum ApiScreenMapper {
         let selected = displayed.flatMap { active.contains($0) ? $0 : nil } ?? active[0]
         snapshot.journey.selectedCourseID = selected
         snapshot.journey.activeCourseIDs = JourneyCourseID.allCases.filter { active.contains($0) }
+        addUnsyncedWalkDistance(to: &snapshot)
+    }
+
+    /// 未送信の散歩はサーバー距離に含まれないので、再取得後もコース進捗へ足す。
+    static func addUnsyncedWalkDistance(to snapshot: inout CoupleSnapshot) {
+        for route in snapshot.routes where route.remoteID == nil && route.distanceKm > 0 {
+            let courseIDs: [JourneyCourseID]
+            if !route.appliedJourneyCourseIDs.isEmpty {
+                courseIDs = route.appliedJourneyCourseIDs
+            } else if let id = route.appliedJourneyCourseID {
+                courseIDs = [id]
+            } else {
+                continue
+            }
+            let remaining = snapshot.journey.coursesStillCrediting(route, courseIDs: courseIDs)
+            for id in remaining {
+                snapshot.journey.add(route.distanceKm, to: id)
+            }
+        }
     }
 
     static func meUpdate(from profile: UserProfile) -> MeUpdate {

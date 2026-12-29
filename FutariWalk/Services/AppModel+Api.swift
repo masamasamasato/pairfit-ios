@@ -32,6 +32,10 @@ extension AppModel {
     }
 
     func selectCourse(_ id: JourneyCourseID, displayed: Bool) {
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
         if skipsApi {
             applyCourseSelection(id, displayed: displayed)
             Task { await persist() }
@@ -140,10 +144,13 @@ extension AppModel {
 
     func loadMe() async {
         if skipsApi { return }
+        let generation = resetGeneration
         do {
             let me = try await api.getMe()
+            guard acceptsRemoteFetch(generation) else { return }
             ApiScreenMapper.applyMe(me, to: &snapshot)
         } catch {
+            guard acceptsRemoteFetch(generation) else { return }
             handleMeFailure(error)
         }
     }
@@ -155,8 +162,10 @@ extension AppModel {
     }
 
     private func loadPair() async {
+        let generation = resetGeneration
         do {
             let pair = try await api.getPair()
+            guard acceptsRemoteFetch(generation) else { return }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
         } catch {
             return
@@ -165,8 +174,10 @@ extension AppModel {
 
     func loadWeights() async {
         if skipsApi { return }
+        let generation = resetGeneration
         do {
             let history = try await api.listWeights(period: HomeBattlePeriod.month.rawValue)
+            guard acceptsRemoteFetch(generation) else { return }
             let local = snapshot.weightLogs
             let localWeightKg = snapshot.profile.weightKg
             let localMonthStartKg = snapshot.profile.monthStartWeightKg
@@ -198,8 +209,10 @@ extension AppModel {
 
     func loadWalks() async {
         if skipsApi { return }
+        let generation = resetGeneration
         do {
             let listWalks = try await api.listWalks()
+            guard acceptsRemoteFetch(generation) else { return }
             let existing = snapshot.routes
             var mapNext: [UUID: String] = [:]
             var merged = listWalks.compactMap { summary -> WalkRoute? in
@@ -233,8 +246,10 @@ extension AppModel {
 
     func loadSpots() async {
         if skipsApi { return }
+        let generation = resetGeneration
         do {
             let listSpots = try await api.listSpots()
+            guard acceptsRemoteFetch(generation) else { return }
             let existing = snapshot.spots
             var mapNext: [UUID: String] = [:]
             let remoteSpots = listSpots.map { remote in
@@ -273,8 +288,10 @@ extension AppModel {
 
     func loadTravel() async {
         if skipsApi { return }
+        let generation = resetGeneration
         do {
             let listCourses = try await api.listTravelChallenges()
+            guard acceptsRemoteFetch(generation) else { return }
             ApiScreenMapper.applyTravel(listCourses, to: &snapshot)
         } catch {
             return

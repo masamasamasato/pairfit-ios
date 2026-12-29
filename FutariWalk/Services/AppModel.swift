@@ -32,6 +32,8 @@ final class AppModel: ObservableObject {
     var hiddenWeightDays = Set<String>()
     var hiddenWalkRemoteIDs = Set<String>()
     var hiddenSpotRemoteIDs = Set<String>()
+    private(set) var isResetting = false
+    private(set) var resetGeneration = 0
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -210,6 +212,10 @@ final class AppModel: ObservableObject {
     }
 
     func recordWeight(_ kg: Double) {
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
         let weight = BodyMetrics.clampedWeight(kg)
         let recordedAt = Date()
         let day = ApiTime.day(recordedAt)
@@ -226,6 +232,10 @@ final class AppModel: ObservableObject {
     }
 
     func deleteWeight(_ log: WeightLog) {
+        guard !isResetting else {
+            statusMessage = ApiConst.deleteFailed
+            return
+        }
         if skipsApi {
             snapshot.weightLogs.removeAll { $0.id == log.id }
             refreshWeightFromLogs()
@@ -305,6 +315,10 @@ final class AppModel: ObservableObject {
     }
 
     func saveRoute(_ route: WalkRoute) {
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
         if snapshot.routes.contains(where: { $0.id == route.id }) {
             return
         }
@@ -363,6 +377,10 @@ final class AppModel: ObservableObject {
     }
 
     func deleteRoute(id: UUID) {
+        guard !isResetting else {
+            statusMessage = ApiConst.deleteFailed
+            return
+        }
         guard let route = snapshot.routes.first(where: { $0.id == id }) else { return }
         if skipsApi {
             snapshot.routes.removeAll { $0.id == id }
@@ -499,23 +517,53 @@ final class AppModel: ObservableObject {
     }
 
     func resetAllJourneyCourses() {
-        if skipsApi {
+        guard !isResetting else { return }
+        isResetting = true
+        homeLoadID += 1
+        resetGeneration += 1
+        if skipsApi, !hasPendingSaves {
             clearResetRecords()
+            isResetting = false
             Task { await persist() }
             return
         }
-        Task {
-            do {
-                _ = try await api.resetMyData()
-                let health = await healthKit.weeklyWalkingDistanceKm()
-                clearResetRecords(healthKitWeeklyKm: health.km)
-                snapshot.myWeeklyDistanceKm = health.km
-                snapshot.usedHealthKitFallback = health.usedFallback
-                await loadTravel()
-                await persist()
-            } catch {
-                statusMessage = ApiConst.deleteFailed
-            }
+        Task { await finishReset() }
+    }
+
+    var hasPendingSaves: Bool {
+        !creatingWalkIDs.isEmpty || !creatingSpotIDs.isEmpty || !pendingWeightDays.isEmpty
+    }
+
+    func acceptsRemoteFetch(_ generation: Int) -> Bool {
+        !isResetting && generation == resetGeneration
+    }
+
+    private func finishReset() async {
+        await waitForPendingSaves()
+        if skipsApi {
+            clearResetRecords()
+            isResetting = false
+            await persist()
+            return
+        }
+        do {
+            _ = try await api.resetMyData()
+            let health = await healthKit.weeklyWalkingDistanceKm()
+            clearResetRecords(healthKitWeeklyKm: health.km)
+            snapshot.myWeeklyDistanceKm = health.km
+            snapshot.usedHealthKitFallback = health.usedFallback
+            isResetting = false
+            await loadTravel()
+            await persist()
+        } catch {
+            isResetting = false
+            statusMessage = ApiConst.deleteFailed
+        }
+    }
+
+    private func waitForPendingSaves() async {
+        while hasPendingSaves {
+            try? await Task.sleep(nanoseconds: 20_000_000)
         }
     }
 
@@ -533,6 +581,10 @@ final class AppModel: ObservableObject {
     }
 
     func addSpot(name: String, memo: String, point: GeoPoint, photoFileNames: [String] = []) {
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
         let spot = FavoriteSpot(name: name, memo: memo, point: point, photoFileNames: photoFileNames)
         snapshot.spots.insert(spot, at: 0)
         creatingSpotIDs.insert(spot.id)
@@ -603,6 +655,10 @@ final class AppModel: ObservableObject {
     }
 
     func updateSpotAndWait(_ spot: FavoriteSpot) async -> Bool {
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return false
+        }
         guard snapshot.spots.contains(where: { $0.id == spot.id }) else { return false }
         if skipsApi {
             return applySpotLocally(spot)
@@ -649,6 +705,10 @@ final class AppModel: ObservableObject {
     }
 
     func deleteSpot(id: UUID) {
+        guard !isResetting else {
+            statusMessage = ApiConst.deleteFailed
+            return
+        }
         guard let spot = snapshot.spots.first(where: { $0.id == id }) else { return }
         if skipsApi {
             photoStore.deleteAll(spot.photoFileNames)

@@ -703,4 +703,103 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(mapped.administrativeArea, "California")
         XCTAssertNotEqual(mapped.countryName, "日本")
     }
+
+    func testケース100_未送信の散歩があるとき旅の再取得後も距離を残すことを確認する() {
+        var inputData100 = CoupleSnapshot.demo
+        inputData100.routes = [
+            WalkRoute(
+                name: "未送信",
+                startedAt: Date(),
+                points: [],
+                distanceKm: 1.2,
+                appliedJourneyCourseID: .kanto,
+                appliedJourneyCourseIDs: [.kanto]
+            )
+        ]
+        inputData100.journey = JourneyState(
+            selectedCourseID: .kanto,
+            activeCourseIDs: [.kanto],
+            distancesKm: ["kanto": 1.2]
+        )
+        let listCourses = [
+            TravelChallenge(
+                course_id: .kanto,
+                course_name: "関東一周",
+                status: .inProgress,
+                displayed: true,
+                me: TravelProgress(total_distance_km: 4)
+            )
+        ]
+        ApiScreenMapper.applyTravel(listCourses, to: &inputData100)
+        XCTAssertEqual(inputData100.journey.distance(for: .kanto), 5.2, accuracy: 0.001)
+        inputData100.routes[0].remoteID = "wlk_1"
+        ApiScreenMapper.applyTravel(listCourses, to: &inputData100)
+        XCTAssertEqual(inputData100.journey.distance(for: .kanto), 4, accuracy: 0.001)
+    }
+
+    func testケース101_リセット前の未送信散歩は再取得しても進捗へ戻さないことを確認する() {
+        var inputData101 = CoupleSnapshot.demo
+        let started = Date().addingTimeInterval(-60)
+        inputData101.routes = [
+            WalkRoute(
+                name: "未送信",
+                startedAt: started,
+                points: [],
+                distanceKm: 1.2,
+                appliedJourneyCourseID: .kanto,
+                appliedJourneyCourseIDs: [.kanto]
+            )
+        ]
+        inputData101.journey = JourneyState(
+            selectedCourseID: .kanto,
+            activeCourseIDs: [.kanto],
+            distancesKm: ["kanto": 1.2]
+        )
+        inputData101.journey.reset(.kanto)
+        let listCourses = [
+            TravelChallenge(
+                course_id: .kanto,
+                course_name: "関東一周",
+                status: .inProgress,
+                displayed: true,
+                me: TravelProgress(total_distance_km: 1.2)
+            )
+        ]
+        ApiScreenMapper.applyTravel(listCourses, to: &inputData101)
+        XCTAssertEqual(inputData101.journey.distance(for: .kanto), 0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース102_全件リセット中は新しい保存を受け付けないことを確認する() async {
+        let inputData102 = AppModel()
+        inputData102.snapshot.routes = [WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 1)]
+        inputData102.creatingWalkIDs.insert(UUID())
+        inputData102.resetAllJourneyCourses()
+        XCTAssertTrue(inputData102.isResetting)
+        XCTAssertFalse(inputData102.snapshot.routes.isEmpty)
+        let blocked = WalkRoute(name: "夜", startedAt: Date(), points: [], distanceKm: 0.5)
+        inputData102.saveRoute(blocked)
+        XCTAssertFalse(inputData102.snapshot.routes.contains(where: { $0.id == blocked.id }))
+        XCTAssertEqual(inputData102.statusMessage, ApiConst.saveFailed)
+        inputData102.recordWeight(61)
+        XCTAssertEqual(inputData102.statusMessage, ApiConst.saveFailed)
+        inputData102.addSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        XCTAssertFalse(inputData102.snapshot.spots.contains(where: { $0.name == "ベンチ" }))
+        inputData102.creatingWalkIDs.removeAll()
+        for _ in 0..<50 where inputData102.isResetting {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData102.isResetting)
+        XCTAssertTrue(inputData102.snapshot.routes.isEmpty)
+    }
+
+    @MainActor
+    func testケース103_全件リセット前の取得応答はリセット後に反映しないことを確認する() {
+        let inputData103 = AppModel()
+        let generation = inputData103.resetGeneration
+        XCTAssertTrue(inputData103.acceptsRemoteFetch(generation))
+        inputData103.resetAllJourneyCourses()
+        XCTAssertFalse(inputData103.acceptsRemoteFetch(generation))
+        XCTAssertTrue(inputData103.acceptsRemoteFetch(inputData103.resetGeneration))
+    }
 }
