@@ -127,11 +127,31 @@ enum ApiScreenMapper {
     static func mergedWalk(_ route: WalkRoute, cached: WalkRoute?) -> WalkRoute {
         guard let cached else { return route }
         var merged = route
+        merged.id = cached.id
         merged.points = cached.points
         merged.spotIDs = cached.spotIDs
         merged.appliedJourneyCourseID = cached.appliedJourneyCourseID
         merged.appliedJourneyCourseIDs = cached.appliedJourneyCourseIDs
+        merged.remoteID = route.remoteID ?? cached.remoteID
         return merged
+    }
+
+    static func cachedWalk(for route: WalkRoute, in routes: [WalkRoute]) -> WalkRoute? {
+        routes.first { $0.remoteID != nil && $0.remoteID == route.remoteID }
+            ?? routes.first { $0.id == route.id }
+    }
+
+    static func keptSpot(_ spot: FavoriteSpot, existing: [FavoriteSpot]) -> FavoriteSpot {
+        guard let old = existing.first(where: { $0.remoteID != nil && $0.remoteID == spot.remoteID }) else {
+            return spot
+        }
+        var kept = spot
+        kept.id = old.id
+        return kept
+    }
+
+    static func localSpotID(remoteID: String, spots: [FavoriteSpot]) -> UUID {
+        spots.first { $0.remoteID == remoteID }?.id ?? ApiId.uuid(from: remoteID)
     }
 
     static func applyWalk(_ detail: WalkDetail, to route: inout WalkRoute) {
@@ -148,6 +168,7 @@ enum ApiScreenMapper {
             return GeoPoint(latitude: pair[1], longitude: pair[0])
         }
         route.spotIDs = (detail.spots ?? []).map { ApiId.uuid(from: $0.spot_id) }
+        route.remoteID = detail.walk_id
     }
 
     static func spot(from remote: Spot) -> FavoriteSpot {
@@ -164,21 +185,29 @@ enum ApiScreenMapper {
     }
 
     static func applyTravel(_ listCourses: [TravelChallenge], to snapshot: inout CoupleSnapshot) {
+        var active: [JourneyCourseID] = []
         var displayed: JourneyCourseID?
         for course in listCourses {
-            snapshot.journey.distancesKm[course.course_id.rawValue] = course.me?.total_distance_km ?? 0
+            let serverKm = course.me?.total_distance_km ?? 0
+            snapshot.journey.distancesKm[course.course_id.rawValue] = snapshot.journey.displayedDistance(
+                serverKm: serverKm,
+                courseID: course.course_id.rawValue
+            )
             snapshot.partner.journeyDistancesKm[course.course_id.rawValue] = course.partner?.total_distance_km ?? 0
             guard let id = JourneyCourseID(rawValue: course.course_id.rawValue) else { continue }
             if course.status != .notStarted {
-                snapshot.journey.startChallenge(id)
+                active.append(id)
             }
             if course.displayed {
                 displayed = id
             }
         }
-        if let displayed {
-            snapshot.journey.selectDisplayedCourse(displayed)
+        if active.isEmpty {
+            active = [displayed ?? snapshot.journey.selectedCourseID]
         }
+        let selected = displayed.flatMap { active.contains($0) ? $0 : nil } ?? active[0]
+        snapshot.journey.selectedCourseID = selected
+        snapshot.journey.activeCourseIDs = JourneyCourseID.allCases.filter { active.contains($0) }
     }
 
     static func meUpdate(from profile: UserProfile) -> MeUpdate {

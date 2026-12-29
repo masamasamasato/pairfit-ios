@@ -23,6 +23,8 @@ final class AppModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var homeLoadID = 0
     private(set) var keepsStoredSnapshot = false
+    private var creatingWalkIDs = Set<UUID>()
+    private var deletedWhileCreating = Set<UUID>()
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -219,6 +221,7 @@ final class AppModel: ObservableObject {
     func deleteWeight(_ log: WeightLog) {
         if skipsApi {
             snapshot.weightLogs.removeAll { $0.id == log.id }
+            refreshWeightFromLogs()
             Task { await persist() }
             return
         }
@@ -226,11 +229,23 @@ final class AppModel: ObservableObject {
             do {
                 try await api.deleteWeight(recordedDate: ApiTime.day(log.date))
                 snapshot.weightLogs.removeAll { $0.id == log.id }
+                refreshWeightFromLogs()
                 await persist()
             } catch {
                 statusMessage = ApiConst.deleteFailed
             }
         }
+    }
+
+    func refreshWeightFromLogs() {
+        let ordered = snapshot.weightLogs.sorted { $0.date > $1.date }
+        guard let latest = ordered.first else {
+            snapshot.profile.monthStartWeightKg = snapshot.profile.weightKg
+            return
+        }
+        snapshot.profile.weightKg = latest.weightKg
+        let monthLogs = ordered.filter { Calendar.current.isDate($0.date, equalTo: latest.date, toGranularity: .month) }
+        snapshot.profile.monthStartWeightKg = (monthLogs.last ?? latest).weightKg
     }
 
     private func applyRecordedWeight(_ weight: Double) {
@@ -278,21 +293,32 @@ final class AppModel: ObservableObject {
         if snapshot.usedHealthKitFallback, credited.startedAt >= HealthKitService.currentWeekStart() {
             snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(snapshot.myWeeklyDistanceKm + credited.distanceKm)
         }
-        if skipsApi {
-            Task { await persist() }
-            return
-        }
+        creatingWalkIDs.insert(credited.id)
         let spotIDs = credited.spotIDs.compactMap { mapSpotID[$0] }
         let body = ApiScreenMapper.walkInput(from: credited, spotIDs: spotIDs)
         Task {
+            await persist()
+            guard !skipsApi else {
+                creatingWalkIDs.remove(credited.id)
+                return
+            }
             do {
                 let detail = try await api.createWalk(body: body)
+                creatingWalkIDs.remove(credited.id)
+                if deletedWhileCreating.contains(credited.id) {
+                    deletedWhileCreating.remove(credited.id)
+                    try? await api.deleteWalk(walkId: detail.walk_id)
+                    await persist()
+                    return
+                }
                 mapWalkID[credited.id] = detail.walk_id
                 if let index = snapshot.routes.firstIndex(where: { $0.id == credited.id }) {
                     snapshot.routes[index].remoteID = detail.walk_id
                 }
                 await persist()
             } catch {
+                creatingWalkIDs.remove(credited.id)
+                deletedWhileCreating.remove(credited.id)
                 statusMessage = ApiConst.saveFailed
                 await persist()
             }
@@ -307,6 +333,13 @@ final class AppModel: ObservableObject {
             Task { await persist() }
             return
         }
+        if creatingWalkIDs.contains(id) {
+            deletedWhileCreating.insert(id)
+            snapshot.routes.removeAll { $0.id == id }
+            reverseRouteCredit(route)
+            Task { await persist() }
+            return
+        }
         Task {
             do {
                 if let walkId = mapWalkID[id] ?? route.remoteID {
@@ -315,6 +348,7 @@ final class AppModel: ObservableObject {
                 snapshot.routes.removeAll { $0.id == id }
                 mapWalkID[id] = nil
                 reverseRouteCredit(route)
+                await loadTravel()
                 await persist()
             } catch {
                 statusMessage = ApiConst.deleteFailed
@@ -396,22 +430,30 @@ final class AppModel: ObservableObject {
 
     func resetAllJourneyCourses() {
         if skipsApi {
-            snapshot.journey.resetAll()
+            clearResetRecords()
             Task { await persist() }
             return
         }
         Task {
             do {
                 _ = try await api.resetMyData()
-                snapshot.journey.resetAll()
-                snapshot.weightLogs = []
-                snapshot.routes = []
-                mapWalkID = [:]
+                clearResetRecords()
+                await refreshHealthDistance()
                 await persist()
             } catch {
                 statusMessage = ApiConst.deleteFailed
             }
         }
+    }
+
+    func clearResetRecords() {
+        snapshot.journey.resetAll()
+        snapshot.weightLogs = []
+        snapshot.routes = []
+        snapshot.myWeeklyDistanceKm = 0
+        snapshot.myMonthlyDistanceKm = 0
+        snapshot.myLifetimeDistanceKm = 0
+        mapWalkID = [:]
     }
 
     func addSpot(name: String, memo: String, point: GeoPoint, photoFileNames: [String] = []) {
@@ -443,9 +485,12 @@ final class AppModel: ObservableObject {
         guard let index = snapshot.spots.firstIndex(where: { $0.id == spot.id }) else { return }
         let previous = snapshot.spots[index]
         let removed = Set(previous.photoFileNames).subtracting(spot.photoFileNames)
+        var saved = spot
+        saved.photoKeys = previous.remainingPhotoKeys(keeping: spot.photoFileNames)
+        saved.remoteID = previous.remoteID ?? spot.remoteID
         if skipsApi {
             photoStore.deleteAll(Array(removed))
-            snapshot.spots[index] = spot
+            snapshot.spots[index] = saved
             Task { await persist() }
             return
         }
@@ -454,7 +499,7 @@ final class AppModel: ObservableObject {
                 if let spotId = mapSpotID[spot.id] ?? previous.remoteID {
                     let keys = previous.photoFileNames == spot.photoFileNames
                         ? nil
-                        : previous.remainingPhotoKeys(keeping: spot.photoFileNames)
+                        : saved.photoKeys
                     _ = try await api.updateSpot(
                         spotId: spotId,
                         body: SpotUpdate(name: spot.name, memo: spot.memo, photo_s3_keys: keys)
@@ -462,7 +507,7 @@ final class AppModel: ObservableObject {
                 }
                 guard let latest = snapshot.spots.firstIndex(where: { $0.id == spot.id }) else { return }
                 photoStore.deleteAll(Array(removed))
-                snapshot.spots[latest] = spot
+                snapshot.spots[latest] = saved
                 await persist()
             } catch {
                 statusMessage = ApiConst.saveFailed

@@ -39,6 +39,7 @@ enum ApiConst {
     static let okStatus = 200
     static let createdStatus = 201
     static let noContentStatus = 204
+    static let notFoundStatus = 404
 
     static let metersPerKm = 1000.0
     static let uuidByteCount = 16

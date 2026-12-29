@@ -18,11 +18,9 @@ extension AppModel {
     }
 
     func saveProfile() {
-        if skipsApi {
-            Task { await persist() }
-            return
-        }
         Task {
+            await persist()
+            guard !skipsApi else { return }
             do {
                 _ = try await api.updateMe(body: ApiScreenMapper.meUpdate(from: snapshot.profile))
                 await persist()
@@ -88,17 +86,20 @@ extension AppModel {
         do {
             let detail = try await api.getWalk(walkId: walkId)
             guard let index = snapshot.routes.firstIndex(where: { $0.id == id }) else { return }
-            ApiScreenMapper.applyWalk(detail, to: &snapshot.routes[index])
             if let spots = detail.spots {
                 for remote in spots {
-                    let spot = ApiScreenMapper.spot(from: remote)
+                    let spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: snapshot.spots)
                     mapSpotID[spot.id] = remote.spot_id
-                    if let spotIndex = snapshot.spots.firstIndex(where: { $0.id == spot.id }) {
+                    if let spotIndex = snapshot.spots.firstIndex(where: { $0.id == spot.id || $0.remoteID == remote.spot_id }) {
                         snapshot.spots[spotIndex] = spot
                     } else {
                         snapshot.spots.append(spot)
                     }
                 }
+            }
+            ApiScreenMapper.applyWalk(detail, to: &snapshot.routes[index])
+            snapshot.routes[index].spotIDs = (detail.spots ?? []).map {
+                ApiScreenMapper.localSpotID(remoteID: $0.spot_id, spots: snapshot.spots)
             }
         } catch {
             return
@@ -123,11 +124,18 @@ extension AppModel {
     }
 
     func loadMe() async {
+        if skipsApi { return }
         do {
             let me = try await api.getMe()
             ApiScreenMapper.applyMe(me, to: &snapshot)
         } catch {
-            return
+            handleMeFailure(error)
+        }
+    }
+
+    func handleMeFailure(_ error: Swift.Error) {
+        if let fault = error as? ApiFault, fault == .badStatus(ApiConst.notFoundStatus) {
+            snapshot.hasCompletedOnboarding = false
         }
     }
 
@@ -154,12 +162,13 @@ extension AppModel {
         if skipsApi { return }
         do {
             let listWalks = try await api.listWalks()
-            let cached = Dictionary(snapshot.routes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let existing = snapshot.routes
             var mapNext: [UUID: String] = [:]
             snapshot.routes = listWalks.compactMap { summary in
                 guard let route = ApiScreenMapper.walkRoute(from: summary) else { return nil }
-                mapNext[route.id] = summary.walk_id
-                return ApiScreenMapper.mergedWalk(route, cached: cached[route.id])
+                let kept = ApiScreenMapper.mergedWalk(route, cached: ApiScreenMapper.cachedWalk(for: route, in: existing))
+                mapNext[kept.id] = summary.walk_id
+                return kept
             }
             mapWalkID = mapNext
         } catch {
@@ -171,13 +180,20 @@ extension AppModel {
         if skipsApi { return }
         do {
             let listSpots = try await api.listSpots()
+            let existing = snapshot.spots
             var mapNext: [UUID: String] = [:]
             snapshot.spots = listSpots.map { remote in
-                let spot = ApiScreenMapper.spot(from: remote)
+                let spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: existing)
                 mapNext[spot.id] = remote.spot_id
                 return spot
             }
             mapSpotID = mapNext
+            for index in snapshot.routes.indices {
+                snapshot.routes[index].spotIDs = snapshot.routes[index].spotIDs.map { id in
+                    if snapshot.spots.contains(where: { $0.id == id }) { return id }
+                    return snapshot.spots.first { ApiId.uuid(from: $0.remoteID ?? "") == id }?.id ?? id
+                }
+            }
         } catch {
             return
         }

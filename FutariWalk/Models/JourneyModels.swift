@@ -468,13 +468,16 @@ struct JourneyState: Codable, Equatable {
     var distancesKm: [String: Double]
     var healthKitWeekStart: Date?
     var healthKitCreditedKm: Double
+    /// サーバー進捗にまだ含まれない、端末だけで足した HealthKit 分。
+    var localHealthKitKm: [String: Double]
 
     static let empty = JourneyState(
         selectedCourseID: .kanto,
         activeCourseIDs: [.kanto],
         distancesKm: [:],
         healthKitWeekStart: nil,
-        healthKitCreditedKm: 0
+        healthKitCreditedKm: 0,
+        localHealthKitKm: [:]
     )
 
     init(
@@ -482,7 +485,8 @@ struct JourneyState: Codable, Equatable {
         activeCourseIDs: [JourneyCourseID]? = nil,
         distancesKm: [String: Double],
         healthKitWeekStart: Date? = nil,
-        healthKitCreditedKm: Double = 0
+        healthKitCreditedKm: Double = 0,
+        localHealthKitKm: [String: Double] = [:]
     ) {
         self.selectedCourseID = selectedCourseID
         self.activeCourseIDs = Self.normalizedActiveCourses(
@@ -492,10 +496,11 @@ struct JourneyState: Codable, Equatable {
         self.distancesKm = distancesKm
         self.healthKitWeekStart = healthKitWeekStart
         self.healthKitCreditedKm = healthKitCreditedKm
+        self.localHealthKitKm = localHealthKitKm
     }
 
     enum CodingKeys: String, CodingKey {
-        case selectedCourseID, activeCourseIDs, distancesKm, healthKitWeekStart, healthKitCreditedKm
+        case selectedCourseID, activeCourseIDs, distancesKm, healthKitWeekStart, healthKitCreditedKm, localHealthKitKm
     }
 
     init(from decoder: Decoder) throws {
@@ -509,6 +514,7 @@ struct JourneyState: Codable, Equatable {
         distancesKm = try container.decode([String: Double].self, forKey: .distancesKm)
         healthKitWeekStart = try container.decodeIfPresent(Date.self, forKey: .healthKitWeekStart)
         healthKitCreditedKm = try container.decodeIfPresent(Double.self, forKey: .healthKitCreditedKm) ?? 0
+        localHealthKitKm = try container.decodeIfPresent([String: Double].self, forKey: .localHealthKitKm) ?? [:]
     }
 
     func distance(for id: JourneyCourseID) -> Double {
@@ -583,12 +589,17 @@ struct JourneyState: Codable, Equatable {
         if healthKitWeekStart.map({ Self.isSameWeek($0, weekStart) }) != true {
             healthKitWeekStart = weekStart
             healthKitCreditedKm = 0
+            localHealthKitKm = [:]
         }
 
         let unaccounted = max(0, weeklyKm - max(walkKmThisWeek, 0))
         let delta = ((unaccounted - healthKitCreditedKm) * 100).rounded() / 100
         if delta > 0 {
             addToActiveCourses(delta)
+            for id in activeCourses {
+                let next = (localHealthKitKm[id.rawValue] ?? 0) + delta
+                localHealthKitKm[id.rawValue] = (next * 100).rounded() / 100
+            }
         }
         healthKitCreditedKm = (unaccounted * 100).rounded() / 100
         healthKitWeekStart = weekStart
@@ -603,6 +614,13 @@ struct JourneyState: Codable, Equatable {
         for id in JourneyCourseID.allCases {
             distancesKm[id.rawValue] = 0
         }
+        localHealthKitKm = [:]
+        healthKitCreditedKm = 0
+    }
+
+    func displayedDistance(serverKm: Double, courseID: String) -> Double {
+        let extra = localHealthKitKm[courseID] ?? 0
+        return ((serverKm + extra) * 100).rounded() / 100
     }
 
     private static func isSameWeek(_ lhs: Date, _ rhs: Date) -> Bool {
