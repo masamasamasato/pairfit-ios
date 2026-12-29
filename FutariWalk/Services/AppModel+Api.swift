@@ -392,9 +392,19 @@ extension AppModel {
         if skipsApi { return }
         let generation = resetGeneration
         let selectionID = courseFetchID
+        let pairID = pairFetchID
+        travelFetchID += 1
+        let fetchID = travelFetchID
+        let startedWalks = walkChangeID
         do {
             let listCourses = try await api.listTravelChallenges()
             guard acceptsRemoteFetch(generation) else { return }
+            guard travelFetchID == fetchID else { return }
+            guard acceptsPairFetch(pairID) else { return }
+            if shouldReloadTravel(startedWalkChange: startedWalks) {
+                await loadTravel()
+                return
+            }
             let selected = snapshot.journey.selectedCourseID
             let active = snapshot.journey.activeCourseIDs
             ApiScreenMapper.applyTravel(listCourses, to: &snapshot)

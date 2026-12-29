@@ -45,6 +45,8 @@ final class AppModel: ObservableObject {
     var pairFetchID = 0
     var walkListFetchID = 0
     var spotListFetchID = 0
+    var travelFetchID = 0
+    var walkChangeID = 0
     var weightDayGeneration: [String: Int] = [:]
     var spotEditGeneration: [UUID: Int] = [:]
     private var lastHealthWeeklyKm: Double?
@@ -136,13 +138,16 @@ final class AppModel: ObservableObject {
         homeLoadID += 1
         let loadID = homeLoadID
         let selectionID = courseFetchID
+        let pairID = pairFetchID
         do {
             let summary = try await api.getHomeSummary(period: period)
+            guard acceptsPairFetch(pairID) else { return }
             applyHomeScreen(
                 homeScreenKeepingJourney(HomeSummaryMapper.map(summary), startedSelection: selectionID),
                 loadID: loadID
             )
         } catch {
+            guard acceptsPairFetch(pairID) else { return }
             applyHomeScreen(nil, loadID: loadID)
         }
     }
@@ -150,6 +155,18 @@ final class AppModel: ObservableObject {
     func applyHomeScreen(_ screen: HomeScreenData?, loadID: Int) {
         guard loadID == homeLoadID else { return }
         homeScreen = screen
+    }
+
+    func acceptsPairFetch(_ started: Int) -> Bool {
+        pairFetchID == started
+    }
+
+    func noteWalkChange() {
+        walkChangeID += 1
+    }
+
+    func shouldReloadTravel(startedWalkChange: Int) -> Bool {
+        walkChangeID != startedWalkChange
     }
 
     func homeScreenKeepingJourney(_ screen: HomeScreenData, startedSelection: Int) -> HomeScreenData {
@@ -395,6 +412,7 @@ final class AppModel: ObservableObject {
             credited.appliedJourneyCourseIDs = snapshot.journey.activeCourses
         }
         snapshot.routes.insert(credited, at: 0)
+        noteWalkChange()
         snapshot.myMonthlyDistanceKm = PrivacySharing.roundedTenth(snapshot.myMonthlyDistanceKm + credited.distanceKm)
         snapshot.myLifetimeDistanceKm = PrivacySharing.roundedTenth(snapshot.myLifetimeDistanceKm + credited.distanceKm)
         if snapshot.usedHealthKitFallback, credited.startedAt >= HealthKitService.currentWeekStart() {
@@ -431,6 +449,7 @@ final class AppModel: ObservableObject {
                 if let index = snapshot.routes.firstIndex(where: { $0.id == credited.id }) {
                     snapshot.routes[index].remoteID = detail.walk_id
                     snapshot.journey.noteRestoredWalk(snapshot.routes[index])
+                    noteWalkChange()
                 }
                 await persist()
             } catch {
@@ -454,6 +473,7 @@ final class AppModel: ObservableObject {
             reverseRouteCredit(route)
             snapshot.journey.noteDeletedWalk(route)
             snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
+            noteWalkChange()
             Task { await persist() }
             return
         }
@@ -463,6 +483,7 @@ final class AppModel: ObservableObject {
             reverseRouteCredit(route)
             snapshot.journey.noteDeletedWalk(route)
             snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
+            noteWalkChange()
             Task { await persist() }
             return
         }
@@ -472,6 +493,7 @@ final class AppModel: ObservableObject {
         reverseRouteCredit(route)
         snapshot.journey.noteDeletedWalk(route)
         snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
+        noteWalkChange()
         Task { await persist() }
         Task {
             do {
@@ -514,6 +536,7 @@ final class AppModel: ObservableObject {
         guard !snapshot.routes.contains(where: { $0.id == route.id }) else { return }
         snapshot.routes.insert(restored, at: 0)
         snapshot.journey.noteRestoredWalk(restored)
+        noteWalkChange()
         snapshot.journey.releaseHeldWalkForHealthKit(restored)
         let courseIDs = route.appliedJourneyCourseIDs.isEmpty
             ? [route.appliedJourneyCourseID].compactMap { $0 }
@@ -545,6 +568,11 @@ final class AppModel: ObservableObject {
     }
 
     func finishWalk() -> WalkSummary? {
+        guard !keepsStoredSnapshot else { return nil }
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return nil
+        }
         guard let route = tracker.stop() else { return nil }
         saveRoute(route)
         let saved = snapshot.routes.first { $0.id == route.id } ?? route
@@ -607,6 +635,7 @@ final class AppModel: ObservableObject {
     func resetJourneyCourse(_ id: JourneyCourseID) {
         guard !keepsStoredSnapshot else { return }
         snapshot.journey.reset(id, unsyncedKm: unsyncedDistance(for: id))
+        noteWalkChange()
         Task { await persist() }
     }
 

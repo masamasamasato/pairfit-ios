@@ -1535,6 +1535,46 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(kept.journeyPartnerKm, inputData153.homeScreen?.journeyPartnerKm)
     }
 
+    @MainActor
+    func testケース154_ペア解除のあとは解除前のホームと旅の取得結果を使わないことを確認する() {
+        let inputData154 = AppModel()
+        let started = inputData154.pairFetchID
+        XCTAssertTrue(inputData154.acceptsPairFetch(started))
+        inputData154.pairFetchID += 1
+        XCTAssertFalse(inputData154.acceptsPairFetch(started))
+    }
+
+    @MainActor
+    func testケース155_旅の取得中に散歩を保存したとき古い進捗を捨てて取り直すことを確認する() {
+        let inputData155 = AppModel()
+        let started = inputData155.walkChangeID
+        XCTAssertFalse(inputData155.shouldReloadTravel(startedWalkChange: started))
+        inputData155.saveRoute(
+            WalkRoute(name: "夕方", startedAt: Date(), points: [], distanceKm: 1.2)
+        )
+        XCTAssertTrue(inputData155.shouldReloadTravel(startedWalkChange: started))
+        let afterSave = inputData155.walkChangeID
+        inputData155.deleteRoute(id: inputData155.snapshot.routes[0].id)
+        XCTAssertTrue(inputData155.shouldReloadTravel(startedWalkChange: afterSave))
+    }
+
+    @MainActor
+    func testケース156_リセット中に記録を終了しても計測を止めないことを確認する() async {
+        let inputData156 = AppModel()
+        inputData156.tracker.start(simulateIfNeeded: true)
+        inputData156.courseSelectPending = 1
+        inputData156.resetAllJourneyCourses()
+        XCTAssertTrue(inputData156.isResetting)
+        XCTAssertNil(inputData156.finishWalk())
+        XCTAssertTrue(inputData156.tracker.isTracking)
+        XCTAssertEqual(inputData156.statusMessage, ApiConst.saveFailed)
+        inputData156.courseSelectPending = 0
+        _ = inputData156.tracker.stop()
+        while inputData156.isResetting {
+            await Task.yield()
+        }
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
