@@ -252,12 +252,15 @@ extension AppModel {
         let generation = resetGeneration
         let startedDays = weightDayGeneration
         let startedPending = Set(pendingWeightDays.keys)
+        let editID = profileEditID
+        let startedProfileSave = profileSavePending
         do {
             let history = try await api.listWeights(period: HomeBattlePeriod.month.rawValue)
             guard acceptsRemoteFetch(generation) else { return }
             let local = snapshot.weightLogs.filter { !snapshot.demoSeedIDSet.contains($0.id.uuidString) }
             let localWeightKg = snapshot.profile.weightKg
             let localMonthStartKg = snapshot.profile.monthStartWeightKg
+            let localTargetKg = snapshot.profile.targetWeightKg
             let serverLogs = history.records.compactMap { record -> WeightLog? in
                 guard let date = ApiTime.date(day: record.recorded_date) else { return nil }
                 return WeightLog(id: ApiId.uuid(from: record.recorded_date), date: date, weightKg: record.weight_kg)
@@ -271,6 +274,9 @@ extension AppModel {
                 currentDays: weightDayGeneration
             )
             ApiScreenMapper.applyWeights(history, to: &snapshot)
+            if profileEditID != editID || profileSavePending != startedProfileSave || profileSavePending > 0 {
+                snapshot.profile.targetWeightKg = localTargetKg
+            }
             snapshot.weightLogs = ApiScreenMapper.mergedWeights(
                 server: serverLogs,
                 local: local,

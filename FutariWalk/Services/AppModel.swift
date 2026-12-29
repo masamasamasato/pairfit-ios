@@ -455,6 +455,7 @@ final class AppModel: ObservableObject {
                     snapshot.journey.noteRestoredWalk(snapshot.routes[index])
                     noteWalkChange()
                 }
+                absorbListedWalk(remoteID: detail.walk_id, localID: credited.id)
                 await persist()
             } catch {
                 creatingWalkIDs.remove(credited.id)
@@ -719,6 +720,28 @@ final class AppModel: ObservableObject {
         applyHealthKitWalkingDistance(weeklyKm: weeklyKm, usedFallback: lastHealthFallback)
     }
 
+    func absorbListedWalk(remoteID: String, localID: UUID) {
+        let listedID = ApiId.uuid(from: remoteID)
+        snapshot.routes.removeAll { route in
+            route.id != localID && (route.remoteID == remoteID || route.id == listedID)
+        }
+        mapWalkID = mapWalkID.filter { $0.value != remoteID || $0.key == localID }
+        mapWalkID[localID] = remoteID
+        reapplyHealthKitIfNeeded()
+    }
+
+    func absorbListedSpot(remoteID: String, localID: UUID) {
+        let listedID = ApiId.uuid(from: remoteID)
+        snapshot.spots.removeAll { spot in
+            spot.id != localID && (spot.remoteID == remoteID || spot.id == listedID)
+        }
+        for index in snapshot.routes.indices {
+            snapshot.routes[index].spotIDs = snapshot.routes[index].spotIDs.map { $0 == listedID ? localID : $0 }
+        }
+        mapSpotID = mapSpotID.filter { $0.value != remoteID || $0.key == localID }
+        mapSpotID[localID] = remoteID
+    }
+
     func noteSpotEdit(_ id: UUID) {
         spotEditGeneration[id, default: 0] += 1
     }
@@ -824,7 +847,8 @@ final class AppModel: ObservableObject {
                 mapSpotID[spot.id] = created.spot_id
                 if let index = snapshot.spots.firstIndex(where: { $0.id == spot.id }) {
                     snapshot.spots[index].remoteID = created.spot_id
-                    let latest = snapshot.spots[index]
+                    absorbListedSpot(remoteID: created.spot_id, localID: spot.id)
+                    let latest = snapshot.spots.first(where: { $0.id == spot.id }) ?? snapshot.spots[index]
                     if latest.name != current.name || latest.memo != current.memo {
                         do {
                             _ = try await api.updateSpot(

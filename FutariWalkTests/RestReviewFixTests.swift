@@ -1634,6 +1634,57 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(snapshot.journey.distance(for: .kanto), 10, accuracy: 0.001)
     }
 
+    @MainActor
+    func testケース160_体重一覧の取得中に目標体重を保存したとき端末の目標を残す判定にすることを確認する() {
+        let inputData160 = AppModel()
+        let started = inputData160.profileEditID
+        inputData160.updateTargetWeight(58)
+        XCTAssertNotEqual(inputData160.profileEditID, started)
+        XCTAssertEqual(inputData160.snapshot.profile.targetWeightKg, 58)
+    }
+
+    @MainActor
+    func testケース161_作成応答の前に一覧へ出た散歩は端末IDと軌跡へまとめることを確認する() {
+        let inputData161 = AppModel()
+        let localID = UUID()
+        let remoteID = "wlk_created"
+        let local = WalkRoute(
+            id: localID,
+            name: "端末",
+            startedAt: Date(),
+            points: [GeoPoint(latitude: 35.0, longitude: 139.0)],
+            distanceKm: 1.2
+        )
+        var listed = local
+        listed.id = ApiId.uuid(from: remoteID)
+        listed.points = []
+        listed.remoteID = remoteID
+        inputData161.snapshot.routes = [local, listed]
+        inputData161.absorbListedWalk(remoteID: remoteID, localID: localID)
+        XCTAssertEqual(inputData161.snapshot.routes.map(\.id), [localID])
+        XCTAssertEqual(inputData161.snapshot.routes.first?.points, local.points)
+        XCTAssertEqual(inputData161.mapWalkID[localID], remoteID)
+    }
+
+    @MainActor
+    func testケース162_作成応答の前に一覧へ出たスポットは端末IDへまとめることを確認する() {
+        let inputData162 = AppModel()
+        let localID = UUID()
+        let remoteID = "spt_created"
+        let local = FavoriteSpot(id: localID, name: "端末", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        var listed = local
+        listed.id = ApiId.uuid(from: remoteID)
+        listed.remoteID = remoteID
+        inputData162.snapshot.spots = [local, listed]
+        inputData162.snapshot.routes = [
+            WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 0.4, spotIDs: [listed.id])
+        ]
+        inputData162.absorbListedSpot(remoteID: remoteID, localID: localID)
+        XCTAssertEqual(inputData162.snapshot.spots.map(\.id), [localID])
+        XCTAssertEqual(inputData162.snapshot.routes.first?.spotIDs, [localID])
+        XCTAssertEqual(inputData162.mapSpotID[localID], remoteID)
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
