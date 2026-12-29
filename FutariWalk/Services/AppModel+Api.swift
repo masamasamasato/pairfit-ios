@@ -19,12 +19,16 @@ extension AppModel {
 
     func saveProfile(includeCurrentWeight: Bool = false) {
         profileEditID += 1
+        profileSavePending += 1
         let body = ApiScreenMapper.meUpdate(from: snapshot.profile, includeCurrentWeight: includeCurrentWeight)
         let previous = profileSaveTask
         profileSaveTask = Task {
             await previous?.value
             await persist()
-            guard !skipsApi else { return }
+            guard !skipsApi else {
+                profileSavePending -= 1
+                return
+            }
             do {
                 _ = try await api.updateMe(body: body)
                 await persist()
@@ -32,6 +36,7 @@ extension AppModel {
                 statusMessage = ApiConst.saveFailed
                 await persist()
             }
+            profileSavePending -= 1
         }
     }
 
@@ -135,8 +140,7 @@ extension AppModel {
                 mapSpotID[spot.id] = remote.spot_id
                 if let spotIndex = snapshot.spots.firstIndex(where: { $0.id == spot.id || $0.remoteID == remote.spot_id }) {
                     if spotEditedDuringFetch(snapshot.spots[spotIndex].id, started: spotFetchGeneration) {
-                        spot.name = snapshot.spots[spotIndex].name
-                        spot.memo = snapshot.spots[spotIndex].memo
+                        spot = spotKeepingLocalEdit(spot, local: snapshot.spots[spotIndex])
                     }
                     snapshot.spots[spotIndex] = spot
                 } else {
@@ -155,6 +159,15 @@ extension AppModel {
 
     func spotEditedDuringFetch(_ id: UUID, started: [UUID: Int]) -> Bool {
         (spotEditGeneration[id] ?? 0) != (started[id] ?? 0)
+    }
+
+    func spotKeepingLocalEdit(_ remote: FavoriteSpot, local: FavoriteSpot) -> FavoriteSpot {
+        var kept = remote
+        kept.name = local.name
+        kept.memo = local.memo
+        kept.photoFileNames = local.photoFileNames
+        kept.photoKeys = local.photoKeys
+        return kept
     }
 
     func requestPhotoUpload(spotID: UUID?) async -> Bool {
@@ -210,10 +223,11 @@ extension AppModel {
         if skipsApi { return }
         let generation = resetGeneration
         let startedDays = weightDayGeneration
+        let startedPending = Set(pendingWeightDays.keys)
         do {
             let history = try await api.listWeights(period: HomeBattlePeriod.month.rawValue)
             guard acceptsRemoteFetch(generation) else { return }
-            let local = snapshot.weightLogs
+            let local = snapshot.weightLogs.filter { !snapshot.demoSeedIDSet.contains($0.id.uuidString) }
             let localWeightKg = snapshot.profile.weightKg
             let localMonthStartKg = snapshot.profile.monthStartWeightKg
             let serverLogs = history.records.compactMap { record -> WeightLog? in
@@ -222,10 +236,12 @@ extension AppModel {
             }
             let serverDays = Set(history.records.map(\.recorded_date))
             hiddenWeightDays = hiddenWeightDays.intersection(serverDays)
-            var protectedDays = Set(pendingWeightDays.keys)
-            for (day, generation) in weightDayGeneration where generation != (startedDays[day] ?? 0) {
-                protectedDays.insert(day)
-            }
+            let protectedDays = ApiScreenMapper.protectedWeightDays(
+                pending: Set(pendingWeightDays.keys),
+                startedPending: startedPending,
+                startedDays: startedDays,
+                currentDays: weightDayGeneration
+            )
             ApiScreenMapper.applyWeights(history, to: &snapshot)
             snapshot.weightLogs = ApiScreenMapper.mergedWeights(
                 server: serverLogs,
@@ -234,8 +250,10 @@ extension AppModel {
                 hiddenDays: hiddenWeightDays
             )
             if snapshot.weightLogs.isEmpty {
-                snapshot.profile.weightKg = localWeightKg
-                snapshot.profile.monthStartWeightKg = localMonthStartKg
+                if !local.isEmpty {
+                    snapshot.profile.weightKg = localWeightKg
+                    snapshot.profile.monthStartWeightKg = localMonthStartKg
+                }
             } else if !protectedDays.isEmpty || !hiddenWeightDays.isEmpty || snapshot.weightLogs.contains(where: {
                 !serverDays.contains(ApiTime.day($0.date))
             }) {
@@ -269,7 +287,8 @@ extension AppModel {
                 existing,
                 remoteIDs: remoteIDs,
                 creatingIDs: creatingWalkIDs,
-                knownRemoteIDs: knownRemoteIDs
+                knownRemoteIDs: knownRemoteIDs,
+                demoIDs: snapshot.demoSeedIDSet
             )
             for route in localOnly {
                 if let remoteID = route.remoteID {
@@ -300,8 +319,7 @@ extension AppModel {
                 var spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: existing)
                 if let local = existing.first(where: { $0.id == spot.id }),
                    spotEditedDuringFetch(local.id, started: startedEdits) {
-                    spot.name = local.name
-                    spot.memo = local.memo
+                    spot = spotKeepingLocalEdit(spot, local: local)
                 }
                 mapNext[spot.id] = remote.spot_id
                 return spot
@@ -313,7 +331,8 @@ extension AppModel {
                 existing,
                 remoteIDs: remoteIDs,
                 creatingIDs: creatingSpotIDs,
-                knownRemoteIDs: knownRemoteIDs
+                knownRemoteIDs: knownRemoteIDs,
+                demoIDs: snapshot.demoSeedIDSet
             )
             for spot in localOnly {
                 if let remoteID = spot.remoteID {

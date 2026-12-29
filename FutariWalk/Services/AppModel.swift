@@ -38,6 +38,7 @@ final class AppModel: ObservableObject {
     private(set) var resetGeneration = 0
     var courseSelectTask: Task<Void, Never>?
     var profileSaveTask: Task<Void, Never>?
+    var profileSavePending = 0
     var profileEditID = 0
     var courseFetchID = 0
     var weightDayGeneration: [String: Int] = [:]
@@ -89,6 +90,7 @@ final class AppModel: ObservableObject {
         do {
             snapshot = try await sync.loadSnapshot()
             ApiId.restore(snapshot.remoteUUIDs)
+            snapshot.rememberDemoSeedIfNeeded()
             keepsStoredSnapshot = false
         } catch {
             keepsStoredSnapshot = true
@@ -174,6 +176,9 @@ final class AppModel: ObservableObject {
         snapshot.profile.monthStartWeightKg = snapshot.profile.weightKg
         snapshot.profile.residence = input.residence.normalized()
         snapshot.weightLogs = [WeightLog(weightKg: snapshot.profile.weightKg)]
+        snapshot.demoSeedIDs.removeAll { id in
+            !snapshot.routes.contains { $0.id.uuidString == id } && !snapshot.spots.contains { $0.id.uuidString == id }
+        }
         snapshot.hasCompletedOnboarding = true
         selectedTab = .home
         saveProfile(includeCurrentWeight: true)
@@ -332,6 +337,7 @@ final class AppModel: ObservableObject {
         if let index = snapshot.weightLogs.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) {
             snapshot.weightLogs[index].weightKg = weight
             snapshot.weightLogs[index].date = date
+            snapshot.forgetDemoSeed(snapshot.weightLogs[index].id)
         } else {
             snapshot.weightLogs.insert(WeightLog(date: date, weightKg: weight), at: 0)
         }
@@ -619,6 +625,7 @@ final class AppModel: ObservableObject {
             || !pendingWeightDays.isEmpty
             || !deletingWalkIDs.isEmpty
             || !deletingSpotIDs.isEmpty
+            || profileSavePending > 0
     }
 
     func commitReset() {

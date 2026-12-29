@@ -1295,6 +1295,77 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(names, ["https://example.com/a.jpg", "local.jpg"])
     }
 
+    func testケース138_取得成功時はデモ記録だけを残さず未送信の記録は残すことを確認する() {
+        let demo = CoupleSnapshot.demo
+        let userWalk = WalkRoute(name: "未送信", startedAt: Date(), points: [], distanceKm: 0.8)
+        let keptWalks = ApiScreenMapper.localWalksToKeep(
+            demo.routes + [userWalk],
+            remoteIDs: [],
+            creatingIDs: [],
+            demoIDs: demo.demoSeedIDSet
+        )
+        XCTAssertEqual(keptWalks.map(\.id), [userWalk.id])
+        let userSpot = FavoriteSpot(name: "自分のベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        let keptSpots = ApiScreenMapper.localSpotsToKeep(
+            demo.spots + [userSpot],
+            remoteIDs: [],
+            creatingIDs: [],
+            demoIDs: demo.demoSeedIDSet
+        )
+        XCTAssertEqual(keptSpots.map(\.id), [userSpot.id])
+        XCTAssertFalse(demo.weightLogs.contains { !demo.demoSeedIDSet.contains($0.id.uuidString) })
+    }
+
+    @MainActor
+    func testケース139_プロフィール保存中はリセット待ちの対象に含めることを確認する() async {
+        let inputData139 = AppModel()
+        inputData139.saveProfile()
+        XCTAssertTrue(inputData139.hasPendingSaves)
+        await inputData139.profileSaveTask?.value
+        XCTAssertFalse(inputData139.hasPendingSaves)
+    }
+
+    func testケース140_取得開始時に送信中だった体重日は完了後も保護することを確認する() {
+        let protectedDays = ApiScreenMapper.protectedWeightDays(
+            pending: [],
+            startedPending: ["2026-12-29"],
+            startedDays: ["2026-12-29": 1],
+            currentDays: ["2026-12-29": 1]
+        )
+        let merged = ApiScreenMapper.mergedWeights(
+            server: [WeightLog(date: ApiTime.date(day: "2026-12-29") ?? Date(), weightKg: 60)],
+            local: [WeightLog(date: ApiTime.date(day: "2026-12-29") ?? Date(), weightKg: 62)],
+            pendingDays: protectedDays,
+            hiddenDays: []
+        )
+        XCTAssertEqual(merged.map(\.weightKg), [62])
+    }
+
+    @MainActor
+    func testケース141_取得中に編集したスポットは写真も端末の値を残すことを確認する() {
+        let inputData141 = AppModel()
+        let local = FavoriteSpot(
+            name: "新しい名前",
+            memo: "更新",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            photoFileNames: ["local.jpg"],
+            photoKeys: [],
+            remoteID: "spt_1"
+        )
+        let remote = FavoriteSpot(
+            name: "古い名前",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            photoFileNames: ["https://example.com/a.jpg"],
+            photoKeys: ["spots/a.jpg"],
+            remoteID: "spt_1"
+        )
+        let kept = inputData141.spotKeepingLocalEdit(remote, local: local)
+        XCTAssertEqual(kept.name, "新しい名前")
+        XCTAssertEqual(kept.photoFileNames, ["local.jpg"])
+        XCTAssertEqual(kept.photoKeys, [])
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")

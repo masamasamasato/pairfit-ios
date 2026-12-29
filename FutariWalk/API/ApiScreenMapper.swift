@@ -177,9 +177,11 @@ enum ApiScreenMapper {
         _ existing: [WalkRoute],
         remoteIDs: Set<String>,
         creatingIDs: Set<UUID>,
-        knownRemoteIDs: Set<String> = []
+        knownRemoteIDs: Set<String> = [],
+        demoIDs: Set<String> = []
     ) -> [WalkRoute] {
         existing.filter { route in
+            if route.remoteID == nil, demoIDs.contains(route.id.uuidString) { return false }
             guard let remoteID = route.remoteID else { return true }
             if remoteIDs.contains(remoteID) { return false }
             return creatingIDs.contains(route.id) || !knownRemoteIDs.contains(remoteID)
@@ -190,9 +192,11 @@ enum ApiScreenMapper {
         _ existing: [FavoriteSpot],
         remoteIDs: Set<String>,
         creatingIDs: Set<UUID>,
-        knownRemoteIDs: Set<String> = []
+        knownRemoteIDs: Set<String> = [],
+        demoIDs: Set<String> = []
     ) -> [FavoriteSpot] {
         existing.filter { spot in
+            if spot.remoteID == nil, demoIDs.contains(spot.id.uuidString) { return false }
             guard let remoteID = spot.remoteID else { return true }
             if remoteIDs.contains(remoteID) { return false }
             return creatingIDs.contains(spot.id) || !knownRemoteIDs.contains(remoteID)
@@ -234,6 +238,19 @@ enum ApiScreenMapper {
         if let spotCount = detail.spot_count {
             route.listSpotCount = spotCount
         }
+    }
+
+    static func protectedWeightDays(
+        pending: Set<String>,
+        startedPending: Set<String>,
+        startedDays: [String: Int],
+        currentDays: [String: Int]
+    ) -> Set<String> {
+        var days = pending.union(startedPending)
+        for (day, generation) in currentDays where generation != (startedDays[day] ?? 0) {
+            days.insert(day)
+        }
+        return days
     }
 
     static func mergedWeights(

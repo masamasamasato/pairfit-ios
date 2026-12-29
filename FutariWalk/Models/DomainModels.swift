@@ -520,6 +520,7 @@ struct CoupleSnapshot: Codable, Equatable {
     var journey: JourneyState
     var hasCompletedOnboarding: Bool
     var remoteUUIDs: [String: String]
+    var demoSeedIDs: [String]
 
     init(
         profile: UserProfile,
@@ -534,7 +535,8 @@ struct CoupleSnapshot: Codable, Equatable {
         usedHealthKitFallback: Bool,
         journey: JourneyState = .empty,
         hasCompletedOnboarding: Bool = true,
-        remoteUUIDs: [String: String] = [:]
+        remoteUUIDs: [String: String] = [:],
+        demoSeedIDs: [String] = []
     ) {
         self.profile = profile
         self.partner = partner
@@ -549,12 +551,13 @@ struct CoupleSnapshot: Codable, Equatable {
         self.journey = journey
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.remoteUUIDs = remoteUUIDs
+        self.demoSeedIDs = demoSeedIDs
     }
 
     enum CodingKeys: String, CodingKey {
         case profile, partner, weightLogs, stamps, routes, spots
         case myWeeklyDistanceKm, myMonthlyDistanceKm, myLifetimeDistanceKm
-        case usedHealthKitFallback, journey, hasCompletedOnboarding, remoteUUIDs
+        case usedHealthKitFallback, journey, hasCompletedOnboarding, remoteUUIDs, demoSeedIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -572,6 +575,35 @@ struct CoupleSnapshot: Codable, Equatable {
         journey = try container.decodeIfPresent(JourneyState.self, forKey: .journey) ?? .empty
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
         remoteUUIDs = try container.decodeIfPresent([String: String].self, forKey: .remoteUUIDs) ?? [:]
+        demoSeedIDs = try container.decodeIfPresent([String].self, forKey: .demoSeedIDs) ?? []
+    }
+
+    static let demoWalkNames: Set<String> = [
+        "皇居外苑〜丸の内",
+        "隅田川テラス夕暮れ散歩",
+        "代々木公園おさんぽ"
+    ]
+
+    var demoSeedIDSet: Set<String> { Set(demoSeedIDs) }
+
+    mutating func rememberDemoSeedIfNeeded(includeWeights: Bool = false) {
+        guard demoSeedIDs.isEmpty else { return }
+        let demoWalks = routes.filter { $0.remoteID == nil && Self.demoWalkNames.contains($0.name) }
+        let demoSpots = spots.filter {
+            $0.remoteID == nil
+                && $0.name == "川沿いのベンチ"
+                && $0.photoFileNames == FavoriteSpot.demoPhotoFileNames
+        }
+        guard !demoWalks.isEmpty || !demoSpots.isEmpty else { return }
+        var ids = demoWalks.map(\.id.uuidString) + demoSpots.map(\.id.uuidString)
+        if includeWeights || !hasCompletedOnboarding {
+            ids += weightLogs.map(\.id.uuidString)
+        }
+        demoSeedIDs = ids
+    }
+
+    mutating func forgetDemoSeed(_ id: UUID) {
+        demoSeedIDs.removeAll { $0 == id.uuidString }
     }
 
     static let demo: CoupleSnapshot = {
@@ -597,7 +629,7 @@ struct CoupleSnapshot: Codable, Equatable {
             currentKg: 69.5,
             calendar: calendar
         )
-        return CoupleSnapshot(
+        var snapshot = CoupleSnapshot(
             profile: .demo,
             partner: partner,
             weightLogs: HomeDashboardMetrics.demoHistoryWeightLogs(
@@ -629,6 +661,8 @@ struct CoupleSnapshot: Codable, Equatable {
                 distancesKm: ["kanto": 18.4, "japan": 142.6]
             )
         )
+        snapshot.rememberDemoSeedIfNeeded(includeWeights: true)
+        return snapshot
     }()
 
     /// 初回シード用の過去散歩。今週の歩行距離集計に入らない日付にする。
