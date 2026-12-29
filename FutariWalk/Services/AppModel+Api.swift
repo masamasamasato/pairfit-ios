@@ -41,7 +41,9 @@ extension AppModel {
             Task { await persist() }
             return
         }
-        Task {
+        let previous = courseSelectTask
+        courseSelectTask = Task {
+            await previous?.value
             do {
                 _ = try await api.selectTravelChallenge(courseId: id.rawValue)
                 applyCourseSelection(id, displayed: displayed)

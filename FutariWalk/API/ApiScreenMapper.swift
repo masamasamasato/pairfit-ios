@@ -135,8 +135,8 @@ enum ApiScreenMapper {
         merged.appliedJourneyCourseID = cached.appliedJourneyCourseID
         merged.appliedJourneyCourseIDs = cached.appliedJourneyCourseIDs
         merged.remoteID = route.remoteID ?? cached.remoteID
-        merged.listSpotCount = route.listSpotCount ?? cached.listSpotCount
-        merged.listThumbnailURL = route.listThumbnailURL ?? cached.listThumbnailURL
+        merged.listSpotCount = route.listSpotCount
+        merged.listThumbnailURL = route.listThumbnailURL
         return merged
     }
 

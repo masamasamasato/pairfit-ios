@@ -802,4 +802,84 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertFalse(inputData103.acceptsRemoteFetch(generation))
         XCTAssertTrue(inputData103.acceptsRemoteFetch(inputData103.resetGeneration))
     }
+
+    func testケース104_一覧のサムネイルが空のとき古い写真URLを残さないことを確認する() {
+        var cached = WalkRoute(
+            name: "端末",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "wlk_1",
+            listSpotCount: 2,
+            listThumbnailURL: "https://example.com/old.jpg"
+        )
+        var remote = cached
+        remote.listSpotCount = nil
+        remote.listThumbnailURL = nil
+        let merged = ApiScreenMapper.mergedWalk(remote, cached: cached)
+        XCTAssertNil(merged.listThumbnailURL)
+        XCTAssertNil(merged.listSpotCount)
+        cached.listThumbnailURL = merged.listThumbnailURL
+        XCTAssertNil(cached.listThumbnailURL)
+    }
+
+    @MainActor
+    func testケース105_続けてコースを選んだとき最後の選択が表示になることを確認する() {
+        let inputData105 = AppModel()
+        inputData105.snapshot.journey.select(.japan)
+        inputData105.selectJourneyCourse(.japan)
+        inputData105.selectJourneyCourse(.world)
+        XCTAssertEqual(inputData105.snapshot.journey.selectedCourseID, .world)
+    }
+
+    @MainActor
+    func testケース106_過去日の体重削除に失敗したとき現在体重は最新のままにすることを確認する() {
+        let inputData106 = AppModel()
+        let yesterday = Date().addingTimeInterval(-86400)
+        let today = WeightLog(date: Date(), weightKg: 62)
+        let older = WeightLog(date: yesterday, weightKg: 63)
+        inputData106.snapshot.weightLogs = [today]
+        inputData106.snapshot.profile.weightKg = 62
+        inputData106.restoreWeightAfterDeleteFailure(older)
+        XCTAssertEqual(inputData106.snapshot.profile.weightKg, 62)
+        XCTAssertEqual(inputData106.snapshot.weightLogs.count, 2)
+        XCTAssertEqual(inputData106.statusMessage, ApiConst.deleteFailed)
+    }
+
+    @MainActor
+    func testケース107_同じ日の後続保存があるとき削除失敗で古い体重へ戻さないことを確認する() {
+        let inputData107 = AppModel()
+        let day = ApiTime.day(Date())
+        let old = WeightLog(date: Date(), weightKg: 63)
+        inputData107.snapshot.weightLogs = [WeightLog(date: Date(), weightKg: 61)]
+        inputData107.snapshot.profile.weightKg = 61
+        inputData107.pendingWeightDays[day] = 2
+        inputData107.hiddenWeightDays.insert(day)
+        inputData107.restoreDeletedWeightIfIdle(old, day: day)
+        XCTAssertEqual(inputData107.snapshot.profile.weightKg, 61)
+        XCTAssertEqual(inputData107.snapshot.weightLogs.first?.weightKg, 61)
+        XCTAssertTrue(inputData107.hiddenWeightDays.contains(day))
+    }
+
+    @MainActor
+    func testケース108_同じ散歩を二度削除したとき距離を一度だけ戻すことを確認する() {
+        let inputData108 = AppModel()
+        inputData108.snapshot.routes = []
+        inputData108.snapshot.journey = .empty
+        inputData108.snapshot.myMonthlyDistanceKm = 0
+        inputData108.snapshot.myLifetimeDistanceKm = 0
+        let route = WalkRoute(
+            name: "朝",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 2
+        )
+        inputData108.saveRoute(route)
+        let savedID = inputData108.snapshot.routes[0].id
+        XCTAssertEqual(inputData108.snapshot.journey.distance(for: .kanto), 2, accuracy: 0.001)
+        inputData108.deleteRoute(id: savedID)
+        inputData108.deleteRoute(id: savedID)
+        XCTAssertEqual(inputData108.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+        XCTAssertTrue(inputData108.snapshot.routes.isEmpty)
+    }
 }

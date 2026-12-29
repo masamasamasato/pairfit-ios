@@ -34,6 +34,9 @@ final class AppModel: ObservableObject {
     var hiddenSpotRemoteIDs = Set<String>()
     private(set) var isResetting = false
     private(set) var resetGeneration = 0
+    var courseSelectTask: Task<Void, Never>?
+    private var deletingWalkIDs = Set<UUID>()
+    private var deletingSpotIDs = Set<UUID>()
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -243,6 +246,7 @@ final class AppModel: ObservableObject {
             return
         }
         let day = ApiTime.day(log.date)
+        guard snapshot.weightLogs.contains(where: { $0.id == log.id }) else { return }
         snapshot.weightLogs.removeAll { $0.id == log.id }
         refreshWeightFromLogs()
         Task { await persist() }
@@ -251,14 +255,24 @@ final class AppModel: ObservableObject {
             do {
                 try await self.api.deleteWeight(recordedDate: day)
             } catch {
-                self.hiddenWeightDays.remove(day)
-                self.restoreWeightAfterDeleteFailure(log)
+                self.restoreDeletedWeightIfIdle(log, day: day)
             }
         }
     }
 
+    func restoreDeletedWeightIfIdle(_ log: WeightLog, day: String) {
+        guard (pendingWeightDays[day] ?? 0) <= 1 else { return }
+        hiddenWeightDays.remove(day)
+        restoreWeightAfterDeleteFailure(log)
+    }
+
     func restoreWeightAfterDeleteFailure(_ log: WeightLog) {
-        applyRecordedWeight(log.weightKg, at: log.date)
+        if let index = snapshot.weightLogs.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: log.date) }) {
+            snapshot.weightLogs[index] = log
+        } else {
+            snapshot.weightLogs.insert(log, at: 0)
+        }
+        refreshWeightFromLogs()
         statusMessage = ApiConst.deleteFailed
         Task { await persist() }
     }
@@ -397,29 +411,37 @@ final class AppModel: ObservableObject {
             Task { await persist() }
             return
         }
+        guard !deletingWalkIDs.contains(id) else { return }
+        deletingWalkIDs.insert(id)
+        snapshot.routes.removeAll { $0.id == id }
+        reverseRouteCredit(route)
+        snapshot.journey.noteDeletedWalk(route)
+        Task { await persist() }
         Task {
             do {
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     try await api.deleteWalk(walkId: walkId)
                     hiddenWalkRemoteIDs.insert(walkId)
                 }
-                snapshot.routes.removeAll { $0.id == id }
                 mapWalkID[id] = nil
-                reverseRouteCredit(route)
-                snapshot.journey.noteDeletedWalk(route)
+                deletingWalkIDs.remove(id)
                 await loadTravel()
                 await persist()
             } catch {
-                statusMessage = ApiConst.deleteFailed
+                deletingWalkIDs.remove(id)
+                restoreWalkAfterDeleteFailure(route, walkId: mapWalkID[id] ?? route.remoteID)
+                await persist()
             }
         }
     }
 
-    func restoreWalkAfterDeleteFailure(_ route: WalkRoute, walkId: String) {
+    func restoreWalkAfterDeleteFailure(_ route: WalkRoute, walkId: String?) {
         statusMessage = ApiConst.deleteFailed
         var restored = route
-        restored.remoteID = walkId
-        mapWalkID[route.id] = walkId
+        if let walkId, !walkId.isEmpty {
+            restored.remoteID = walkId
+            mapWalkID[route.id] = walkId
+        }
         guard !snapshot.routes.contains(where: { $0.id == route.id }) else { return }
         snapshot.routes.insert(restored, at: 0)
         snapshot.journey.noteRestoredWalk(route)
@@ -722,6 +744,10 @@ final class AppModel: ObservableObject {
             Task { await persist() }
             return
         }
+        guard !deletingSpotIDs.contains(id) else { return }
+        deletingSpotIDs.insert(id)
+        snapshot.spots.removeAll { $0.id == id }
+        Task { await persist() }
         Task {
             do {
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
@@ -729,11 +755,16 @@ final class AppModel: ObservableObject {
                     hiddenSpotRemoteIDs.insert(spotId)
                 }
                 photoStore.deleteAll(spot.photoFileNames)
-                snapshot.spots.removeAll { $0.id == id }
                 mapSpotID[id] = nil
+                deletingSpotIDs.remove(id)
                 await persist()
             } catch {
+                deletingSpotIDs.remove(id)
                 statusMessage = ApiConst.deleteFailed
+                if !snapshot.spots.contains(where: { $0.id == spot.id }) {
+                    snapshot.spots.insert(spot, at: 0)
+                }
+                await persist()
             }
         }
     }
