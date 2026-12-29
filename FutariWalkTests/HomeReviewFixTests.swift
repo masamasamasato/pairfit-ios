@@ -184,6 +184,35 @@ final class HomeReviewFixTests: XCTestCase {
         XCTAssertNil(screen.journeyCourseID)
         XCTAssertNil(screen.journeyMyKm)
         XCTAssertNil(screen.journeyPartnerKm)
+        XCTAssertFalse(HomeView.showsJourneyCard(homeScreen: screen))
+        XCTAssertTrue(HomeView.showsJourneyCard(homeScreen: nil))
+    }
+
+    func testケース25_居住エリアを保存したときピンの精密座標を県の代表点へ置き換えることを確認する() throws {
+        let inputData25 = ResidenceArea(
+            latitude: 35.6812,
+            longitude: 139.7671,
+            countryCode: "JP",
+            countryName: "日本",
+            administrativeArea: "東京都",
+            subRegion: "関東",
+            locality: "千代田区",
+            granularity: .area
+        ).normalized()
+        let tokyo = try XCTUnwrap(ResidenceResolver.japanPrefectureAnchors.first { $0.administrativeArea == "東京都" })
+        XCTAssertEqual(inputData25.latitude, tokyo.latitude)
+        XCTAssertEqual(inputData25.longitude, tokyo.longitude)
+        XCTAssertNotEqual(inputData25.latitude, 35.6812)
+        let encoded = try JSONEncoder().encode(inputData25)
+        let object = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+        XCTAssertEqual(object["latitude"] as? Double, tokyo.latitude)
+        XCTAssertEqual(object["longitude"] as? Double, tokyo.longitude)
+        let stored = """
+        {"latitude":35.6812,"longitude":139.7671,"countryCode":"JP","countryName":"日本","administrativeArea":"東京都","subRegion":"関東","granularity":"area"}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(ResidenceArea.self, from: stored)
+        XCTAssertEqual(decoded.latitude, tokyo.latitude)
+        XCTAssertEqual(decoded.longitude, tokyo.longitude)
     }
 
     private static func route(km: Double) -> WalkRoute {

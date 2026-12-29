@@ -358,7 +358,23 @@ struct ResidenceArea: Codable, Equatable {
         } else {
             copy.granularity = .country
         }
+        copy.replacePreciseCoordinate()
         return copy
+    }
+
+    /// 保存する座標は県・州の代表点だけにする。
+    mutating func replacePreciseCoordinate() {
+        guard let administrativeArea, !administrativeArea.isEmpty else {
+            latitude = nil
+            longitude = nil
+            return
+        }
+        let anchor = ResidenceResolver.fallbackPlaces.first {
+            $0.administrativeArea == administrativeArea
+                && ($0.countryCode == countryCode || countryCode == nil)
+        }
+        latitude = anchor?.latitude
+        longitude = anchor?.longitude
     }
 
     /// データ管理やプロフィール向けの短い表示。県・州があれば必ずそこまで出す。
