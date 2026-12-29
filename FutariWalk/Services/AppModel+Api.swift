@@ -51,6 +51,7 @@ extension AppModel {
             Task { await persist() }
             return
         }
+        courseSelectPending += 1
         let previous = courseSelectTask
         courseSelectTask = Task {
             await previous?.value
@@ -61,10 +62,12 @@ extension AppModel {
             } catch {
                 statusMessage = ApiConst.saveFailed
             }
+            courseSelectPending -= 1
         }
     }
 
     func applyCourseSelection(_ id: JourneyCourseID, displayed: Bool) {
+        courseFetchID += 1
         if displayed {
             snapshot.journey.selectDisplayedCourse(id)
         } else {
@@ -84,6 +87,7 @@ extension AppModel {
         if skipsApi { return true }
         do {
             let pair = try await api.joinPair(body: PairJoinInput(invite_code: trimmed))
+            pairFetchID += 1
             ApiScreenMapper.applyPair(pair, to: &snapshot)
             await persist()
             return true
@@ -98,6 +102,7 @@ extension AppModel {
         Task {
             do {
                 let pair = try await api.deletePair()
+                pairFetchID += 1
                 ApiScreenMapper.applyPair(pair, to: &snapshot)
                 snapshot.partner.journeyDistancesKm = [:]
                 snapshot.partner.weeklyDistanceKm = 0
@@ -189,13 +194,20 @@ extension AppModel {
 
     func loadMe() async {
         if skipsApi { return }
+        guard profileSavePending == 0 else { return }
         let generation = resetGeneration
         let editID = profileEditID
+        let startedWeightDays = weightDayGeneration
+        let startedWeightPending = pendingWeightDays
+        let localWeightKg = snapshot.profile.weightKg
         do {
             let me = try await api.getMe()
             guard acceptsRemoteFetch(generation) else { return }
-            guard profileEditID == editID else { return }
+            guard profileEditID == editID, profileSavePending == 0 else { return }
             ApiScreenMapper.applyMe(me, to: &snapshot)
+            if weightDayGeneration != startedWeightDays || pendingWeightDays != startedWeightPending || !pendingWeightDays.isEmpty {
+                snapshot.profile.weightKg = localWeightKg
+            }
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
             handleMeFailure(error)
@@ -210,9 +222,11 @@ extension AppModel {
 
     private func loadPair() async {
         let generation = resetGeneration
+        let pairID = pairFetchID
         do {
             let pair = try await api.getPair()
             guard acceptsRemoteFetch(generation) else { return }
+            guard pairFetchID == pairID else { return }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
         } catch {
             return
@@ -268,10 +282,13 @@ extension AppModel {
     func loadWalks() async {
         if skipsApi { return }
         let generation = resetGeneration
+        walkListFetchID += 1
+        let fetchID = walkListFetchID
         do {
             let knownRemoteIDs = Set(snapshot.routes.compactMap(\.remoteID))
             let listWalks = try await api.listWalks()
             guard acceptsRemoteFetch(generation) else { return }
+            guard walkListFetchID == fetchID else { return }
             let existing = snapshot.routes
             var mapNext: [UUID: String] = [:]
             var merged = listWalks.compactMap { summary -> WalkRoute? in
@@ -309,10 +326,13 @@ extension AppModel {
         if skipsApi { return }
         let generation = resetGeneration
         let startedEdits = spotEditGeneration
+        spotListFetchID += 1
+        let fetchID = spotListFetchID
         do {
             let knownRemoteIDs = Set(snapshot.spots.compactMap(\.remoteID))
             let listSpots = try await api.listSpots()
             guard acceptsRemoteFetch(generation) else { return }
+            guard spotListFetchID == fetchID else { return }
             let existing = snapshot.spots
             var mapNext: [UUID: String] = [:]
             let remoteSpots = listSpots.map { remote in

@@ -539,12 +539,24 @@ struct JourneyState: Codable, Equatable {
         distancesKm = try container.decode([String: Double].self, forKey: .distancesKm)
         healthKitWeekStart = try container.decodeIfPresent(Date.self, forKey: .healthKitWeekStart)
         healthKitCreditedKm = try container.decodeIfPresent(Double.self, forKey: .healthKitCreditedKm) ?? 0
-        localHealthKitKm = try container.decodeIfPresent([String: Double].self, forKey: .localHealthKitKm) ?? [:]
         resetBaselineKm = try container.decodeIfPresent([String: Double].self, forKey: .resetBaselineKm) ?? [:]
         healthKitHeldWalkKm = try container.decodeIfPresent(Double.self, forKey: .healthKitHeldWalkKm) ?? 0
         healthKitHeldWalkKmByCourse = try container.decodeIfPresent([String: Double].self, forKey: .healthKitHeldWalkKmByCourse) ?? [:]
         healthKitCreditedKmByCourse = try container.decodeIfPresent([String: Double].self, forKey: .healthKitCreditedKmByCourse) ?? [:]
         resetAtByCourse = try container.decodeIfPresent([String: Date].self, forKey: .resetAtByCourse) ?? [:]
+        if let storedLocal = try container.decodeIfPresent([String: Double].self, forKey: .localHealthKitKm) {
+            localHealthKitKm = storedLocal
+        } else if !healthKitCreditedKmByCourse.isEmpty {
+            localHealthKitKm = healthKitCreditedKmByCourse
+        } else if healthKitCreditedKm > 0 {
+            var migrated: [String: Double] = [:]
+            for id in activeCourseIDs {
+                migrated[id.rawValue] = healthKitCreditedKm
+            }
+            localHealthKitKm = migrated
+        } else {
+            localHealthKitKm = [:]
+        }
     }
 
     func distance(for id: JourneyCourseID) -> Double {

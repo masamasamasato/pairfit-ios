@@ -41,6 +41,10 @@ final class AppModel: ObservableObject {
     var profileSavePending = 0
     var profileEditID = 0
     var courseFetchID = 0
+    var courseSelectPending = 0
+    var pairFetchID = 0
+    var walkListFetchID = 0
+    var spotListFetchID = 0
     var weightDayGeneration: [String: Int] = [:]
     var spotEditGeneration: [UUID: Int] = [:]
     private var lastHealthWeeklyKm: Double?
@@ -626,6 +630,7 @@ final class AppModel: ObservableObject {
             || !deletingWalkIDs.isEmpty
             || !deletingSpotIDs.isEmpty
             || profileSavePending > 0
+            || courseSelectPending > 0
     }
 
     func commitReset() {

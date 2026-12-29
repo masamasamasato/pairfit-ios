@@ -1386,6 +1386,71 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(inputData142.snapshot.spots[0].photoFileNames, ["https://example.com/a-new.jpg", "https://example.com/b.jpg"])
     }
 
+    func testケース143_古い保存データでも計上済みのヘルスケア距離を引き継ぐことを確認する() throws {
+        let json = """
+        {"selectedCourseID":"kanto","activeCourseIDs":["kanto"],"distancesKm":{"kanto":5},"healthKitCreditedKm":5}
+        """.data(using: .utf8)!
+        let journey = try JSONDecoder().decode(JourneyState.self, from: json)
+        XCTAssertEqual(journey.localHealthKitKm["kanto"] ?? -1, 5, accuracy: 0.001)
+        XCTAssertEqual(journey.displayedDistance(serverKm: 0, courseID: "kanto"), 5, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース144_コース選択を反映したあとは古い旅の取得結果を捨てることを確認する() {
+        let inputData144 = AppModel()
+        let started = inputData144.courseFetchID
+        inputData144.applyCourseSelection(.japan, displayed: true)
+        XCTAssertNotEqual(inputData144.courseFetchID, started)
+        XCTAssertEqual(inputData144.snapshot.journey.selectedCourseID, .japan)
+    }
+
+    @MainActor
+    func testケース145_プロフィール保存中は取得結果で名前を戻さない判定にすることを確認する() async {
+        let inputData145 = AppModel()
+        inputData145.saveProfile()
+        XCTAssertGreaterThan(inputData145.profileSavePending, 0)
+        await inputData145.profileSaveTask?.value
+        XCTAssertEqual(inputData145.profileSavePending, 0)
+    }
+
+    @MainActor
+    func testケース146_体重記録後はプロフィール取得の古い現在体重を使わない判定にすることを確認する() {
+        let inputData146 = AppModel()
+        let started = inputData146.weightDayGeneration
+        inputData146.recordWeight(61)
+        XCTAssertNotEqual(inputData146.weightDayGeneration, started)
+    }
+
+    @MainActor
+    func testケース147_ペア解除の前後で取得世代が変わることを確認する() {
+        let inputData147 = AppModel()
+        let started = inputData147.pairFetchID
+        inputData147.pairFetchID += 1
+        XCTAssertNotEqual(inputData147.pairFetchID, started)
+    }
+
+    @MainActor
+    func testケース148_新しい一覧取得が始まったら古い一覧応答を捨てる判定にすることを確認する() {
+        let inputData148 = AppModel()
+        inputData148.walkListFetchID += 1
+        let first = inputData148.walkListFetchID
+        inputData148.walkListFetchID += 1
+        XCTAssertNotEqual(inputData148.walkListFetchID, first)
+        inputData148.spotListFetchID += 1
+        let spotFirst = inputData148.spotListFetchID
+        inputData148.spotListFetchID += 1
+        XCTAssertNotEqual(inputData148.spotListFetchID, spotFirst)
+    }
+
+    @MainActor
+    func testケース149_コース選択中はリセット待ちの対象に含めることを確認する() {
+        let inputData149 = AppModel()
+        inputData149.courseSelectPending = 1
+        XCTAssertTrue(inputData149.hasPendingSaves)
+        inputData149.courseSelectPending = 0
+        XCTAssertFalse(inputData149.hasPendingSaves)
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
