@@ -250,6 +250,20 @@ final class HomeReviewFixTests: XCTestCase {
         XCTAssertEqual(String(format: "%.2f", inputData27.liveDistanceKm), "1.00")
     }
 
+    func testケース28_短い間隔で応援を2件送ったとき両方のスタンプが残ることを確認する() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("futariwalk-cheer-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let sync = LocalCoupleSyncService(fileURL: url)
+        _ = try await sync.loadSnapshot()
+        async let first: Void = sync.sendCheer(CheerStamp(emoji: "💪", label: "がんばれ"))
+        async let second: Void = sync.sendCheer(CheerStamp(emoji: "👏", label: "いいね"))
+        _ = try await (first, second)
+        let loaded = try await sync.loadSnapshot()
+        let labels = Set(loaded.stamps.prefix(2).map(\.label))
+        XCTAssertEqual(labels, ["がんばれ", "いいね"])
+    }
+
     private static func route(km: Double) -> WalkRoute {
         WalkRoute(
             name: "確認用",
