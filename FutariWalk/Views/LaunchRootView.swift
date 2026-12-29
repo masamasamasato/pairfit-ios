@@ -17,6 +17,14 @@ struct LaunchRootView: View {
 
     var body: some View {
         Group {
+            if model.keepsStoredSnapshot {
+                VStack(spacing: 16) {
+                    Text(model.statusMessage ?? "保存データを読み込めませんでした")
+                    Button("再試行") {
+                        Task { await model.bootstrap() }
+                    }
+                }
+            } else {
             switch destination {
             case .splash:
                 SplashView(visible: logoVisible)
@@ -36,6 +44,7 @@ struct LaunchRootView: View {
                     .task {
                         await model.refreshHealthDistance()
                     }
+            }
             }
         }
         .animation(.easeInOut(duration: 0.28), value: destination)

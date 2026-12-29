@@ -143,6 +143,15 @@ final class HomeReviewFixTests: XCTestCase {
                 hasFix: true
             )
         )
+        XCTAssertFalse(
+            WalkTrackingService.shouldSimulate(
+                simulateIfNeeded: true,
+                isSimulator: false,
+                denied: true,
+                authorized: false,
+                hasFix: false
+            )
+        )
     }
 
     func testケース22_未保存の写真だけが破棄対象になることを確認する() {
@@ -307,6 +316,33 @@ final class HomeReviewFixTests: XCTestCase {
         XCTAssertEqual(inputData30.snapshot.journey.distance(for: .kanto), 3, accuracy: 0.001)
     }
 
+    @MainActor
+    func testケース32_保存データを読めないとき記録を始めないことを確認する() async {
+        let inputData32 = AppModel(sync: FailingCoupleSyncService())
+        await inputData32.bootstrap()
+        XCTAssertTrue(inputData32.keepsStoredSnapshot)
+        let before = inputData32.snapshot.weightLogs.count
+        inputData32.recordWeight(60)
+        XCTAssertEqual(inputData32.snapshot.weightLogs.count, before)
+        inputData32.saveRoute(Self.route(km: 1))
+        XCTAssertTrue(inputData32.snapshot.routes.allSatisfy { $0.distanceKm != 1 })
+    }
+
+    @MainActor
+    func testケース33_リセット後に以前の散歩を削除してもヘルスケア分を戻さないことを確認する() {
+        let inputData33 = Self.isolatedModel()
+        inputData33.snapshot.routes = []
+        inputData33.snapshot.journey = .empty
+        inputData33.saveRoute(Self.route(km: 2))
+        let walkID = inputData33.snapshot.routes[0].id
+        inputData33.applyHealthKitWalkingDistance(weeklyKm: 2, usedFallback: false)
+        inputData33.resetJourneyCourse(.kanto)
+        XCTAssertEqual(inputData33.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+        inputData33.deleteRoute(id: walkID)
+        inputData33.applyHealthKitWalkingDistance(weeklyKm: 2, usedFallback: false)
+        XCTAssertEqual(inputData33.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+    }
+
     func testケース31_カメラ表示中の一時非表示では未保存写真を破棄しないことを確認する() {
         XCTAssertTrue(SpotDetailSheet.keepsDraftOnDisappear(showCamera: true, showLibraryPicker: false))
         XCTAssertTrue(SpotDetailSheet.keepsDraftOnDisappear(showCamera: false, showLibraryPicker: true))
@@ -398,4 +434,18 @@ final class HomeReviewFixTests: XCTestCase {
       }
     }
     """
+}
+
+private final class FailingCoupleSyncService: CoupleSyncService {
+    func loadSnapshot() async throws -> CoupleSnapshot {
+        throw CoupleSyncError.persistenceFailed
+    }
+
+    func saveSnapshot(_ snapshot: CoupleSnapshot) async throws {}
+
+    func sendCheer(_ stamp: CheerStamp) async throws {}
+
+    func makeShareURL() async throws -> URL {
+        URL(string: "https://example.com")!
+    }
 }

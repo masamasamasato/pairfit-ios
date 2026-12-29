@@ -269,6 +269,10 @@ struct WalkMapView: View {
     }
 
     private func beginCountdown() {
+        if !WalkTrackingService.isSimulator, model.tracker.authorizationDenied {
+            model.statusMessage = "位置情報を許可してください"
+            return
+        }
         countdown.begin()
         countdownTask?.cancel()
         countdownTask = Task { @MainActor in

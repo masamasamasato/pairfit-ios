@@ -37,8 +37,7 @@ final class WalkTrackingService: NSObject, ObservableObject {
         hasFix: Bool
     ) -> Bool {
         guard simulateIfNeeded else { return false }
-        if isSimulator || denied || !authorized || !hasFix { return true }
-        return false
+        return isSimulator
     }
 
     private let manager = CLLocationManager()
