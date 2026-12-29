@@ -136,6 +136,7 @@ final class AppModel: ObservableObject {
     }
 
     func updateDisplayName(_ name: String) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.displayName = ProfileIdentity.normalizedDisplayName(name)
         Task { await persist() }
     }
@@ -175,6 +176,7 @@ final class AppModel: ObservableObject {
     }
 
     func recordWeight(_ kg: Double) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.weightKg = BodyMetrics.clampedWeight(kg)
         let log = WeightLog(weightKg: snapshot.profile.weightKg)
         snapshot.weightLogs.insert(log, at: 0)
@@ -196,6 +198,7 @@ final class AppModel: ObservableObject {
     }
 
     func saveRoute(_ route: WalkRoute) {
+        guard !keepsStoredSnapshot else { return }
         if snapshot.routes.contains(where: { $0.id == route.id }) {
             return
         }
@@ -219,9 +222,11 @@ final class AppModel: ObservableObject {
     }
 
     func deleteRoute(id: UUID) {
+        guard !keepsStoredSnapshot else { return }
         guard let route = snapshot.routes.first(where: { $0.id == id }) else { return }
         snapshot.routes.removeAll { $0.id == id }
         reverseRouteCredit(route)
+        snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
         Task { await persist() }
     }
 
@@ -296,6 +301,7 @@ final class AppModel: ObservableObject {
     }
 
     func resetJourneyCourse(_ id: JourneyCourseID) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.journey.reset(id)
         Task { await persist() }
     }
@@ -306,6 +312,7 @@ final class AppModel: ObservableObject {
     }
 
     func addSpot(name: String, memo: String, point: GeoPoint, photoFileNames: [String] = []) {
+        guard !keepsStoredSnapshot else { return }
         let spot = FavoriteSpot(name: name, memo: memo, point: point, photoFileNames: photoFileNames)
         snapshot.spots.insert(spot, at: 0)
         Task { await persist() }
@@ -316,6 +323,7 @@ final class AppModel: ObservableObject {
     }
 
     func updateSpot(_ spot: FavoriteSpot) {
+        guard !keepsStoredSnapshot else { return }
         guard let index = snapshot.spots.firstIndex(where: { $0.id == spot.id }) else { return }
         let previous = snapshot.spots[index]
         let removed = Set(previous.photoFileNames).subtracting(spot.photoFileNames)
@@ -325,6 +333,7 @@ final class AppModel: ObservableObject {
     }
 
     func deleteSpot(id: UUID) {
+        guard !keepsStoredSnapshot else { return }
         guard let spot = snapshot.spots.first(where: { $0.id == id }) else { return }
         photoStore.deleteAll(spot.photoFileNames)
         snapshot.spots.removeAll { $0.id == id }
