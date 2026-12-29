@@ -34,17 +34,7 @@ final class LocalCoupleSyncService: CoupleSyncService {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 do {
-                    if FileManager.default.fileExists(atPath: self.fileURL.path) {
-                        let data = try Data(contentsOf: self.fileURL)
-                        continuation.resume(returning: try self.decoder.decode(CoupleSnapshot.self, from: data))
-                    } else {
-                        SpotPhotoStore.shared.seedDemoPhotosIfNeeded()
-                        var demo = CoupleSnapshot.demo
-                        demo.hasCompletedOnboarding = false
-                        let data = try self.encoder.encode(demo)
-                        try data.write(to: self.fileURL, options: .atomic)
-                        continuation.resume(returning: demo)
-                    }
+                    continuation.resume(returning: try self.readSnapshot())
                 } catch {
                     continuation.resume(throwing: error)
                 }
@@ -56,8 +46,7 @@ final class LocalCoupleSyncService: CoupleSyncService {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {
                 do {
-                    let data = try self.encoder.encode(snapshot)
-                    try data.write(to: self.fileURL, options: .atomic)
+                    try self.writeSnapshot(snapshot)
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)
@@ -67,9 +56,35 @@ final class LocalCoupleSyncService: CoupleSyncService {
     }
 
     func sendCheer(_ stamp: CheerStamp) async throws {
-        var snapshot = try await loadSnapshot()
-        snapshot.stamps.insert(stamp, at: 0)
-        try await saveSnapshot(snapshot)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                do {
+                    var snapshot = try self.readSnapshot()
+                    snapshot.stamps.insert(stamp, at: 0)
+                    try self.writeSnapshot(snapshot)
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private func readSnapshot() throws -> CoupleSnapshot {
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            let data = try Data(contentsOf: fileURL)
+            return try decoder.decode(CoupleSnapshot.self, from: data)
+        }
+        SpotPhotoStore.shared.seedDemoPhotosIfNeeded()
+        var demo = CoupleSnapshot.demo
+        demo.hasCompletedOnboarding = false
+        try writeSnapshot(demo)
+        return demo
+    }
+
+    private func writeSnapshot(_ snapshot: CoupleSnapshot) throws {
+        let data = try encoder.encode(snapshot)
+        try data.write(to: fileURL, options: .atomic)
     }
 
     func makeShareURL() async throws -> URL {
