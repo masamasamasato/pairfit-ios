@@ -472,7 +472,7 @@ struct JourneyState: Codable, Equatable {
     var localHealthKitKm: [String: Double]
     /// 個別リセット時点の距離。再取得後も差し引く。
     var resetBaselineKm: [String: Double]
-    /// 個別リセットした時刻。それ以前の散歩削除で基準距離を戻す。
+    /// 個別リセットした時刻。それ以前の散歩削除では進捗を戻さない。
     var resetAtByCourse: [String: Date]
 
     static let empty = JourneyState(
@@ -611,6 +611,12 @@ struct JourneyState: Codable, Equatable {
                 let next = (localHealthKitKm[id.rawValue] ?? 0) + delta
                 localHealthKitKm[id.rawValue] = (next * 100).rounded() / 100
             }
+        } else if delta < 0 {
+            subtractFromCourses(-delta, courseIDs: activeCourses)
+            for id in activeCourses {
+                let next = max(0, (localHealthKitKm[id.rawValue] ?? 0) + delta)
+                localHealthKitKm[id.rawValue] = (next * 100).rounded() / 100
+            }
         }
         healthKitCreditedKm = (unaccounted * 100).rounded() / 100
         healthKitWeekStart = weekStart
@@ -657,6 +663,13 @@ struct JourneyState: Codable, Equatable {
         resetBaselineKm = [:]
         resetAtByCourse = [:]
         healthKitCreditedKm = 0
+    }
+
+    func coursesStillCrediting(_ route: WalkRoute, courseIDs: [JourneyCourseID]) -> [JourneyCourseID] {
+        courseIDs.filter { id in
+            guard let resetAt = resetAtByCourse[id.rawValue] else { return true }
+            return route.startedAt > resetAt
+        }
     }
 
     func displayedDistance(serverKm: Double, courseID: String) -> Double {
