@@ -1182,4 +1182,38 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertFalse(StatusToastModifier.shouldClear(current: "削除に失敗しました", scheduled: "保存に失敗しました"))
         XCTAssertTrue(StatusToastModifier.shouldClear(current: "保存に失敗しました", scheduled: "保存に失敗しました"))
     }
+
+    @MainActor
+    func testケース128_リセット中でも削除に失敗した散歩は端末へ戻すことを確認する() {
+        let inputData128 = AppModel()
+        inputData128.snapshot.routes = []
+        inputData128.snapshot.journey = .empty
+        let route = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 1.2, remoteID: "wlk_keep")
+        inputData128.restoreWalkAfterDeleteFailure(route, walkId: "wlk_keep")
+        XCTAssertEqual(inputData128.snapshot.routes.first?.remoteID, "wlk_keep")
+    }
+
+    func testケース129_閲覧URLが変わっても同じ写真キーは残すことを確認する() {
+        let spot = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            photoFileNames: ["https://example.com/new.jpg"],
+            photoKeys: ["spots/a.jpg"]
+        )
+        let keys = spot.remainingPhotoKeys(keeping: ["https://example.com/old.jpg"], keys: ["spots/a.jpg"])
+        XCTAssertEqual(keys, ["spots/a.jpg"])
+        XCTAssertEqual(spot.photoFileNames(matching: keys, fallback: ["https://example.com/old.jpg"]), ["https://example.com/new.jpg"])
+    }
+
+    @MainActor
+    func testケース130_サーバーIDのないスポットは作成前に保存成功にしないことを確認する() async {
+        let inputData130 = AppModel()
+        let spot = FavoriteSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        inputData130.snapshot.spots = [spot]
+        XCTAssertNil(inputData130.spotRemoteID(for: spot.id))
+        XCTAssertTrue(inputData130.spotNeedsServerCreate(spot))
+        let saved = await inputData130.updateSpotAndWait(spot)
+        XCTAssertTrue(saved)
+    }
 }

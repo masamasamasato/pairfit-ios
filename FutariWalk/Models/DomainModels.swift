@@ -382,9 +382,22 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
         remoteID = try container.decodeIfPresent(String.self, forKey: .remoteID)
     }
 
-    func remainingPhotoKeys(keeping names: [String]) -> [String] {
-        zip(photoFileNames, photoKeys).compactMap { name, key in
+    func remainingPhotoKeys(keeping names: [String], keys: [String] = []) -> [String] {
+        if !keys.isEmpty, !photoKeys.isEmpty {
+            return photoKeys.filter { keys.contains($0) }
+        }
+        return zip(photoFileNames, photoKeys).compactMap { name, key in
             names.contains(name) ? key : nil
+        }
+    }
+
+    func photoFileNames(matching keys: [String], fallback: [String]) -> [String] {
+        guard !keys.isEmpty else { return fallback }
+        return keys.enumerated().map { index, key in
+            if let found = photoKeys.firstIndex(of: key), photoFileNames.indices.contains(found) {
+                return photoFileNames[found]
+            }
+            return fallback.indices.contains(index) ? fallback[index] : key
         }
     }
 }

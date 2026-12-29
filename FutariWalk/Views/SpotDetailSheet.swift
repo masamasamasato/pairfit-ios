@@ -11,6 +11,7 @@ struct SpotDetailSheet: View {
     @State private var draftName = ""
     @State private var draftMemo = ""
     @State private var draftPhotos: [String] = []
+    @State private var draftPhotoKeys: [String] = []
     @State private var originalPhotos: [String] = []
     @State private var createdAt = Date()
     @State private var pickerItems: [PhotosPickerItem] = []
@@ -224,6 +225,7 @@ struct SpotDetailSheet: View {
         draftName = spot.name
         draftMemo = spot.memo
         draftPhotos = spot.photoFileNames
+        draftPhotoKeys = spot.photoKeys
         originalPhotos = spot.photoFileNames
         createdAt = spot.createdAt
         didLoad = true
@@ -238,6 +240,7 @@ struct SpotDetailSheet: View {
         spot.name = trimmedName.isEmpty ? FavoriteSpot.defaultName : trimmedName
         spot.memo = draftMemo.trimmingCharacters(in: .whitespacesAndNewlines)
         spot.photoFileNames = draftPhotos
+        spot.photoKeys = draftPhotoKeys
         isSaving = true
         Task {
             let saved = await model.updateSpotAndWait(spot)
@@ -277,6 +280,7 @@ struct SpotDetailSheet: View {
             do {
                 let fileName = try model.saveSpotPhoto(image)
                 draftPhotos.append(fileName)
+                draftPhotoKeys.append("")
             } catch {
                 model.statusMessage = "写真を保存できませんでした"
             }
@@ -285,7 +289,12 @@ struct SpotDetailSheet: View {
 
     private func removePhoto(_ fileName: String) {
         guard !isSaving else { return }
-        draftPhotos.removeAll { $0 == fileName }
+        if let index = draftPhotos.firstIndex(of: fileName) {
+            draftPhotos.remove(at: index)
+            if draftPhotoKeys.indices.contains(index) {
+                draftPhotoKeys.remove(at: index)
+            }
+        }
         if !originalPhotos.contains(fileName) {
             model.discardSpotPhotos([fileName])
         }

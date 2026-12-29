@@ -395,9 +395,7 @@ final class AppModel: ObservableObject {
                         try await api.deleteWalk(walkId: detail.walk_id)
                     } catch {
                         hiddenWalkRemoteIDs.remove(detail.walk_id)
-                        if !isResetting {
-                            restoreWalkAfterDeleteFailure(credited, walkId: detail.walk_id)
-                        }
+                        restoreWalkAfterDeleteFailure(credited, walkId: detail.walk_id)
                     }
                     creatingWalkIDs.remove(credited.id)
                     await persist()
@@ -466,9 +464,7 @@ final class AppModel: ObservableObject {
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     hiddenWalkRemoteIDs.remove(walkId)
                 }
-                if !isResetting {
-                    restoreWalkAfterDeleteFailure(route, walkId: mapWalkID[id] ?? route.remoteID)
-                }
+                restoreWalkAfterDeleteFailure(route, walkId: mapWalkID[id] ?? route.remoteID)
                 await persist()
             }
         }
@@ -657,6 +653,10 @@ final class AppModel: ObservableObject {
         mapSpotID[id] ?? snapshot.spots.first(where: { $0.id == id })?.remoteID
     }
 
+    func spotNeedsServerCreate(_ spot: FavoriteSpot) -> Bool {
+        spotRemoteID(for: spot.id) == nil && !creatingSpotIDs.contains(spot.id)
+    }
+
     func waitForSpotCreates(_ spotIDs: [UUID]) async {
         while spotIDs.contains(where: { creatingSpotIDs.contains($0) }) {
             try? await Task.sleep(nanoseconds: 20_000_000)
@@ -737,13 +737,11 @@ final class AppModel: ObservableObject {
                         photoStore.deleteAll(current.photoFileNames)
                     } catch {
                         hiddenSpotRemoteIDs.remove(created.spot_id)
-                        if !isResetting {
-                            statusMessage = ApiConst.deleteFailed
-                            var restored = current
-                            restored.remoteID = created.spot_id
-                            snapshot.spots.insert(restored, at: 0)
-                            mapSpotID[spot.id] = created.spot_id
-                        }
+                        statusMessage = ApiConst.deleteFailed
+                        var restored = current
+                        restored.remoteID = created.spot_id
+                        snapshot.spots.insert(restored, at: 0)
+                        mapSpotID[spot.id] = created.spot_id
                     }
                     creatingSpotIDs.remove(spot.id)
                     await persist()
@@ -805,13 +803,21 @@ final class AppModel: ObservableObject {
                 return applySpotLocally(saved)
             }
             if let spotId = mapSpotID[spot.id] ?? previous.remoteID {
-                let keys = previous.photoFileNames == spot.photoFileNames
+                let keys = previous.photoKeys == saved.photoKeys
                     ? nil
                     : saved.photoKeys
                 _ = try await api.updateSpot(
                     spotId: spotId,
                     body: SpotUpdate(name: spot.name, memo: spot.memo, photo_s3_keys: keys)
                 )
+            } else {
+                let created = try await api.createSpot(
+                    body: SpotInput(name: saved.name, lat: saved.point.latitude, lng: saved.point.longitude, memo: saved.memo)
+                )
+                mapSpotID[spot.id] = created.spot_id
+                var synced = saved
+                synced.remoteID = created.spot_id
+                return applySpotLocally(synced)
             }
             return applySpotLocally(saved)
         } catch {
@@ -835,7 +841,14 @@ final class AppModel: ObservableObject {
 
     private func preparedSpot(_ spot: FavoriteSpot, previous: FavoriteSpot) -> FavoriteSpot {
         var saved = spot
-        saved.photoKeys = previous.remainingPhotoKeys(keeping: spot.photoFileNames)
+        let byName = previous.remainingPhotoKeys(keeping: spot.photoFileNames)
+        let keptKeys = spot.photoKeys.filter { !$0.isEmpty }
+        if byName.isEmpty, !keptKeys.isEmpty, keptKeys.allSatisfy({ previous.photoKeys.contains($0) }) {
+            saved.photoKeys = previous.photoKeys.filter { keptKeys.contains($0) }
+        } else {
+            saved.photoKeys = byName
+        }
+        saved.photoFileNames = previous.photoFileNames(matching: saved.photoKeys, fallback: spot.photoFileNames)
         saved.remoteID = previous.remoteID ?? spot.remoteID
         return saved
     }
@@ -879,11 +892,9 @@ final class AppModel: ObservableObject {
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     hiddenSpotRemoteIDs.remove(spotId)
                 }
-                if !isResetting {
-                    statusMessage = ApiConst.deleteFailed
-                    if !snapshot.spots.contains(where: { $0.id == spot.id }) {
-                        snapshot.spots.insert(spot, at: 0)
-                    }
+                statusMessage = ApiConst.deleteFailed
+                if !snapshot.spots.contains(where: { $0.id == spot.id }) {
+                    snapshot.spots.insert(spot, at: 0)
                 }
                 await persist()
             }
