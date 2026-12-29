@@ -622,9 +622,9 @@ struct JourneyState: Codable, Equatable {
         healthKitWeekStart = weekStart
     }
 
-    mutating func reset(_ id: JourneyCourseID? = nil) {
+    mutating func reset(_ id: JourneyCourseID? = nil, unsyncedKm: Double = 0) {
         let courseID = id ?? selectedCourseID
-        let current = distance(for: courseID)
+        let current = max(0, distance(for: courseID) - unsyncedKm)
         let next = (resetBaselineKm[courseID.rawValue] ?? 0) + current
         resetBaselineKm[courseID.rawValue] = (next * 100).rounded() / 100
         resetAtByCourse[courseID.rawValue] = Date()
@@ -640,6 +640,7 @@ struct JourneyState: Codable, Equatable {
     }
 
     private mutating func adjustResetBaseline(for route: WalkRoute, deltaKm: Double) {
+        guard route.remoteID != nil else { return }
         let courseIDs: [JourneyCourseID]
         if !route.appliedJourneyCourseIDs.isEmpty {
             courseIDs = route.appliedJourneyCourseIDs

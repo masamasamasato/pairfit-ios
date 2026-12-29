@@ -273,7 +273,7 @@ struct SpotDetailSheet: View {
         guard !sheetClosed, !isSaving, !Task.isCancelled else { return }
         Task {
             let allowed = await model.requestPhotoUpload(spotID: spotID)
-            guard allowed, !sheetClosed else { return }
+            guard allowed, !sheetClosed, !isSaving else { return }
             do {
                 let fileName = try model.saveSpotPhoto(image)
                 draftPhotos.append(fileName)

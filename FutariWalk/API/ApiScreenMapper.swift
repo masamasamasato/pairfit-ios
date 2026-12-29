@@ -148,22 +148,26 @@ enum ApiScreenMapper {
     static func localWalksToKeep(
         _ existing: [WalkRoute],
         remoteIDs: Set<String>,
-        creatingIDs: Set<UUID>
+        creatingIDs: Set<UUID>,
+        knownRemoteIDs: Set<String> = []
     ) -> [WalkRoute] {
         existing.filter { route in
             guard let remoteID = route.remoteID else { return true }
-            return creatingIDs.contains(route.id) && !remoteIDs.contains(remoteID)
+            if remoteIDs.contains(remoteID) { return false }
+            return creatingIDs.contains(route.id) || !knownRemoteIDs.contains(remoteID)
         }
     }
 
     static func localSpotsToKeep(
         _ existing: [FavoriteSpot],
         remoteIDs: Set<String>,
-        creatingIDs: Set<UUID>
+        creatingIDs: Set<UUID>,
+        knownRemoteIDs: Set<String> = []
     ) -> [FavoriteSpot] {
         existing.filter { spot in
             guard let remoteID = spot.remoteID else { return true }
-            return creatingIDs.contains(spot.id) && !remoteIDs.contains(remoteID)
+            if remoteIDs.contains(remoteID) { return false }
+            return creatingIDs.contains(spot.id) || !knownRemoteIDs.contains(remoteID)
         }
     }
 

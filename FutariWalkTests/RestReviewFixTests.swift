@@ -587,7 +587,8 @@ final class RestReviewFixTests: XCTestCase {
             points: [],
             distanceKm: 4,
             appliedJourneyCourseID: .kanto,
-            appliedJourneyCourseIDs: [.kanto]
+            appliedJourneyCourseIDs: [.kanto],
+            remoteID: "wlk_1"
         )
         inputData92.noteDeletedWalk(oldWalk)
         XCTAssertEqual(inputData92.resetBaselineKm["kanto"], 6)
@@ -881,5 +882,96 @@ final class RestReviewFixTests: XCTestCase {
         inputData108.deleteRoute(id: savedID)
         XCTAssertEqual(inputData108.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
         XCTAssertTrue(inputData108.snapshot.routes.isEmpty)
+    }
+
+    @MainActor
+    func testケース109_未送信の散歩があるときリセット基準にその距離を含めないことを確認する() {
+        let inputData109 = AppModel()
+        inputData109.snapshot.routes = [
+            WalkRoute(
+                name: "未送信",
+                startedAt: Date(),
+                points: [],
+                distanceKm: 1.2,
+                appliedJourneyCourseID: .kanto,
+                appliedJourneyCourseIDs: [.kanto]
+            )
+        ]
+        inputData109.snapshot.journey = JourneyState(
+            selectedCourseID: .kanto,
+            activeCourseIDs: [.kanto],
+            distancesKm: ["kanto": 1.2]
+        )
+        inputData109.resetJourneyCourse(.kanto)
+        XCTAssertEqual(inputData109.snapshot.journey.resetBaselineKm["kanto"] ?? 0, 0, accuracy: 0.001)
+        inputData109.snapshot.routes.append(
+            WalkRoute(name: "送信済", startedAt: Date(), points: [], distanceKm: 2, remoteID: "wlk_2")
+        )
+        var snapshot = inputData109.snapshot
+        ApiScreenMapper.applyTravel(
+            [
+                TravelChallenge(
+                    course_id: .kanto,
+                    course_name: "関東一周",
+                    status: .inProgress,
+                    displayed: true,
+                    me: TravelProgress(total_distance_km: 2)
+                )
+            ],
+            to: &snapshot
+        )
+        XCTAssertEqual(snapshot.journey.distance(for: .kanto), 2, accuracy: 0.001)
+    }
+
+    func testケース110_取得開始後に同期した散歩は古い一覧でも残すことを確認する() {
+        let syncedDuringFetch = WalkRoute(name: "同期済", startedAt: Date(), points: [], distanceKm: 1, remoteID: "wlk_new")
+        let kept = ApiScreenMapper.localWalksToKeep(
+            [syncedDuringFetch],
+            remoteIDs: [],
+            creatingIDs: [],
+            knownRemoteIDs: []
+        )
+        XCTAssertEqual(kept.map(\.remoteID), ["wlk_new"])
+        let alreadyKnown = ApiScreenMapper.localWalksToKeep(
+            [syncedDuringFetch],
+            remoteIDs: [],
+            creatingIDs: [],
+            knownRemoteIDs: ["wlk_new"]
+        )
+        XCTAssertTrue(alreadyKnown.isEmpty)
+    }
+
+    func testケース111_取得開始後に同期したスポットは古い一覧でも残すことを確認する() {
+        let syncedDuringFetch = FavoriteSpot(
+            name: "同期済",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            remoteID: "spt_new"
+        )
+        let kept = ApiScreenMapper.localSpotsToKeep(
+            [syncedDuringFetch],
+            remoteIDs: [],
+            creatingIDs: [],
+            knownRemoteIDs: []
+        )
+        XCTAssertEqual(kept.map(\.remoteID), ["spt_new"])
+    }
+
+    @MainActor
+    func testケース112_未送信の散歩を削除してもリセット基準は変えないことを確認する() {
+        var inputData112 = JourneyState.empty
+        inputData112.distancesKm["kanto"] = 3
+        inputData112.reset(.kanto, unsyncedKm: 1.2)
+        XCTAssertEqual(inputData112.resetBaselineKm["kanto"] ?? -1, 1.8, accuracy: 0.001)
+        let unsynced = WalkRoute(
+            name: "未送信",
+            startedAt: Date().addingTimeInterval(-60),
+            points: [],
+            distanceKm: 1.2,
+            appliedJourneyCourseID: .kanto,
+            appliedJourneyCourseIDs: [.kanto]
+        )
+        inputData112.noteDeletedWalk(unsynced)
+        XCTAssertEqual(inputData112.resetBaselineKm["kanto"] ?? -1, 1.8, accuracy: 0.001)
     }
 }

@@ -18,7 +18,9 @@ extension AppModel {
     }
 
     func saveProfile() {
-        Task {
+        let previous = profileSaveTask
+        profileSaveTask = Task {
+            await previous?.value
             await persist()
             guard !skipsApi else { return }
             do {
@@ -87,9 +89,21 @@ extension AppModel {
         if skipsApi { return }
         Task {
             do {
-                _ = try await api.deletePair()
-                snapshot.profile.partnerName = "パートナー"
-                snapshot.partner.displayName = "パートナー"
+                let pair = try await api.deletePair()
+                ApiScreenMapper.applyPair(pair, to: &snapshot)
+                snapshot.partner.journeyDistancesKm = [:]
+                snapshot.partner.weeklyDistanceKm = 0
+                snapshot.partner.monthlyDistanceKm = 0
+                snapshot.partner.lifetimeDistanceKm = 0
+                if var home = homeScreen {
+                    home.hasPartner = false
+                    home.partnerName = "パートナー"
+                    home.listPartnerWeightSeries = []
+                    home.listPartnerDistanceSeries = []
+                    home.partnerDistanceKm = 0
+                    home.journeyPartnerKm = nil
+                    homeScreen = home
+                }
                 await persist()
             } catch {
                 statusMessage = ApiConst.deleteFailed
@@ -104,22 +118,23 @@ extension AppModel {
     func loadWalk(id: UUID) async {
         if skipsApi { return }
         guard let walkId = walkRemoteID(for: id) else { return }
+        let generation = resetGeneration
         do {
             let detail = try await api.getWalk(walkId: walkId)
+            guard acceptsRemoteFetch(generation) else { return }
             guard let index = snapshot.routes.firstIndex(where: { $0.id == id }) else { return }
-            if let spots = detail.spots {
-                for remote in spots {
-                    let spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: snapshot.spots)
-                    mapSpotID[spot.id] = remote.spot_id
-                    if let spotIndex = snapshot.spots.firstIndex(where: { $0.id == spot.id || $0.remoteID == remote.spot_id }) {
-                        snapshot.spots[spotIndex] = spot
-                    } else {
-                        snapshot.spots.append(spot)
-                    }
+            let visibleSpots = (detail.spots ?? []).filter { !hiddenSpotRemoteIDs.contains($0.spot_id) }
+            for remote in visibleSpots {
+                let spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: snapshot.spots)
+                mapSpotID[spot.id] = remote.spot_id
+                if let spotIndex = snapshot.spots.firstIndex(where: { $0.id == spot.id || $0.remoteID == remote.spot_id }) {
+                    snapshot.spots[spotIndex] = spot
+                } else {
+                    snapshot.spots.append(spot)
                 }
             }
             ApiScreenMapper.applyWalk(detail, to: &snapshot.routes[index])
-            snapshot.routes[index].spotIDs = (detail.spots ?? []).map {
+            snapshot.routes[index].spotIDs = visibleSpots.map {
                 ApiScreenMapper.localSpotID(remoteID: $0.spot_id, spots: snapshot.spots)
             }
         } catch {
@@ -213,6 +228,7 @@ extension AppModel {
         if skipsApi { return }
         let generation = resetGeneration
         do {
+            let knownRemoteIDs = Set(snapshot.routes.compactMap(\.remoteID))
             let listWalks = try await api.listWalks()
             guard acceptsRemoteFetch(generation) else { return }
             let existing = snapshot.routes
@@ -232,7 +248,8 @@ extension AppModel {
             let localOnly = ApiScreenMapper.localWalksToKeep(
                 existing,
                 remoteIDs: remoteIDs,
-                creatingIDs: creatingWalkIDs
+                creatingIDs: creatingWalkIDs,
+                knownRemoteIDs: knownRemoteIDs
             )
             for route in localOnly {
                 if let remoteID = route.remoteID {
@@ -250,6 +267,7 @@ extension AppModel {
         if skipsApi { return }
         let generation = resetGeneration
         do {
+            let knownRemoteIDs = Set(snapshot.spots.compactMap(\.remoteID))
             let listSpots = try await api.listSpots()
             guard acceptsRemoteFetch(generation) else { return }
             let existing = snapshot.spots
@@ -268,7 +286,8 @@ extension AppModel {
             let localOnly = ApiScreenMapper.localSpotsToKeep(
                 existing,
                 remoteIDs: remoteIDs,
-                creatingIDs: creatingSpotIDs
+                creatingIDs: creatingSpotIDs,
+                knownRemoteIDs: knownRemoteIDs
             )
             for spot in localOnly {
                 if let remoteID = spot.remoteID {

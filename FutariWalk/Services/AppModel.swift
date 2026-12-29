@@ -35,6 +35,7 @@ final class AppModel: ObservableObject {
     private(set) var isResetting = false
     private(set) var resetGeneration = 0
     var courseSelectTask: Task<Void, Never>?
+    var profileSaveTask: Task<Void, Never>?
     private var deletingWalkIDs = Set<UUID>()
     private var deletingSpotIDs = Set<UUID>()
 
@@ -363,7 +364,6 @@ final class AppModel: ObservableObject {
             }
             do {
                 let detail = try await api.createWalk(body: body)
-                creatingWalkIDs.remove(credited.id)
                 if deletedWhileCreating.contains(credited.id) {
                     deletedWhileCreating.remove(credited.id)
                     hiddenWalkRemoteIDs.insert(detail.walk_id)
@@ -371,11 +371,15 @@ final class AppModel: ObservableObject {
                         try await api.deleteWalk(walkId: detail.walk_id)
                     } catch {
                         hiddenWalkRemoteIDs.remove(detail.walk_id)
-                        restoreWalkAfterDeleteFailure(credited, walkId: detail.walk_id)
+                        if !isResetting {
+                            restoreWalkAfterDeleteFailure(credited, walkId: detail.walk_id)
+                        }
                     }
+                    creatingWalkIDs.remove(credited.id)
                     await persist()
                     return
                 }
+                creatingWalkIDs.remove(credited.id)
                 mapWalkID[credited.id] = detail.walk_id
                 if let index = snapshot.routes.firstIndex(where: { $0.id == credited.id }) {
                     snapshot.routes[index].remoteID = detail.walk_id
@@ -534,8 +538,19 @@ final class AppModel: ObservableObject {
     }
 
     func resetJourneyCourse(_ id: JourneyCourseID) {
-        snapshot.journey.reset(id)
+        snapshot.journey.reset(id, unsyncedKm: unsyncedDistance(for: id))
         Task { await persist() }
+    }
+
+    func unsyncedDistance(for id: JourneyCourseID) -> Double {
+        snapshot.routes.reduce(0) { sum, route in
+            guard route.remoteID == nil else { return sum }
+            let courseIDs = route.appliedJourneyCourseIDs.isEmpty
+                ? [route.appliedJourneyCourseID].compactMap { $0 }
+                : route.appliedJourneyCourseIDs
+            guard courseIDs.contains(id) else { return sum }
+            return sum + route.distanceKm
+        }
     }
 
     func resetAllJourneyCourses() {
@@ -621,7 +636,6 @@ final class AppModel: ObservableObject {
                 let created = try await api.createSpot(
                     body: SpotInput(name: current.name, lat: point.latitude, lng: point.longitude, memo: current.memo)
                 )
-                creatingSpotIDs.remove(spot.id)
                 if deletedWhileCreatingSpots.contains(spot.id) {
                     deletedWhileCreatingSpots.remove(spot.id)
                     hiddenSpotRemoteIDs.insert(created.spot_id)
@@ -630,15 +644,19 @@ final class AppModel: ObservableObject {
                         photoStore.deleteAll(current.photoFileNames)
                     } catch {
                         hiddenSpotRemoteIDs.remove(created.spot_id)
-                        statusMessage = ApiConst.deleteFailed
-                        var restored = current
-                        restored.remoteID = created.spot_id
-                        snapshot.spots.insert(restored, at: 0)
-                        mapSpotID[spot.id] = created.spot_id
+                        if !isResetting {
+                            statusMessage = ApiConst.deleteFailed
+                            var restored = current
+                            restored.remoteID = created.spot_id
+                            snapshot.spots.insert(restored, at: 0)
+                            mapSpotID[spot.id] = created.spot_id
+                        }
                     }
+                    creatingSpotIDs.remove(spot.id)
                     await persist()
                     return
                 }
+                creatingSpotIDs.remove(spot.id)
                 mapSpotID[spot.id] = created.spot_id
                 if let index = snapshot.spots.firstIndex(where: { $0.id == spot.id }) {
                     snapshot.spots[index].remoteID = created.spot_id
