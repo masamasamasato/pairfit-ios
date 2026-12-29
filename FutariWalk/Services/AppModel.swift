@@ -139,14 +139,17 @@ final class AppModel: ObservableObject {
         let loadID = homeLoadID
         let selectionID = courseFetchID
         let pairID = pairFetchID
+        let generation = resetGeneration
         do {
             let summary = try await api.getHomeSummary(period: period)
+            guard acceptsRemoteFetch(generation) else { return }
             guard acceptsPairFetch(pairID) else { return }
             applyHomeScreen(
                 homeScreenKeepingJourney(HomeSummaryMapper.map(summary), startedSelection: selectionID),
                 loadID: loadID
             )
         } catch {
+            guard acceptsRemoteFetch(generation) else { return }
             guard acceptsPairFetch(pairID) else { return }
             applyHomeScreen(nil, loadID: loadID)
         }

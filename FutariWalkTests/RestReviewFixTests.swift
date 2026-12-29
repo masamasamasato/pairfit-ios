@@ -1575,6 +1575,22 @@ final class RestReviewFixTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testケース157_リセット中と完了後は開始前のホーム取得を採用しないことを確認する() async {
+        let inputData157 = AppModel()
+        let started = inputData157.resetGeneration
+        XCTAssertTrue(inputData157.acceptsRemoteFetch(started))
+        inputData157.courseSelectPending = 1
+        inputData157.resetAllJourneyCourses()
+        XCTAssertFalse(inputData157.acceptsRemoteFetch(started))
+        inputData157.courseSelectPending = 0
+        while inputData157.isResetting {
+            await Task.yield()
+        }
+        XCTAssertFalse(inputData157.acceptsRemoteFetch(started))
+        XCTAssertTrue(inputData157.acceptsRemoteFetch(inputData157.resetGeneration))
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
