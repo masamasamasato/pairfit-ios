@@ -470,6 +470,10 @@ struct JourneyState: Codable, Equatable {
     var healthKitCreditedKm: Double
     /// リセット後に削除した散歩の距離。HealthKit 差分の再加算を防ぐ。
     var healthKitHeldWalkKm: Double
+    /// リセット済みコースごとに控除する削除済み散歩距離。
+    var healthKitHeldWalkKmByCourse: [String: Double]
+    /// コースごとの HealthKit 計上済み距離。
+    var healthKitCreditedKmByCourse: [String: Double]
     /// コースをリセットした時刻。それ以前の散歩削除では進捗を戻さない。
     var resetAtByCourse: [String: Date]
 
@@ -480,6 +484,8 @@ struct JourneyState: Codable, Equatable {
         healthKitWeekStart: nil,
         healthKitCreditedKm: 0,
         healthKitHeldWalkKm: 0,
+        healthKitHeldWalkKmByCourse: [:],
+        healthKitCreditedKmByCourse: [:],
         resetAtByCourse: [:]
     )
 
@@ -490,6 +496,8 @@ struct JourneyState: Codable, Equatable {
         healthKitWeekStart: Date? = nil,
         healthKitCreditedKm: Double = 0,
         healthKitHeldWalkKm: Double = 0,
+        healthKitHeldWalkKmByCourse: [String: Double] = [:],
+        healthKitCreditedKmByCourse: [String: Double] = [:],
         resetAtByCourse: [String: Date] = [:]
     ) {
         self.selectedCourseID = selectedCourseID
@@ -501,11 +509,13 @@ struct JourneyState: Codable, Equatable {
         self.healthKitWeekStart = healthKitWeekStart
         self.healthKitCreditedKm = healthKitCreditedKm
         self.healthKitHeldWalkKm = healthKitHeldWalkKm
+        self.healthKitHeldWalkKmByCourse = healthKitHeldWalkKmByCourse
+        self.healthKitCreditedKmByCourse = healthKitCreditedKmByCourse
         self.resetAtByCourse = resetAtByCourse
     }
 
     enum CodingKeys: String, CodingKey {
-        case selectedCourseID, activeCourseIDs, distancesKm, healthKitWeekStart, healthKitCreditedKm, healthKitHeldWalkKm, resetAtByCourse
+        case selectedCourseID, activeCourseIDs, distancesKm, healthKitWeekStart, healthKitCreditedKm, healthKitHeldWalkKm, healthKitHeldWalkKmByCourse, healthKitCreditedKmByCourse, resetAtByCourse
     }
 
     init(from decoder: Decoder) throws {
@@ -520,6 +530,8 @@ struct JourneyState: Codable, Equatable {
         healthKitWeekStart = try container.decodeIfPresent(Date.self, forKey: .healthKitWeekStart)
         healthKitCreditedKm = try container.decodeIfPresent(Double.self, forKey: .healthKitCreditedKm) ?? 0
         healthKitHeldWalkKm = try container.decodeIfPresent(Double.self, forKey: .healthKitHeldWalkKm) ?? 0
+        healthKitHeldWalkKmByCourse = try container.decodeIfPresent([String: Double].self, forKey: .healthKitHeldWalkKmByCourse) ?? [:]
+        healthKitCreditedKmByCourse = try container.decodeIfPresent([String: Double].self, forKey: .healthKitCreditedKmByCourse) ?? [:]
         resetAtByCourse = try container.decodeIfPresent([String: Date].self, forKey: .resetAtByCourse) ?? [:]
     }
 
@@ -596,16 +608,26 @@ struct JourneyState: Codable, Equatable {
             healthKitWeekStart = weekStart
             healthKitCreditedKm = 0
             healthKitHeldWalkKm = 0
+            healthKitHeldWalkKmByCourse = [:]
+            healthKitCreditedKmByCourse = [:]
         }
 
-        let unaccounted = max(0, weeklyKm - max(walkKmThisWeek + healthKitHeldWalkKm, 0))
-        let delta = ((unaccounted - healthKitCreditedKm) * 100).rounded() / 100
-        if delta > 0 {
-            addToActiveCourses(delta)
-        } else if delta < 0 {
-            subtractFromCourses(-delta, courseIDs: activeCourses)
+        var maxUnaccounted = 0.0
+        for id in activeCourses {
+            let held = healthKitHeldWalkKmByCourse[id.rawValue] ?? 0
+            let unaccounted = max(0, weeklyKm - max(walkKmThisWeek + held, 0))
+            maxUnaccounted = max(maxUnaccounted, unaccounted)
+            let previous = healthKitCreditedKmByCourse[id.rawValue] ?? healthKitCreditedKm
+            let delta = ((unaccounted - previous) * 100).rounded() / 100
+            if delta > 0 {
+                add(delta, to: id)
+            } else if delta < 0 {
+                subtractFromCourses(-delta, courseIDs: [id])
+            }
+            healthKitCreditedKmByCourse[id.rawValue] = (unaccounted * 100).rounded() / 100
         }
-        healthKitCreditedKm = (unaccounted * 100).rounded() / 100
+        healthKitCreditedKm = (maxUnaccounted * 100).rounded() / 100
+        healthKitHeldWalkKm = healthKitHeldWalkKmByCourse.values.max() ?? 0
         healthKitWeekStart = weekStart
     }
 
@@ -622,6 +644,8 @@ struct JourneyState: Codable, Equatable {
             resetAtByCourse[id.rawValue] = now
         }
         healthKitHeldWalkKm = 0
+        healthKitHeldWalkKmByCourse = [:]
+        healthKitCreditedKmByCourse = [:]
     }
 
     mutating func holdDeletedWalkForHealthKit(_ route: WalkRoute, weekStart: Date) {
@@ -629,8 +653,13 @@ struct JourneyState: Codable, Equatable {
         let courseIDs = route.appliedJourneyCourseIDs.isEmpty
             ? [route.appliedJourneyCourseID].compactMap { $0 }
             : route.appliedJourneyCourseIDs
-        guard !courseIDs.isEmpty, coursesStillCrediting(route, courseIDs: courseIDs).isEmpty else { return }
-        healthKitHeldWalkKm = ((healthKitHeldWalkKm + route.distanceKm) * 100).rounded() / 100
+        guard !courseIDs.isEmpty else { return }
+        let stillCrediting = Set(coursesStillCrediting(route, courseIDs: courseIDs))
+        for id in courseIDs where !stillCrediting.contains(id) {
+            let next = (healthKitHeldWalkKmByCourse[id.rawValue] ?? 0) + route.distanceKm
+            healthKitHeldWalkKmByCourse[id.rawValue] = (next * 100).rounded() / 100
+        }
+        healthKitHeldWalkKm = healthKitHeldWalkKmByCourse.values.max() ?? 0
     }
 
     func coursesStillCrediting(_ route: WalkRoute, courseIDs: [JourneyCourseID]) -> [JourneyCourseID] {

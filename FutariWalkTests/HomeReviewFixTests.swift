@@ -343,6 +343,48 @@ final class HomeReviewFixTests: XCTestCase {
         XCTAssertEqual(inputData33.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
     }
 
+    @MainActor
+    func testケース34_一部コースだけリセットして散歩を削除してもそのコースへヘルスケア分を戻さないことを確認する() {
+        let inputData34 = Self.isolatedModel()
+        inputData34.snapshot.routes = []
+        inputData34.snapshot.journey = .empty
+        inputData34.snapshot.journey.select(.japan)
+        inputData34.saveRoute(Self.route(km: 2))
+        let walkID = inputData34.snapshot.routes[0].id
+        inputData34.applyHealthKitWalkingDistance(weeklyKm: 2, usedFallback: false)
+        inputData34.resetJourneyCourse(.kanto)
+        inputData34.deleteRoute(id: walkID)
+        inputData34.applyHealthKitWalkingDistance(weeklyKm: 2, usedFallback: false)
+        XCTAssertEqual(inputData34.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+        XCTAssertEqual(inputData34.snapshot.journey.distance(for: .japan), 2, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース35_開始前や精度のない測位は散歩距離に入れないことを確認する() {
+        let startedAt = Date()
+        XCTAssertFalse(
+            WalkTrackingService.acceptsRecordedLocation(
+                horizontalAccuracy: -1,
+                timestamp: startedAt,
+                startedAt: startedAt
+            )
+        )
+        XCTAssertFalse(
+            WalkTrackingService.acceptsRecordedLocation(
+                horizontalAccuracy: 5,
+                timestamp: startedAt.addingTimeInterval(-30),
+                startedAt: startedAt
+            )
+        )
+        XCTAssertTrue(
+            WalkTrackingService.acceptsRecordedLocation(
+                horizontalAccuracy: 5,
+                timestamp: startedAt,
+                startedAt: startedAt
+            )
+        )
+    }
+
     func testケース31_カメラ表示中の一時非表示では未保存写真を破棄しないことを確認する() {
         XCTAssertTrue(SpotDetailSheet.keepsDraftOnDisappear(showCamera: true, showLibraryPicker: false))
         XCTAssertTrue(SpotDetailSheet.keepsDraftOnDisappear(showCamera: false, showLibraryPicker: true))

@@ -29,6 +29,15 @@ final class WalkTrackingService: NSObject, ObservableObject {
         #endif
     }
 
+    static func acceptsRecordedLocation(
+        horizontalAccuracy: Double,
+        timestamp: Date,
+        startedAt: Date?
+    ) -> Bool {
+        guard horizontalAccuracy >= 0, let startedAt else { return false }
+        return timestamp >= startedAt
+    }
+
     static func shouldSimulate(
         simulateIfNeeded: Bool,
         isSimulator: Bool,
@@ -177,12 +186,18 @@ extension WalkTrackingService: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
-            guard let latest = locations.last else { return }
-            let point = GeoPoint(latest.coordinate)
-            if self.isTracking, !self.useSimulation {
-                self.append(point)
-            } else if !self.isTracking || !self.useSimulation {
-                self.currentLocation = point
+            for location in locations {
+                let point = GeoPoint(location.coordinate)
+                if self.isTracking, !self.useSimulation {
+                    guard Self.acceptsRecordedLocation(
+                        horizontalAccuracy: location.horizontalAccuracy,
+                        timestamp: location.timestamp,
+                        startedAt: self.startedAt
+                    ) else { continue }
+                    self.append(point)
+                } else if location.horizontalAccuracy >= 0, !self.isTracking || !self.useSimulation {
+                    self.currentLocation = point
+                }
             }
         }
     }
