@@ -21,7 +21,7 @@ struct ResidenceAreaMapPickerSheet: View {
     init(initialArea: ResidenceArea, onSave: @escaping (ResidenceArea) -> Void) {
         self.initialArea = initialArea.normalized()
         self.onSave = onSave
-        let start = Self.startCoordinate(for: initialArea)
+        let start = Self.startCoordinate(for: initialArea.normalized())
         _position = State(
             initialValue: .region(
                 MKCoordinateRegion(
@@ -68,7 +68,8 @@ struct ResidenceAreaMapPickerSheet: View {
                 }
             }
             .onAppear {
-                resolve(coordinate: Self.startCoordinate(for: initialArea))
+                guard Self.shouldResolveOnAppear(initialArea) else { return }
+                resolve(coordinate: Self.startCoordinate(for: initialArea.normalized()))
             }
             .onDisappear {
                 resolveTask?.cancel()
@@ -284,9 +285,18 @@ struct ResidenceAreaMapPickerSheet: View {
         }
     }
 
-    private static func startCoordinate(for area: ResidenceArea) -> CLLocationCoordinate2D {
-        if let latitude = area.latitude, let longitude = area.longitude {
+    static func shouldResolveOnAppear(_ area: ResidenceArea) -> Bool {
+        !area.normalized().hasPrefectureLevel
+    }
+
+    static func startCoordinate(for area: ResidenceArea) -> CLLocationCoordinate2D {
+        let saved = area.normalized()
+        if let latitude = saved.latitude, let longitude = saved.longitude {
             return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        }
+        if let code = saved.countryCode,
+           let place = ResidenceResolver.fallbackPlaces.first(where: { $0.countryCode == code }) {
+            return CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
         }
         return CLLocationCoordinate2D(latitude: 35.6812, longitude: 139.7671)
     }

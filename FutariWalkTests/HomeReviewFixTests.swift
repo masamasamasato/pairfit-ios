@@ -215,6 +215,41 @@ final class HomeReviewFixTests: XCTestCase {
         XCTAssertEqual(decoded.longitude, tokyo.longitude)
     }
 
+    func testケース26_代表点のない海外の州を開き直したとき保存済みエリアを東京へ置き換えないことを確認する() {
+        let inputData26 = ResidenceArea(
+            latitude: 48.1351,
+            longitude: 11.5820,
+            countryCode: "DE",
+            countryName: "ドイツ",
+            administrativeArea: "Bayern",
+            subRegion: nil,
+            locality: nil,
+            granularity: .area
+        ).normalized()
+        XCTAssertEqual(inputData26.administrativeArea, "Bayern")
+        XCTAssertNil(inputData26.latitude)
+        XCTAssertNil(inputData26.longitude)
+        XCTAssertFalse(ResidenceAreaMapPickerSheet.shouldResolveOnAppear(inputData26))
+        let start = ResidenceAreaMapPickerSheet.startCoordinate(for: inputData26)
+        XCTAssertEqual(start.latitude, 52.5200, accuracy: 0.0001)
+        XCTAssertEqual(start.longitude, 13.4050, accuracy: 0.0001)
+        XCTAssertNotEqual(inputData26.administrativeArea, "東京都")
+    }
+
+    @MainActor
+    func testケース27_短い移動を重ねたとき累計距離が切り捨てられないことを確認する() {
+        let inputData27 = WalkTrackingService()
+        let start = GeoPoint(latitude: 35.681236, longitude: 139.767125)
+        inputData27.append(start)
+        for step in 1...1000 {
+            inputData27.append(
+                GeoPoint(latitude: start.latitude + Double(step) * 0.000009, longitude: start.longitude)
+            )
+        }
+        XCTAssertGreaterThan(inputData27.liveDistanceKm, 0.9)
+        XCTAssertEqual(String(format: "%.2f", inputData27.liveDistanceKm), "1.00")
+    }
+
     private static func route(km: Double) -> WalkRoute {
         WalkRoute(
             name: "確認用",

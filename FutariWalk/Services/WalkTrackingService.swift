@@ -135,10 +135,9 @@ final class WalkTrackingService: NSObject, ObservableObject {
         }
     }
 
-    private func append(_ point: GeoPoint) {
+    func append(_ point: GeoPoint) {
         if let last = livePoints.last {
             liveDistanceKm += Self.haversineKm(from: last, to: point)
-            liveDistanceKm = (liveDistanceKm * 100).rounded() / 100
         }
         livePoints.append(point)
         currentLocation = point
