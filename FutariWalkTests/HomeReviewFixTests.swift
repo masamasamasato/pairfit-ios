@@ -43,7 +43,7 @@ final class HomeReviewFixTests: XCTestCase {
 
     @MainActor
     func testケース15_古いホーム取得の結果が後から届いたとき新しい結果を上書きしないことを確認する() throws {
-        let inputData15 = AppModel()
+        let inputData15 = Self.isolatedModel()
         let first = inputData15.beginHomeLoad()
         let second = inputData15.beginHomeLoad()
         let older = HomeSummaryMapper.map(try JSONDecoder().decode(HomeSummary.self, from: Data(PairFitAPITests.homeSummaryExampleJSON.utf8)))
@@ -72,7 +72,7 @@ final class HomeReviewFixTests: XCTestCase {
 
     @MainActor
     func testケース17_ヘルスケアが代替値のとき散歩保存で週次距離が増えることを確認する() {
-        let inputData17 = AppModel()
+        let inputData17 = Self.isolatedModel()
         inputData17.snapshot.usedHealthKitFallback = true
         inputData17.snapshot.myWeeklyDistanceKm = 1.0
         inputData17.snapshot.routes = []
@@ -83,7 +83,7 @@ final class HomeReviewFixTests: XCTestCase {
 
     @MainActor
     func testケース18_保存した散歩を削除したとき距離と旅チャレンジの加算が戻ることを確認する() {
-        let inputData18 = AppModel()
+        let inputData18 = Self.isolatedModel()
         inputData18.snapshot.routes = []
         inputData18.snapshot.journey = .empty
         inputData18.snapshot.myMonthlyDistanceKm = 4.0
@@ -262,6 +262,62 @@ final class HomeReviewFixTests: XCTestCase {
         let loaded = try await sync.loadSnapshot()
         let labels = Set(loaded.stamps.prefix(2).map(\.label))
         XCTAssertEqual(labels, ["がんばれ", "いいね"])
+    }
+
+    func testケース29_散歩保存で重複したヘルスケア分を戻したあと再加算しないことを確認する() {
+        var inputData29 = JourneyState.empty
+        inputData29.applyHealthKitWalkingDistance(
+            weeklyKm: 10,
+            usedFallback: false,
+            weekStart: Date(),
+            walkKmThisWeek: 0
+        )
+        XCTAssertEqual(inputData29.distance(for: .kanto), 10, accuracy: 0.001)
+        inputData29.addToActiveCourses(2)
+        inputData29.applyHealthKitWalkingDistance(
+            weeklyKm: 10,
+            usedFallback: false,
+            weekStart: Date(),
+            walkKmThisWeek: 2
+        )
+        XCTAssertEqual(inputData29.healthKitCreditedKm, 8, accuracy: 0.001)
+        XCTAssertEqual(inputData29.distance(for: .kanto), 10, accuracy: 0.001)
+        inputData29.applyHealthKitWalkingDistance(
+            weeklyKm: 12,
+            usedFallback: false,
+            weekStart: Date(),
+            walkKmThisWeek: 2
+        )
+        XCTAssertEqual(inputData29.distance(for: .kanto), 12, accuracy: 0.001)
+        XCTAssertEqual(inputData29.healthKitCreditedKm, 10, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース30_リセット前の散歩を削除したときリセット後の距離を残すことを確認する() {
+        let inputData30 = Self.isolatedModel()
+        inputData30.snapshot.routes = []
+        inputData30.snapshot.journey = .empty
+        let first = Self.route(km: 2)
+        inputData30.saveRoute(first)
+        let firstID = inputData30.snapshot.routes[0].id
+        inputData30.resetJourneyCourse(.kanto)
+        inputData30.saveRoute(Self.route(km: 3))
+        XCTAssertEqual(inputData30.snapshot.journey.distance(for: .kanto), 3, accuracy: 0.001)
+        inputData30.deleteRoute(id: firstID)
+        XCTAssertEqual(inputData30.snapshot.journey.distance(for: .kanto), 3, accuracy: 0.001)
+    }
+
+    func testケース31_カメラ表示中の一時非表示では未保存写真を破棄しないことを確認する() {
+        XCTAssertTrue(SpotDetailSheet.keepsDraftOnDisappear(showCamera: true, showLibraryPicker: false))
+        XCTAssertTrue(SpotDetailSheet.keepsDraftOnDisappear(showCamera: false, showLibraryPicker: true))
+        XCTAssertFalse(SpotDetailSheet.keepsDraftOnDisappear(showCamera: false, showLibraryPicker: false))
+    }
+
+    @MainActor
+    private static func isolatedModel() -> AppModel {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("futariwalk-home-\(UUID().uuidString).json")
+        return AppModel(sync: LocalCoupleSyncService(fileURL: url))
     }
 
     private static func route(km: Double) -> WalkRoute {

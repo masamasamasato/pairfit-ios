@@ -235,7 +235,8 @@ final class AppModel: ObservableObject {
         if snapshot.usedHealthKitFallback, route.startedAt >= HealthKitService.currentWeekStart() {
             snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(max(0, snapshot.myWeeklyDistanceKm - route.distanceKm))
         }
-        snapshot.journey.subtractFromCourses(route.distanceKm, courseIDs: listCourseIDs)
+        let remaining = snapshot.journey.coursesStillCrediting(route, courseIDs: listCourseIDs)
+        snapshot.journey.subtractFromCourses(route.distanceKm, courseIDs: remaining)
     }
 
     func finishWalk() -> WalkSummary? {

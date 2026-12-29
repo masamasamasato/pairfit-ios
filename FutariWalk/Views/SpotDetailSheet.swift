@@ -92,6 +92,7 @@ struct SpotDetailSheet: View {
             }
             .onAppear(perform: loadDraftIfNeeded)
             .onDisappear {
+                guard !Self.keepsDraftOnDisappear(showCamera: showCamera, showLibraryPicker: showLibraryPicker) else { return }
                 closeSheet(dismissAfter: false)
             }
         }
@@ -238,6 +239,10 @@ struct SpotDetailSheet: View {
         sheetClosed = true
         importTask?.cancel()
         dismiss()
+    }
+
+    static func keepsDraftOnDisappear(showCamera: Bool, showLibraryPicker: Bool) -> Bool {
+        showCamera || showLibraryPicker
     }
 
     private func closeSheet(dismissAfter: Bool = true) {
