@@ -8,6 +8,7 @@ struct HomeJourneyMiniMap: View {
     var partnerName: String
     var myColor: Color = DS.ColorToken.homeTerracotta
     var partnerColor: Color = DS.ColorToken.homeSage
+    var showsPartner: Bool = true
 
     @State private var position: MapCameraPosition = .automatic
 
@@ -44,14 +45,16 @@ struct HomeJourneyMiniMap: View {
                     labelOnTrailing: true
                 )
             }
-            Annotation("", coordinate: coordinates.partner.coordinate, anchor: .bottom) {
-                previewMarker(
-                    title: partnerName,
-                    tint: partnerColor,
-                    id: "marker_home_journey_partner",
-                    labelOnTrailing: true,
-                    labelAbove: true
-                )
+            if showsPartner {
+                Annotation("", coordinate: coordinates.partner.coordinate, anchor: .bottom) {
+                    previewMarker(
+                        title: partnerName,
+                        tint: partnerColor,
+                        id: "marker_home_journey_partner",
+                        labelOnTrailing: true,
+                        labelAbove: true
+                    )
+                }
             }
         }
         .mapStyle(.standard(elevation: .flat))

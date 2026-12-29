@@ -554,6 +554,14 @@ struct JourneyState: Codable, Equatable {
         }
     }
 
+    mutating func subtractFromCourses(_ km: Double, courseIDs: [JourneyCourseID]) {
+        guard km > 0 else { return }
+        for id in courseIDs {
+            let next = max(0, distance(for: id) - km)
+            distancesKm[id.rawValue] = (next * 100).rounded() / 100
+        }
+    }
+
     private static func normalizedActiveCourses(
         _ ids: [JourneyCourseID],
         selected: JourneyCourseID

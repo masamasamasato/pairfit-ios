@@ -19,6 +19,11 @@ struct HomeScreenData: Equatable {
     var listPartnerWeightSeries: [Double?]
     var listMyDistanceSeries: [Double?]
     var listPartnerDistanceSeries: [Double?]
+    var listSeriesDates: [String]
+    var hasPartner: Bool
+    var journeyCourseID: String?
+    var journeyMyKm: Double?
+    var journeyPartnerKm: Double?
 
     var myColor: Color { Color(hex: myColorHex) }
     var partnerColor: Color { Color(hex: partnerColorHex) }

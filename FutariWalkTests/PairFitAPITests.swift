@@ -84,7 +84,7 @@ final class PairFitAPITests: XCTestCase {
     }
 
     /// ホーム集計の仕様例。
-    private static let homeSummaryExampleJSON = """
+    static let homeSummaryExampleJSON = """
     {
       "period": "week",
       "period_start_date": "2026-12-21",

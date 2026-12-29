@@ -21,6 +21,8 @@ final class AppModel: ObservableObject {
     var mapWalkID: [UUID: String] = [:]
     var mapSpotID: [UUID: String] = [:]
     private var cancellables = Set<AnyCancellable>()
+    private var homeLoadID = 0
+    private(set) var keepsStoredSnapshot = false
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -65,8 +67,12 @@ final class AppModel: ObservableObject {
     func bootstrap() async {
         do {
             snapshot = try await sync.loadSnapshot()
+            keepsStoredSnapshot = false
         } catch {
-            snapshot = .demo
+            keepsStoredSnapshot = true
+            statusMessage = "保存データを読み込めませんでした"
+            isLoaded = true
+            return
         }
         restoreDemoPhotosIfNeeded()
         isLoaded = true
@@ -82,12 +88,24 @@ final class AppModel: ObservableObject {
         if ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil {
             return
         }
+        homeLoadID += 1
+        let loadID = homeLoadID
         do {
             let summary = try await api.getHomeSummary(period: period)
-            homeScreen = HomeSummaryMapper.map(summary)
+            applyHomeScreen(HomeSummaryMapper.map(summary), loadID: loadID)
         } catch {
-            homeScreen = nil
+            applyHomeScreen(nil, loadID: loadID)
         }
+    }
+
+    func applyHomeScreen(_ screen: HomeScreenData?, loadID: Int) {
+        guard loadID == homeLoadID else { return }
+        homeScreen = screen
+    }
+
+    func beginHomeLoad() -> Int {
+        homeLoadID += 1
+        return homeLoadID
     }
 
     func refreshHealthDistance() async {
@@ -118,6 +136,7 @@ final class AppModel: ObservableObject {
     }
 
     func persist() async {
+        if keepsStoredSnapshot { return }
         do {
             try await sync.saveSnapshot(snapshot)
         } catch {
@@ -230,10 +249,14 @@ final class AppModel: ObservableObject {
         if credited.appliedJourneyCourseID == nil, credited.distanceKm > 0 {
             snapshot.journey.addToActiveCourses(credited.distanceKm)
             credited.appliedJourneyCourseID = snapshot.journey.selectedCourseID
+            credited.appliedJourneyCourseIDs = snapshot.journey.activeCourses
         }
         snapshot.routes.insert(credited, at: 0)
         snapshot.myMonthlyDistanceKm = PrivacySharing.roundedTenth(snapshot.myMonthlyDistanceKm + credited.distanceKm)
         snapshot.myLifetimeDistanceKm = PrivacySharing.roundedTenth(snapshot.myLifetimeDistanceKm + credited.distanceKm)
+        if snapshot.usedHealthKitFallback, credited.startedAt >= HealthKitService.currentWeekStart() {
+            snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(snapshot.myWeeklyDistanceKm + credited.distanceKm)
+        }
         if skipsApi {
             Task { await persist() }
             return
@@ -247,13 +270,16 @@ final class AppModel: ObservableObject {
                 await persist()
             } catch {
                 statusMessage = ApiConst.saveFailed
+                await persist()
             }
         }
     }
 
     func deleteRoute(id: UUID) {
+        guard let route = snapshot.routes.first(where: { $0.id == id }) else { return }
         if skipsApi {
             snapshot.routes.removeAll { $0.id == id }
+            reverseRouteCredit(route)
             Task { await persist() }
             return
         }
@@ -264,11 +290,25 @@ final class AppModel: ObservableObject {
                 }
                 snapshot.routes.removeAll { $0.id == id }
                 mapWalkID[id] = nil
+                reverseRouteCredit(route)
                 await persist()
             } catch {
                 statusMessage = ApiConst.deleteFailed
             }
         }
+    }
+
+    private func reverseRouteCredit(_ route: WalkRoute) {
+        let listCourseIDs = route.appliedJourneyCourseIDs.isEmpty
+            ? [route.appliedJourneyCourseID].compactMap { $0 }
+            : route.appliedJourneyCourseIDs
+        guard !listCourseIDs.isEmpty else { return }
+        snapshot.myMonthlyDistanceKm = PrivacySharing.roundedTenth(max(0, snapshot.myMonthlyDistanceKm - route.distanceKm))
+        snapshot.myLifetimeDistanceKm = PrivacySharing.roundedTenth(max(0, snapshot.myLifetimeDistanceKm - route.distanceKm))
+        if snapshot.usedHealthKitFallback, route.startedAt >= HealthKitService.currentWeekStart() {
+            snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(max(0, snapshot.myWeeklyDistanceKm - route.distanceKm))
+        }
+        snapshot.journey.subtractFromCourses(route.distanceKm, courseIDs: listCourseIDs)
     }
 
     func finishWalk() -> WalkSummary? {

@@ -171,6 +171,8 @@ struct WalkRoute: Codable, Equatable, Identifiable {
     var distanceKm: Double
     /// 旅チャレンジへ反映したコース。未反映なら nil。
     var appliedJourneyCourseID: JourneyCourseID?
+    /// 保存時に距離を足した挑戦中コース。削除時に戻す。
+    var appliedJourneyCourseIDs: [JourneyCourseID]
     /// この散歩に紐づくスポット。
     var spotIDs: [UUID]
 
@@ -186,6 +188,7 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         points: [GeoPoint],
         distanceKm: Double,
         appliedJourneyCourseID: JourneyCourseID? = nil,
+        appliedJourneyCourseIDs: [JourneyCourseID] = [],
         spotIDs: [UUID] = []
     ) {
         self.id = id
@@ -195,12 +198,13 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         self.points = points
         self.distanceKm = distanceKm
         self.appliedJourneyCourseID = appliedJourneyCourseID
+        self.appliedJourneyCourseIDs = appliedJourneyCourseIDs
         self.spotIDs = spotIDs
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, startedAt, endedAt, points, distanceKm
-        case appliedJourneyCourseID, spotIDs
+        case appliedJourneyCourseID, appliedJourneyCourseIDs, spotIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -212,6 +216,7 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         points = try container.decode([GeoPoint].self, forKey: .points)
         distanceKm = try container.decode(Double.self, forKey: .distanceKm)
         appliedJourneyCourseID = try container.decodeIfPresent(JourneyCourseID.self, forKey: .appliedJourneyCourseID)
+        appliedJourneyCourseIDs = try container.decodeIfPresent([JourneyCourseID].self, forKey: .appliedJourneyCourseIDs) ?? []
         spotIDs = try container.decodeIfPresent([UUID].self, forKey: .spotIDs) ?? []
     }
 }

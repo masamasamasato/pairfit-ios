@@ -47,7 +47,9 @@ final class PairFitClient {
     }
 
     func getHomeSummary(period: HomeBattlePeriod) async throws -> HomeSummary {
-        try await send(try getHomeSummaryRequest(period: period), as: HomeSummary.self, status: ApiConst.okStatus)
+        let summary = try await send(try getHomeSummaryRequest(period: period), as: HomeSummary.self, status: ApiConst.okStatus)
+        guard HomeSummaryMapper.matches(summary, period: period) else { throw ApiFault.badBody }
+        return summary
     }
 
     func listWeights(period: String) async throws -> WeightHistory {
