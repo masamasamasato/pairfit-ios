@@ -97,6 +97,7 @@ final class AppModel: ObservableObject {
             snapshot = try await sync.loadSnapshot()
             ApiId.restore(snapshot.remoteUUIDs)
             snapshot.rememberDemoSeedIfNeeded()
+            snapshot.journey.finishLegacyHealthKitSplit(routes: snapshot.routes)
             keepsStoredSnapshot = false
         } catch {
             keepsStoredSnapshot = true

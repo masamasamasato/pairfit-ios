@@ -480,6 +480,8 @@ struct JourneyState: Codable, Equatable {
     var healthKitCreditedKmByCourse: [String: Double]
     /// 個別リセットした時刻。それ以前の散歩削除では進捗を戻さない。
     var resetAtByCourse: [String: Date]
+    /// 旧保存データで、散歩距離を除いて HealthKit 累積を切り出す必要がある。
+    var needsLegacyHealthKitSplit = false
 
     static let empty = JourneyState(
         selectedCourseID: .kanto,
@@ -522,6 +524,7 @@ struct JourneyState: Codable, Equatable {
         self.healthKitHeldWalkKmByCourse = healthKitHeldWalkKmByCourse
         self.healthKitCreditedKmByCourse = healthKitCreditedKmByCourse
         self.resetAtByCourse = resetAtByCourse
+        self.needsLegacyHealthKitSplit = false
     }
 
     enum CodingKeys: String, CodingKey {
@@ -546,17 +549,55 @@ struct JourneyState: Codable, Equatable {
         resetAtByCourse = try container.decodeIfPresent([String: Date].self, forKey: .resetAtByCourse) ?? [:]
         if let storedLocal = try container.decodeIfPresent([String: Double].self, forKey: .localHealthKitKm) {
             localHealthKitKm = storedLocal
-        } else if !healthKitCreditedKmByCourse.isEmpty {
-            localHealthKitKm = healthKitCreditedKmByCourse
-        } else if healthKitCreditedKm > 0 {
-            var migrated: [String: Double] = [:]
-            for id in activeCourseIDs {
-                migrated[id.rawValue] = healthKitCreditedKm
-            }
-            localHealthKitKm = migrated
+            needsLegacyHealthKitSplit = false
         } else {
-            localHealthKitKm = [:]
+            localHealthKitKm = distancesKm
+            needsLegacyHealthKitSplit = true
         }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(selectedCourseID, forKey: .selectedCourseID)
+        try container.encode(activeCourseIDs, forKey: .activeCourseIDs)
+        try container.encode(distancesKm, forKey: .distancesKm)
+        try container.encodeIfPresent(healthKitWeekStart, forKey: .healthKitWeekStart)
+        try container.encode(healthKitCreditedKm, forKey: .healthKitCreditedKm)
+        try container.encode(localHealthKitKm, forKey: .localHealthKitKm)
+        try container.encode(resetBaselineKm, forKey: .resetBaselineKm)
+        try container.encode(healthKitHeldWalkKm, forKey: .healthKitHeldWalkKm)
+        try container.encode(healthKitHeldWalkKmByCourse, forKey: .healthKitHeldWalkKmByCourse)
+        try container.encode(healthKitCreditedKmByCourse, forKey: .healthKitCreditedKmByCourse)
+        try container.encode(resetAtByCourse, forKey: .resetAtByCourse)
+    }
+
+    mutating func finishLegacyHealthKitSplit(routes: [WalkRoute]) {
+        guard needsLegacyHealthKitSplit else { return }
+        var migrated: [String: Double] = [:]
+        let courseIDs = Set(distancesKm.keys).union(activeCourseIDs.map(\.rawValue))
+        for course in courseIDs {
+            let total = distancesKm[course] ?? 0
+            let walks = routes.reduce(0.0) { sum, route in
+                let applied: [JourneyCourseID]
+                if !route.appliedJourneyCourseIDs.isEmpty {
+                    applied = route.appliedJourneyCourseIDs
+                } else if let id = route.appliedJourneyCourseID {
+                    applied = [id]
+                } else {
+                    applied = activeCourseIDs
+                }
+                guard applied.contains(where: { $0.rawValue == course }) else { return sum }
+                return sum + route.distanceKm
+            }
+            let credited = healthKitCreditedKmByCourse[course]
+                ?? (activeCourseIDs.contains(where: { $0.rawValue == course }) ? healthKitCreditedKm : 0)
+            let health = max(credited, max(0, total - walks))
+            if health > 0 {
+                migrated[course] = (health * 100).rounded() / 100
+            }
+        }
+        localHealthKitKm = migrated
+        needsLegacyHealthKitSplit = false
     }
 
     func distance(for id: JourneyCourseID) -> Double {

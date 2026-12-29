@@ -1591,6 +1591,49 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertTrue(inputData157.acceptsRemoteFetch(inputData157.resetGeneration))
     }
 
+    func testケース158_旧保存データの過去週ヘルスケア分は再取得後も残ることを確認する() throws {
+        let json = """
+        {"selectedCourseID":"kanto","activeCourseIDs":["kanto"],"distancesKm":{"kanto":10},"healthKitCreditedKm":3,"healthKitCreditedKmByCourse":{"kanto":3}}
+        """.data(using: .utf8)!
+        var journey = try JSONDecoder().decode(JourneyState.self, from: json)
+        journey.finishLegacyHealthKitSplit(routes: [])
+        XCTAssertEqual(journey.localHealthKitKm["kanto"] ?? -1, 10, accuracy: 0.001)
+        var snapshot = CoupleSnapshot.demo
+        snapshot.journey = journey
+        snapshot.routes = []
+        ApiScreenMapper.applyTravel(
+            [TravelChallenge(course_id: .kanto, course_name: "関東一周", status: .inProgress, displayed: true, me: TravelProgress(total_distance_km: 0))],
+            to: &snapshot
+        )
+        XCTAssertEqual(snapshot.journey.distance(for: .kanto), 10, accuracy: 0.001)
+    }
+
+    func testケース159_旧保存データでは散歩距離を除いたヘルスケア累積を残すことを確認する() throws {
+        let json = """
+        {"selectedCourseID":"kanto","activeCourseIDs":["kanto"],"distancesKm":{"kanto":10},"healthKitCreditedKm":3,"healthKitCreditedKmByCourse":{"kanto":3}}
+        """.data(using: .utf8)!
+        var journey = try JSONDecoder().decode(JourneyState.self, from: json)
+        let walk = WalkRoute(
+            name: "朝",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 4,
+            appliedJourneyCourseID: .kanto,
+            appliedJourneyCourseIDs: [.kanto],
+            remoteID: "wlk_legacy"
+        )
+        journey.finishLegacyHealthKitSplit(routes: [walk])
+        XCTAssertEqual(journey.localHealthKitKm["kanto"] ?? -1, 6, accuracy: 0.001)
+        var snapshot = CoupleSnapshot.demo
+        snapshot.journey = journey
+        snapshot.routes = [walk]
+        ApiScreenMapper.applyTravel(
+            [TravelChallenge(course_id: .kanto, course_name: "関東一周", status: .inProgress, displayed: true, me: TravelProgress(total_distance_km: 4))],
+            to: &snapshot
+        )
+        XCTAssertEqual(snapshot.journey.distance(for: .kanto), 10, accuracy: 0.001)
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
