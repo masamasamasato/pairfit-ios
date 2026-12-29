@@ -145,6 +145,9 @@ final class ResidenceAreaTests: XCTestCase {
         XCTAssertNil(decodedCity.locality)
         XCTAssertEqual(decodedCity.administrativeArea, "東京都")
         XCTAssertEqual(decodedCity.summaryText, "東京都（関東）")
+        let tokyoAnchor = ResidenceResolver.japanPrefectureAnchors.first { $0.administrativeArea == "東京都" }
+        XCTAssertEqual(decodedCity.latitude, tokyoAnchor?.latitude)
+        XCTAssertEqual(decodedCity.longitude, tokyoAnchor?.longitude)
 
         let encoded = try JSONEncoder().encode(decodedCity)
         let object = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]

@@ -85,6 +85,15 @@ struct HomeView: View {
         model.homeScreen?.hasPartner ?? true
     }
 
+    private var showsJourneyCard: Bool {
+        Self.showsJourneyCard(homeScreen: model.homeScreen)
+    }
+
+    static func showsJourneyCard(homeScreen: HomeScreenData?) -> Bool {
+        guard let homeScreen else { return true }
+        return homeScreen.journeyCourseID != nil
+    }
+
     private var pairJourney: PairJourneySnapshot {
         if let home = model.homeScreen,
            let raw = home.journeyCourseID,
@@ -129,7 +138,9 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: DS.Space.sm) {
                         pairAvatars(side: avatarSide)
                         battleFocusCard
-                        journeyPairSection
+                        if showsJourneyCard {
+                            journeyPairSection
+                        }
                     }
                     .padding(.horizontal, DS.Space.screen)
                     .padding(.top, DS.Space.xxs)
