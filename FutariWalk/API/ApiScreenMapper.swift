@@ -1,0 +1,233 @@
+import Foundation
+import PairFitAPI
+
+enum ApiId {
+    static func uuid(from raw: String) -> UUID {
+        var listByte = [UInt8](repeating: 0, count: ApiConst.uuidByteCount)
+        for (index, byte) in raw.utf8.enumerated() {
+            listByte[index % ApiConst.uuidByteCount] ^= byte
+        }
+        return UUID(uuid: (
+            listByte[0], listByte[1], listByte[2], listByte[3],
+            listByte[4], listByte[5], listByte[6], listByte[7],
+            listByte[8], listByte[9], listByte[10], listByte[11],
+            listByte[12], listByte[13], listByte[14], listByte[15]
+        ))
+    }
+}
+
+enum ApiTime {
+    static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: ApiConst.posixLocale)
+        formatter.dateFormat = ApiConst.dayFormat
+        return formatter
+    }()
+
+    static let stampFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    static func day(_ date: Date) -> String {
+        dayFormatter.string(from: date)
+    }
+
+    static func date(day raw: String) -> Date? {
+        dayFormatter.date(from: raw)
+    }
+
+    static func date(stamp raw: String?) -> Date? {
+        guard let raw else { return nil }
+        return stampFormatter.date(from: raw)
+    }
+
+    static func stamp(_ date: Date) -> String {
+        stampFormatter.string(from: date)
+    }
+}
+
+enum ApiScreenMapper {
+    static func applyMe(_ me: Me, to snapshot: inout CoupleSnapshot) {
+        if let name = me.name {
+            snapshot.profile.displayName = ProfileIdentity.normalizedDisplayName(name)
+        }
+        if let gender = me.gender {
+            snapshot.profile.gender = appGender(gender)
+        }
+        if let height = me.height_cm {
+            snapshot.profile.heightCm = BodyMetrics.clampedHeight(height)
+        }
+        if let code = me.color_code {
+            snapshot.profile.imageColor = imageColor(code)
+            snapshot.profile.imageColorManuallySet = true
+        }
+        if let weight = me.current_weight_kg {
+            snapshot.profile.weightKg = BodyMetrics.clampedWeight(weight)
+        }
+        if let target = me.target_weight_kg {
+            snapshot.profile.targetWeightKg = BodyMetrics.clampedWeight(target)
+        }
+        if let area = me.area, !area.isEmpty {
+            snapshot.profile.residence = residence(area)
+        }
+        snapshot.hasCompletedOnboarding = me.profile_registered
+    }
+
+    static func applyPair(_ pair: Pair, to snapshot: inout CoupleSnapshot) {
+        guard let partner = pair.partner else { return }
+        snapshot.profile.partnerName = partner.name
+        snapshot.partner.displayName = partner.name
+        if let gender = partner.gender {
+            snapshot.partner.gender = appGender(gender)
+        }
+        if let code = partner.color_code {
+            snapshot.partner.imageColor = imageColor(code)
+            snapshot.partner.imageColorManuallySet = true
+        }
+    }
+
+    static func applyWeights(_ history: WeightHistory, to snapshot: inout CoupleSnapshot) {
+        snapshot.weightLogs = history.records.compactMap { record in
+            guard let date = ApiTime.date(day: record.recorded_date) else { return nil }
+            return WeightLog(id: ApiId.uuid(from: record.recorded_date), date: date, weightKg: record.weight_kg)
+        }
+        if let latest = history.latest_weight_kg {
+            snapshot.profile.weightKg = BodyMetrics.clampedWeight(latest)
+        }
+        if let target = history.target_weight_kg {
+            snapshot.profile.targetWeightKg = BodyMetrics.clampedWeight(target)
+        }
+    }
+
+    static func walkRoute(from summary: PairFitAPI.WalkSummary) -> WalkRoute? {
+        guard let started = ApiTime.date(stamp: summary.started_at) else { return nil }
+        let ended = ApiTime.date(stamp: summary.ended_at)
+            ?? started.addingTimeInterval(TimeInterval(summary.duration_sec))
+        return WalkRoute(
+            id: ApiId.uuid(from: summary.walk_id),
+            name: summary.title ?? ApiConst.defaultWalkTitle,
+            startedAt: started,
+            endedAt: ended,
+            points: [],
+            distanceKm: Double(summary.distance_m) / ApiConst.metersPerKm
+        )
+    }
+
+    static func applyWalk(_ detail: WalkDetail, to route: inout WalkRoute) {
+        route.name = detail.title ?? route.name
+        if let started = ApiTime.date(stamp: detail.started_at) {
+            route.startedAt = started
+        }
+        if let ended = ApiTime.date(stamp: detail.ended_at) {
+            route.endedAt = ended
+        }
+        route.distanceKm = Double(detail.distance_m) / ApiConst.metersPerKm
+        route.points = detail.route_geojson.coordinates.compactMap { pair in
+            guard pair.count >= ApiConst.geoPairCount else { return nil }
+            return GeoPoint(latitude: pair[1], longitude: pair[0])
+        }
+        route.spotIDs = (detail.spots ?? []).map { ApiId.uuid(from: $0.spot_id) }
+    }
+
+    static func spot(from remote: Spot) -> FavoriteSpot {
+        FavoriteSpot(
+            id: ApiId.uuid(from: remote.spot_id),
+            name: remote.name,
+            memo: remote.memo ?? "",
+            point: GeoPoint(latitude: remote.lat, longitude: remote.lng),
+            createdAt: ApiTime.date(stamp: remote.created_at) ?? Date(),
+            photoFileNames: (remote.media ?? []).map(\.url)
+        )
+    }
+
+    static func applyTravel(_ listCourses: [TravelChallenge], to snapshot: inout CoupleSnapshot) {
+        for course in listCourses {
+            snapshot.journey.distancesKm[course.course_id.rawValue] = course.me?.total_distance_km ?? 0
+            snapshot.partner.journeyDistancesKm[course.course_id.rawValue] = course.partner?.total_distance_km ?? 0
+            if course.displayed, let id = JourneyCourseID(rawValue: course.course_id.rawValue) {
+                snapshot.journey.selectDisplayedCourse(id)
+            }
+        }
+    }
+
+    static func meUpdate(from profile: UserProfile) -> MeUpdate {
+        MeUpdate(
+            name: profile.resolvedDisplayName,
+            gender: apiGender(profile.gender),
+            height_cm: profile.heightCm,
+            color_code: colorCode(profile.imageColor),
+            area: profile.residence.administrativeArea,
+            current_weight_kg: profile.weightKg,
+            target_weight_kg: profile.targetWeightKg
+        )
+    }
+
+    static func walkInput(from route: WalkRoute, spotIDs: [String]) -> WalkInput {
+        WalkInput(
+            title: route.name,
+            started_at: ApiTime.stamp(route.startedAt),
+            ended_at: ApiTime.stamp(route.endedAt),
+            distance_m: Int((route.distanceKm * ApiConst.metersPerKm).rounded()),
+            duration_sec: Int(route.durationSeconds.rounded()),
+            route_geojson: GeoJsonLineString(
+                type: .lineString,
+                coordinates: route.points.map { [$0.longitude, $0.latitude] }
+            ),
+            spot_ids: spotIDs.isEmpty ? nil : spotIDs
+        )
+    }
+
+    static func appGender(_ raw: PairFitAPI.Gender) -> Gender {
+        switch raw {
+        case .female: return .female
+        case .male: return .male
+        case .other: return .other
+        }
+    }
+
+    static func apiGender(_ raw: Gender) -> PairFitAPI.Gender {
+        switch raw {
+        case .female: return .female
+        case .male: return .male
+        case .other: return .other
+        }
+    }
+
+    static func imageColor(_ code: ColorCode) -> ImageColor {
+        switch code {
+        case .hexC25934: return .terracotta
+        case .hex3A668C: return .slateBlue
+        case .hex3D6E5E: return .sage
+        case .hexB85572: return .rose
+        case .hexC3882E: return .amber
+        case .hex6B5A8E: return .lavender
+        }
+    }
+
+    static func colorCode(_ color: ImageColor) -> ColorCode {
+        switch color {
+        case .terracotta: return .hexC25934
+        case .slateBlue: return .hex3A668C
+        case .sage: return .hex3D6E5E
+        case .rose: return .hexB85572
+        case .amber: return .hexC3882E
+        case .lavender: return .hex6B5A8E
+        }
+    }
+
+    static func residence(_ area: String) -> ResidenceArea {
+        ResidenceArea(
+            latitude: nil,
+            longitude: nil,
+            countryCode: ApiConst.japanCountryCode,
+            countryName: ApiConst.japanCountryName,
+            administrativeArea: area,
+            subRegion: nil,
+            locality: nil,
+            granularity: .area
+        ).normalized()
+    }
+}

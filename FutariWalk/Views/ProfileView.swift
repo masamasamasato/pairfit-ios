@@ -93,6 +93,9 @@ struct ProfileView: View {
                 DataManagementView()
             }
         }
+        .task {
+            await model.refreshRemote()
+        }
         .accessibilityIdentifier("screen_profile")
     }
 
@@ -325,6 +328,13 @@ private struct PartnerLinkSheet: View {
                         .foregroundStyle(DS.ColorToken.textSecondary)
                         .textSelection(.enabled)
                 }
+
+                Button("連携を解除") {
+                    model.unlinkPair()
+                    dismiss()
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("button_partner_unlink")
 
                 Spacer()
             }

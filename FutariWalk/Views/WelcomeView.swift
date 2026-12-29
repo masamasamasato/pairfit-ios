@@ -92,6 +92,7 @@ struct WelcomeView: View {
 struct InviteCodeSheet: View {
     var onContinue: () -> Void
 
+    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @FocusState private var isFocused: Bool
@@ -111,8 +112,12 @@ struct InviteCodeSheet: View {
                     .accessibilityIdentifier("field_invite_code")
 
                 Button {
-                    onContinue()
-                    dismiss()
+                    Task {
+                        let joined = await model.joinPair(code: code)
+                        guard joined else { return }
+                        onContinue()
+                        dismiss()
+                    }
                 } label: {
                     Text("続ける")
                         .font(DS.FontToken.sectionTitle)

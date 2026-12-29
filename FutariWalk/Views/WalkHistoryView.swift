@@ -41,6 +41,9 @@ struct WalkHistoryView: View {
         .navigationTitle("過去の散歩")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
+        .task {
+            await model.loadWalks()
+        }
         .accessibilityIdentifier("screen_walk_history")
     }
 
@@ -147,6 +150,10 @@ struct WalkRouteDetailView: View {
             }
         }
         .onAppear { fitMap() }
+        .task {
+            await model.loadWalk(id: routeID)
+            fitMap()
+        }
         .accessibilityIdentifier("screen_walk_route_detail")
     }
 

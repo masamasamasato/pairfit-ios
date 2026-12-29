@@ -240,11 +240,15 @@ struct SpotDetailSheet: View {
     }
 
     private func appendPhoto(_ image: UIImage) {
-        do {
-            let fileName = try model.saveSpotPhoto(image)
-            draftPhotos.append(fileName)
-        } catch {
-            model.statusMessage = "写真を保存できませんでした"
+        Task {
+            let allowed = await model.requestPhotoUpload(spotID: spotID)
+            guard allowed else { return }
+            do {
+                let fileName = try model.saveSpotPhoto(image)
+                draftPhotos.append(fileName)
+            } catch {
+                model.statusMessage = "写真を保存できませんでした"
+            }
         }
     }
 

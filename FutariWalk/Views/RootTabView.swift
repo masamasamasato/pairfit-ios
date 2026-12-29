@@ -34,5 +34,22 @@ struct RootTabView: View {
         }
         .tint(DS.ColorToken.accent)
         .background(DS.ColorToken.canvas)
+        .overlay(alignment: .bottom) {
+            if model.selectedTab != .record, let message = model.statusMessage {
+                Text(message)
+                    .font(DS.FontToken.cardTitle)
+                    .padding(.horizontal, DS.Space.md)
+                    .padding(.vertical, DS.Space.sm)
+                    .background(DS.ColorToken.textPrimary.opacity(0.88))
+                    .foregroundStyle(.white)
+                    .clipShape(Capsule())
+                    .padding(.bottom, DS.Space.xl + DS.Space.md)
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                            model.statusMessage = nil
+                        }
+                    }
+            }
+        }
     }
 }

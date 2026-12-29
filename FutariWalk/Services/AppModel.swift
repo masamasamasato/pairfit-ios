@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import UIKit
+import PairFitAPI
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -16,7 +17,9 @@ final class AppModel: ObservableObject {
     let tracker = WalkTrackingService()
     let photoStore: SpotPhotoStore
     private let sync: CoupleSyncService
-    private let api: PairFitClient
+    let api: PairFitClient
+    var mapWalkID: [UUID: String] = [:]
+    var mapSpotID: [UUID: String] = [:]
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -67,7 +70,12 @@ final class AppModel: ObservableObject {
         }
         restoreDemoPhotosIfNeeded()
         isLoaded = true
+        await refreshRemote()
         await persist()
+    }
+
+    var skipsApi: Bool {
+        ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil
     }
 
     func loadHomeSummary(period: HomeBattlePeriod) async {
@@ -89,6 +97,7 @@ final class AppModel: ObservableObject {
         snapshot.myLifetimeDistanceKm = max(snapshot.myLifetimeDistanceKm, snapshot.myMonthlyDistanceKm)
         snapshot.usedHealthKitFallback = health.usedFallback
         applyHealthKitWalkingDistance(weeklyKm: health.km, usedFallback: health.usedFallback)
+        await loadTravel()
         await persist()
     }
 
@@ -105,7 +114,7 @@ final class AppModel: ObservableObject {
         snapshot.weightLogs = [WeightLog(weightKg: snapshot.profile.weightKg)]
         snapshot.hasCompletedOnboarding = true
         selectedTab = .home
-        Task { await persist() }
+        saveProfile()
     }
 
     func persist() async {
@@ -118,37 +127,37 @@ final class AppModel: ObservableObject {
 
     func updateDisplayName(_ name: String) {
         snapshot.profile.displayName = ProfileIdentity.normalizedDisplayName(name)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateResidence(_ area: ResidenceArea) {
         snapshot.profile.residence = area.normalized()
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateGender(_ gender: Gender) {
         snapshot.profile.applyGender(gender)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateImageColor(_ color: ImageColor) {
         snapshot.profile.selectImageColor(color)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateHeight(_ cm: Double) {
         snapshot.profile.heightCm = BodyMetrics.clampedHeight(cm)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateWeight(_ kg: Double) {
         snapshot.profile.weightKg = BodyMetrics.clampedWeight(kg)
-        Task { await persist() }
+        saveProfile()
     }
 
     func updateTargetWeight(_ kg: Double) {
         snapshot.profile.targetWeightKg = BodyMetrics.clampedWeight(kg)
-        Task { await persist() }
+        saveProfile()
     }
 
     func nudgeWeight(_ delta: Double) {
@@ -156,8 +165,41 @@ final class AppModel: ObservableObject {
     }
 
     func recordWeight(_ kg: Double) {
-        snapshot.profile.weightKg = BodyMetrics.clampedWeight(kg)
-        let log = WeightLog(weightKg: snapshot.profile.weightKg)
+        let weight = BodyMetrics.clampedWeight(kg)
+        if skipsApi {
+            applyRecordedWeight(weight)
+            return
+        }
+        Task {
+            do {
+                _ = try await api.saveWeight(body: WeightInput(recorded_date: ApiTime.day(Date()), weight_kg: weight))
+                applyRecordedWeight(weight)
+            } catch {
+                statusMessage = ApiConst.saveFailed
+            }
+        }
+    }
+
+    func deleteWeight(_ log: WeightLog) {
+        if skipsApi {
+            snapshot.weightLogs.removeAll { $0.id == log.id }
+            Task { await persist() }
+            return
+        }
+        Task {
+            do {
+                try await api.deleteWeight(recordedDate: ApiTime.day(log.date))
+                snapshot.weightLogs.removeAll { $0.id == log.id }
+                await persist()
+            } catch {
+                statusMessage = ApiConst.deleteFailed
+            }
+        }
+    }
+
+    private func applyRecordedWeight(_ weight: Double) {
+        snapshot.profile.weightKg = weight
+        let log = WeightLog(weightKg: weight)
         snapshot.weightLogs.insert(log, at: 0)
         statusMessage = "体重 \(PrivacySharing.formatKg(log.weightKg)) を記録しました"
         Task { await persist() }
@@ -192,12 +234,41 @@ final class AppModel: ObservableObject {
         snapshot.routes.insert(credited, at: 0)
         snapshot.myMonthlyDistanceKm = PrivacySharing.roundedTenth(snapshot.myMonthlyDistanceKm + credited.distanceKm)
         snapshot.myLifetimeDistanceKm = PrivacySharing.roundedTenth(snapshot.myLifetimeDistanceKm + credited.distanceKm)
-        Task { await persist() }
+        if skipsApi {
+            Task { await persist() }
+            return
+        }
+        let spotIDs = credited.spotIDs.compactMap { mapSpotID[$0] }
+        let body = ApiScreenMapper.walkInput(from: credited, spotIDs: spotIDs)
+        Task {
+            do {
+                let detail = try await api.createWalk(body: body)
+                mapWalkID[credited.id] = detail.walk_id
+                await persist()
+            } catch {
+                statusMessage = ApiConst.saveFailed
+            }
+        }
     }
 
     func deleteRoute(id: UUID) {
-        snapshot.routes.removeAll { $0.id == id }
-        Task { await persist() }
+        if skipsApi {
+            snapshot.routes.removeAll { $0.id == id }
+            Task { await persist() }
+            return
+        }
+        Task {
+            do {
+                if let walkId = mapWalkID[id] {
+                    try await api.deleteWalk(walkId: walkId)
+                }
+                snapshot.routes.removeAll { $0.id == id }
+                mapWalkID[id] = nil
+                await persist()
+            } catch {
+                statusMessage = ApiConst.deleteFailed
+            }
+        }
     }
 
     func finishWalk() -> WalkSummary? {
@@ -247,13 +318,11 @@ final class AppModel: ObservableObject {
     }
 
     func selectJourneyCourse(_ id: JourneyCourseID) {
-        snapshot.journey.select(id)
-        Task { await persist() }
+        selectCourse(id, displayed: false)
     }
 
     func selectDisplayedJourneyCourse(_ id: JourneyCourseID) {
-        snapshot.journey.selectDisplayedCourse(id)
-        Task { await persist() }
+        selectCourse(id, displayed: true)
     }
 
     func resetJourneyCourse(_ id: JourneyCourseID) {
@@ -262,14 +331,42 @@ final class AppModel: ObservableObject {
     }
 
     func resetAllJourneyCourses() {
-        snapshot.journey.resetAll()
-        Task { await persist() }
+        if skipsApi {
+            snapshot.journey.resetAll()
+            Task { await persist() }
+            return
+        }
+        Task {
+            do {
+                _ = try await api.resetMyData()
+                snapshot.journey.resetAll()
+                snapshot.weightLogs = []
+                snapshot.routes = []
+                mapWalkID = [:]
+                await persist()
+            } catch {
+                statusMessage = ApiConst.deleteFailed
+            }
+        }
     }
 
     func addSpot(name: String, memo: String, point: GeoPoint, photoFileNames: [String] = []) {
         let spot = FavoriteSpot(name: name, memo: memo, point: point, photoFileNames: photoFileNames)
-        snapshot.spots.insert(spot, at: 0)
-        Task { await persist() }
+        if skipsApi {
+            snapshot.spots.insert(spot, at: 0)
+            Task { await persist() }
+            return
+        }
+        Task {
+            do {
+                let created = try await api.createSpot(body: SpotInput(name: name, lat: point.latitude, lng: point.longitude, memo: memo))
+                mapSpotID[spot.id] = created.spot_id
+                snapshot.spots.insert(spot, at: 0)
+                await persist()
+            } catch {
+                statusMessage = ApiConst.saveFailed
+            }
+        }
     }
 
     func pinSpot(at point: GeoPoint) {
@@ -281,15 +378,45 @@ final class AppModel: ObservableObject {
         let previous = snapshot.spots[index]
         let removed = Set(previous.photoFileNames).subtracting(spot.photoFileNames)
         photoStore.deleteAll(Array(removed))
-        snapshot.spots[index] = spot
-        Task { await persist() }
+        if skipsApi {
+            snapshot.spots[index] = spot
+            Task { await persist() }
+            return
+        }
+        Task {
+            do {
+                if let spotId = mapSpotID[spot.id] {
+                    _ = try await api.updateSpot(spotId: spotId, body: SpotUpdate(name: spot.name, memo: spot.memo))
+                }
+                snapshot.spots[index] = spot
+                await persist()
+            } catch {
+                statusMessage = ApiConst.saveFailed
+            }
+        }
     }
 
     func deleteSpot(id: UUID) {
         guard let spot = snapshot.spots.first(where: { $0.id == id }) else { return }
-        photoStore.deleteAll(spot.photoFileNames)
-        snapshot.spots.removeAll { $0.id == id }
-        Task { await persist() }
+        if skipsApi {
+            photoStore.deleteAll(spot.photoFileNames)
+            snapshot.spots.removeAll { $0.id == id }
+            Task { await persist() }
+            return
+        }
+        Task {
+            do {
+                if let spotId = mapSpotID[id] {
+                    try await api.deleteSpot(spotId: spotId)
+                }
+                photoStore.deleteAll(spot.photoFileNames)
+                snapshot.spots.removeAll { $0.id == id }
+                mapSpotID[id] = nil
+                await persist()
+            } catch {
+                statusMessage = ApiConst.deleteFailed
+            }
+        }
     }
 
     func saveSpotPhoto(_ image: UIImage) throws -> String {
@@ -309,6 +436,15 @@ final class AppModel: ObservableObject {
     }
 
     func prepareShare() async {
-        shareURL = try? await sync.makeShareURL()
+        if skipsApi {
+            shareURL = try? await sync.makeShareURL()
+            return
+        }
+        do {
+            let invite = try await api.createPairInvite()
+            shareURL = URL(string: invite.invite_code)
+        } catch {
+            statusMessage = ApiConst.saveFailed
+        }
     }
 }

@@ -1,11 +1,12 @@
 import Foundation
 import PairFitAPI
 
-/// ホーム集計など、PairFit API を呼ぶ入口。
+/// PairFit API を呼ぶ入口。メソッド名は operationId と同じ。
 final class PairFitClient {
     let session: URLSession
     let env: ApiEnv
     let token: String
+    private let encoder = JSONEncoder()
 
     init(
         session: URLSession = .shared,
@@ -17,31 +18,200 @@ final class PairFitClient {
         self.token = token
     }
 
+    func getMe() async throws -> Me {
+        try await send(try getMeRequest(), as: Me.self, status: ApiConst.okStatus)
+    }
+
+    func updateMe(body: MeUpdate) async throws -> Me {
+        try await send(try updateMeRequest(body: body), as: Me.self, status: ApiConst.okStatus)
+    }
+
+    func resetMyData() async throws -> ResetResult {
+        try await send(try resetMyDataRequest(), as: ResetResult.self, status: ApiConst.okStatus)
+    }
+
+    func getPair() async throws -> Pair {
+        try await send(try getPairRequest(), as: Pair.self, status: ApiConst.okStatus)
+    }
+
+    func createPairInvite() async throws -> PairInvite {
+        try await send(try createPairInviteRequest(), as: PairInvite.self, status: ApiConst.createdStatus)
+    }
+
+    func joinPair(body: PairJoinInput) async throws -> Pair {
+        try await send(try joinPairRequest(body: body), as: Pair.self, status: ApiConst.okStatus)
+    }
+
+    func deletePair() async throws -> Pair {
+        try await send(try deletePairRequest(), as: Pair.self, status: ApiConst.okStatus)
+    }
+
+    func getHomeSummary(period: HomeBattlePeriod) async throws -> HomeSummary {
+        try await send(try getHomeSummaryRequest(period: period), as: HomeSummary.self, status: ApiConst.okStatus)
+    }
+
+    func listWeights(period: String) async throws -> WeightHistory {
+        try await send(try listWeightsRequest(period: period), as: WeightHistory.self, status: ApiConst.okStatus)
+    }
+
+    func saveWeight(body: WeightInput) async throws -> PairFitAPI.WeightLog {
+        try await send(try saveWeightRequest(body: body), as: PairFitAPI.WeightLog.self, status: ApiConst.createdStatus)
+    }
+
+    func deleteWeight(recordedDate: String) async throws {
+        try await sendEmpty(try deleteWeightRequest(recordedDate: recordedDate), status: ApiConst.noContentStatus)
+    }
+
+    func listWalks() async throws -> [PairFitAPI.WalkSummary] {
+        try await send(try listWalksRequest(), as: WalkListBody.self, status: ApiConst.okStatus).walks
+    }
+
+    func createWalk(body: WalkInput) async throws -> WalkDetail {
+        try await send(try createWalkRequest(body: body), as: WalkDetail.self, status: ApiConst.createdStatus)
+    }
+
+    func getWalk(walkId: String) async throws -> WalkDetail {
+        try await send(try getWalkRequest(walkId: walkId), as: WalkDetail.self, status: ApiConst.okStatus)
+    }
+
+    func deleteWalk(walkId: String) async throws {
+        try await sendEmpty(try deleteWalkRequest(walkId: walkId), status: ApiConst.noContentStatus)
+    }
+
+    func listSpots() async throws -> [Spot] {
+        try await send(try listSpotsRequest(), as: SpotListBody.self, status: ApiConst.okStatus).spots
+    }
+
+    func createSpot(body: SpotInput) async throws -> Spot {
+        try await send(try createSpotRequest(body: body), as: Spot.self, status: ApiConst.createdStatus)
+    }
+
+    func updateSpot(spotId: String, body: SpotUpdate) async throws -> Spot {
+        try await send(try updateSpotRequest(spotId: spotId, body: body), as: Spot.self, status: ApiConst.okStatus)
+    }
+
+    func deleteSpot(spotId: String) async throws {
+        try await sendEmpty(try deleteSpotRequest(spotId: spotId), status: ApiConst.noContentStatus)
+    }
+
+    func createPresignedUpload(body: PresignedUploadInput) async throws -> PresignedUpload {
+        try await send(try createPresignedUploadRequest(body: body), as: PresignedUpload.self, status: ApiConst.createdStatus)
+    }
+
+    func listTravelChallenges() async throws -> [TravelChallenge] {
+        try await send(try listTravelChallengesRequest(), as: TravelListBody.self, status: ApiConst.okStatus).courses
+    }
+
+    func selectTravelChallenge(courseId: String) async throws -> TravelChallenge {
+        try await send(try selectTravelChallengeRequest(courseId: courseId), as: TravelChallenge.self, status: ApiConst.okStatus)
+    }
+
     func homeSummaryURL(period: HomeBattlePeriod) throws -> URL {
+        try url(for: try getHomeSummaryCall(period: period))
+    }
+
+    func getMeRequest() throws -> URLRequest { try urlRequest(getMeCall()) }
+    func updateMeRequest(body: MeUpdate) throws -> URLRequest { try urlRequest(try updateMeCall(body: body)) }
+    func resetMyDataRequest() throws -> URLRequest { try urlRequest(resetMyDataCall()) }
+    func getPairRequest() throws -> URLRequest { try urlRequest(getPairCall()) }
+    func createPairInviteRequest() throws -> URLRequest { try urlRequest(createPairInviteCall()) }
+    func joinPairRequest(body: PairJoinInput) throws -> URLRequest { try urlRequest(try joinPairCall(body: body)) }
+    func deletePairRequest() throws -> URLRequest { try urlRequest(deletePairCall()) }
+    func getHomeSummaryRequest(period: HomeBattlePeriod) throws -> URLRequest { try urlRequest(try getHomeSummaryCall(period: period)) }
+    func listWeightsRequest(period: String) throws -> URLRequest { try urlRequest(try listWeightsCall(period: period)) }
+    func saveWeightRequest(body: WeightInput) throws -> URLRequest { try urlRequest(try saveWeightCall(body: body)) }
+    func deleteWeightRequest(recordedDate: String) throws -> URLRequest { try urlRequest(deleteWeightCall(recordedDate: recordedDate)) }
+    func listWalksRequest() throws -> URLRequest { try urlRequest(listWalksCall()) }
+    func createWalkRequest(body: WalkInput) throws -> URLRequest { try urlRequest(try createWalkCall(body: body)) }
+    func getWalkRequest(walkId: String) throws -> URLRequest { try urlRequest(getWalkCall(walkId: walkId)) }
+    func deleteWalkRequest(walkId: String) throws -> URLRequest { try urlRequest(deleteWalkCall(walkId: walkId)) }
+    func listSpotsRequest() throws -> URLRequest { try urlRequest(listSpotsCall()) }
+    func createSpotRequest(body: SpotInput) throws -> URLRequest { try urlRequest(try createSpotCall(body: body)) }
+    func updateSpotRequest(spotId: String, body: SpotUpdate) throws -> URLRequest { try urlRequest(try updateSpotCall(spotId: spotId, body: body)) }
+    func deleteSpotRequest(spotId: String) throws -> URLRequest { try urlRequest(deleteSpotCall(spotId: spotId)) }
+    func createPresignedUploadRequest(body: PresignedUploadInput) throws -> URLRequest { try urlRequest(try createPresignedUploadCall(body: body)) }
+    func listTravelChallengesRequest() throws -> URLRequest { try urlRequest(listTravelChallengesCall()) }
+    func selectTravelChallengeRequest(courseId: String) throws -> URLRequest { try urlRequest(selectTravelChallengeCall(courseId: courseId)) }
+
+    func getMeCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.mePath) }
+    func updateMeCall(body: MeUpdate) throws -> ApiCall { try call(ApiConst.putMethod, ApiConst.mePath, body: body) }
+    func resetMyDataCall() -> ApiCall { call(ApiConst.deleteMethod, ApiConst.meDataPath) }
+    func getPairCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.pairPath) }
+    func createPairInviteCall() -> ApiCall { call(ApiConst.postMethod, ApiConst.pairInvitePath) }
+    func joinPairCall(body: PairJoinInput) throws -> ApiCall { try call(ApiConst.postMethod, ApiConst.pairJoinPath, body: body) }
+    func deletePairCall() -> ApiCall { call(ApiConst.deleteMethod, ApiConst.pairPath) }
+
+    func getHomeSummaryCall(period: HomeBattlePeriod) throws -> ApiCall {
+        call(ApiConst.getMethod, ApiConst.homeSummaryPath, query: [URLQueryItem(name: ApiConst.periodQuery, value: period.rawValue)])
+    }
+
+    func listWeightsCall(period: String) throws -> ApiCall {
+        call(ApiConst.getMethod, ApiConst.weightsPath, query: [URLQueryItem(name: ApiConst.periodQuery, value: period)])
+    }
+
+    func saveWeightCall(body: WeightInput) throws -> ApiCall { try call(ApiConst.postMethod, ApiConst.weightsPath, body: body) }
+    func deleteWeightCall(recordedDate: String) -> ApiCall { call(ApiConst.deleteMethod, ApiConst.weightsPath + "/" + recordedDate) }
+    func listWalksCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.walksPath) }
+    func createWalkCall(body: WalkInput) throws -> ApiCall { try call(ApiConst.postMethod, ApiConst.walksPath, body: body) }
+    func getWalkCall(walkId: String) -> ApiCall { call(ApiConst.getMethod, ApiConst.walksPath + "/" + walkId) }
+    func deleteWalkCall(walkId: String) -> ApiCall { call(ApiConst.deleteMethod, ApiConst.walksPath + "/" + walkId) }
+    func listSpotsCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.spotsPath) }
+    func createSpotCall(body: SpotInput) throws -> ApiCall { try call(ApiConst.postMethod, ApiConst.spotsPath, body: body) }
+    func updateSpotCall(spotId: String, body: SpotUpdate) throws -> ApiCall { try call(ApiConst.patchMethod, ApiConst.spotsPath + "/" + spotId, body: body) }
+    func deleteSpotCall(spotId: String) -> ApiCall { call(ApiConst.deleteMethod, ApiConst.spotsPath + "/" + spotId) }
+    func createPresignedUploadCall(body: PresignedUploadInput) throws -> ApiCall { try call(ApiConst.postMethod, ApiConst.mediaUploadPath, body: body) }
+    func listTravelChallengesCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.travelPath) }
+    func selectTravelChallengeCall(courseId: String) -> ApiCall {
+        call(ApiConst.putMethod, ApiConst.travelPath + "/" + courseId + ApiConst.travelActivateSuffix)
+    }
+
+    private func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil) -> ApiCall {
+        ApiCall(method: method, path: path, listQuery: query, body: body)
+    }
+
+    private func call<Body: Encodable>(_ method: String, _ path: String, body: Body) throws -> ApiCall {
+        ApiCall(method: method, path: path, listQuery: [], body: try encoder.encode(body))
+    }
+
+    private func url(for call: ApiCall) throws -> URL {
         let base = env.baseURL
         guard !base.isEmpty else { throw ApiFault.emptyURL }
-        guard var parts = URLComponents(string: base + ApiConst.homeSummaryPath) else {
-            throw ApiFault.badURL
+        guard var parts = URLComponents(string: base + call.path) else { throw ApiFault.badURL }
+        if !call.listQuery.isEmpty {
+            parts.queryItems = call.listQuery
         }
-        parts.queryItems = [URLQueryItem(name: ApiConst.periodQuery, value: period.rawValue)]
         guard let url = parts.url else { throw ApiFault.badURL }
         return url
     }
 
-    func getHomeSummary(period: HomeBattlePeriod) async throws -> HomeSummary {
-        let url = try homeSummaryURL(period: period)
-        var request = URLRequest(url: url, timeoutInterval: ApiConst.timeoutSec)
-        request.httpMethod = "GET"
+    private func urlRequest(_ call: ApiCall) throws -> URLRequest {
+        var request = URLRequest(url: try url(for: call), timeoutInterval: ApiConst.timeoutSec)
+        request.httpMethod = call.method
         request.setValue(ApiConst.bearerPrefix + token, forHTTPHeaderField: ApiConst.authHeader)
+        if let body = call.body {
+            request.httpBody = body
+            request.setValue(ApiConst.jsonType, forHTTPHeaderField: ApiConst.contentTypeHeader)
+        }
+        return request
+    }
 
+    private func send<T: Decodable>(_ request: URLRequest, as type: T.Type, status: Int) async throws -> T {
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw ApiFault.badBody }
-        guard http.statusCode == ApiConst.okStatus else { throw ApiFault.badStatus(http.statusCode) }
-
+        try check(response, status: status)
         do {
-            return try JSONDecoder().decode(HomeSummary.self, from: data)
+            return try JSONDecoder().decode(T.self, from: data)
         } catch {
             throw ApiFault.badBody
         }
+    }
+
+    private func sendEmpty(_ request: URLRequest, status: Int) async throws {
+        let (_, response) = try await session.data(for: request)
+        try check(response, status: status)
+    }
+
+    private func check(_ response: URLResponse, status: Int) throws {
+        guard let http = response as? HTTPURLResponse else { throw ApiFault.badBody }
+        guard http.statusCode == status else { throw ApiFault.badStatus(http.statusCode) }
     }
 }
