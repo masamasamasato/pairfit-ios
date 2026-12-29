@@ -32,22 +32,27 @@ extension AppModel {
     }
 
     func selectCourse(_ id: JourneyCourseID, displayed: Bool) {
-        if displayed {
-            snapshot.journey.selectDisplayedCourse(id)
-        } else {
-            snapshot.journey.select(id)
-        }
         if skipsApi {
+            applyCourseSelection(id, displayed: displayed)
             Task { await persist() }
             return
         }
         Task {
             do {
                 _ = try await api.selectTravelChallenge(courseId: id.rawValue)
+                applyCourseSelection(id, displayed: displayed)
                 await persist()
             } catch {
                 statusMessage = ApiConst.saveFailed
             }
+        }
+    }
+
+    func applyCourseSelection(_ id: JourneyCourseID, displayed: Bool) {
+        if displayed {
+            snapshot.journey.selectDisplayedCourse(id)
+        } else {
+            snapshot.journey.select(id)
         }
     }
 
@@ -80,9 +85,13 @@ extension AppModel {
         }
     }
 
+    func walkRemoteID(for id: UUID) -> String? {
+        mapWalkID[id] ?? snapshot.routes.first(where: { $0.id == id })?.remoteID
+    }
+
     func loadWalk(id: UUID) async {
         if skipsApi { return }
-        guard let walkId = mapWalkID[id] else { return }
+        guard let walkId = walkRemoteID(for: id) else { return }
         do {
             let detail = try await api.getWalk(walkId: walkId)
             guard let index = snapshot.routes.firstIndex(where: { $0.id == id }) else { return }
@@ -152,7 +161,16 @@ extension AppModel {
         if skipsApi { return }
         do {
             let history = try await api.listWeights(period: HomeBattlePeriod.month.rawValue)
+            let localOnly = ApiScreenMapper.localWeightsToKeep(
+                snapshot.weightLogs,
+                serverDays: Set(history.records.map(\.recorded_date))
+            )
             ApiScreenMapper.applyWeights(history, to: &snapshot)
+            snapshot.weightLogs.append(contentsOf: localOnly)
+            snapshot.weightLogs.sort { $0.date > $1.date }
+            if !localOnly.isEmpty {
+                refreshWeightFromLogs()
+            }
         } catch {
             return
         }
@@ -164,12 +182,24 @@ extension AppModel {
             let listWalks = try await api.listWalks()
             let existing = snapshot.routes
             var mapNext: [UUID: String] = [:]
-            snapshot.routes = listWalks.compactMap { summary in
+            var merged = listWalks.compactMap { summary -> WalkRoute? in
                 guard let route = ApiScreenMapper.walkRoute(from: summary) else { return nil }
                 let kept = ApiScreenMapper.mergedWalk(route, cached: ApiScreenMapper.cachedWalk(for: route, in: existing))
                 mapNext[kept.id] = summary.walk_id
                 return kept
             }
+            let remoteIDs = Set(listWalks.map(\.walk_id))
+            let localOnly = ApiScreenMapper.localWalksToKeep(
+                existing,
+                remoteIDs: remoteIDs,
+                creatingIDs: creatingWalkIDs
+            )
+            for route in localOnly {
+                if let remoteID = route.remoteID {
+                    mapNext[route.id] = remoteID
+                }
+            }
+            snapshot.routes = localOnly + merged
             mapWalkID = mapNext
         } catch {
             return
@@ -182,11 +212,23 @@ extension AppModel {
             let listSpots = try await api.listSpots()
             let existing = snapshot.spots
             var mapNext: [UUID: String] = [:]
-            snapshot.spots = listSpots.map { remote in
+            let remoteSpots = listSpots.map { remote in
                 let spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: existing)
                 mapNext[spot.id] = remote.spot_id
                 return spot
             }
+            let remoteIDs = Set(listSpots.map(\.spot_id))
+            let localOnly = ApiScreenMapper.localSpotsToKeep(
+                existing,
+                remoteIDs: remoteIDs,
+                creatingIDs: creatingSpotIDs
+            )
+            for spot in localOnly {
+                if let remoteID = spot.remoteID {
+                    mapNext[spot.id] = remoteID
+                }
+            }
+            snapshot.spots = localOnly + remoteSpots
             mapSpotID = mapNext
             for index in snapshot.routes.indices {
                 snapshot.routes[index].spotIDs = snapshot.routes[index].spotIDs.map { id in

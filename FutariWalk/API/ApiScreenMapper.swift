@@ -141,6 +141,32 @@ enum ApiScreenMapper {
             ?? routes.first { $0.id == route.id }
     }
 
+    static func localWalksToKeep(
+        _ existing: [WalkRoute],
+        remoteIDs: Set<String>,
+        creatingIDs: Set<UUID>
+    ) -> [WalkRoute] {
+        existing.filter { route in
+            guard let remoteID = route.remoteID else { return true }
+            return creatingIDs.contains(route.id) && !remoteIDs.contains(remoteID)
+        }
+    }
+
+    static func localSpotsToKeep(
+        _ existing: [FavoriteSpot],
+        remoteIDs: Set<String>,
+        creatingIDs: Set<UUID>
+    ) -> [FavoriteSpot] {
+        existing.filter { spot in
+            guard let remoteID = spot.remoteID else { return true }
+            return creatingIDs.contains(spot.id) && !remoteIDs.contains(remoteID)
+        }
+    }
+
+    static func localWeightsToKeep(_ logs: [WeightLog], serverDays: Set<String>) -> [WeightLog] {
+        logs.filter { !serverDays.contains(ApiTime.day($0.date)) }
+    }
+
     static func keptSpot(_ spot: FavoriteSpot, existing: [FavoriteSpot]) -> FavoriteSpot {
         guard let old = existing.first(where: { $0.remoteID != nil && $0.remoteID == spot.remoteID }) else {
             return spot

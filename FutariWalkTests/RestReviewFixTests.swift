@@ -342,4 +342,168 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(inputData74.snapshot.myLifetimeDistanceKm, 0)
         XCTAssertTrue(inputData74.snapshot.routes.isEmpty)
     }
+
+    func testケース75_個別リセット後に旅を再取得したとき距離が戻らないことを確認する() {
+        var inputData75 = CoupleSnapshot.demo
+        inputData75.journey = JourneyState(
+            selectedCourseID: .kanto,
+            activeCourseIDs: [.kanto],
+            distancesKm: ["kanto": 5],
+            localHealthKitKm: ["kanto": 1]
+        )
+        inputData75.journey.reset(.kanto)
+        XCTAssertEqual(inputData75.journey.distance(for: .kanto), 0)
+        XCTAssertEqual(inputData75.journey.resetBaselineKm["kanto"], 5)
+        let listCourses = [
+            TravelChallenge(
+                course_id: .kanto,
+                course_name: "関東一周",
+                status: .inProgress,
+                displayed: true,
+                me: TravelProgress(total_distance_km: 4)
+            )
+        ]
+        ApiScreenMapper.applyTravel(listCourses, to: &inputData75)
+        XCTAssertEqual(inputData75.journey.distance(for: .kanto), 0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース76_週が替わったとき過去のHealthKit加算分を残すことを確認する() {
+        var inputData76 = JourneyState.empty
+        let week1 = Date()
+        inputData76.applyHealthKitWalkingDistance(
+            weeklyKm: 3,
+            usedFallback: false,
+            weekStart: HealthKitService.currentWeekStart(now: week1),
+            walkKmThisWeek: 0
+        )
+        XCTAssertEqual(inputData76.localHealthKitKm["kanto"], 3)
+        let week2 = week1.addingTimeInterval(8 * 24 * 3600)
+        inputData76.applyHealthKitWalkingDistance(
+            weeklyKm: 2,
+            usedFallback: false,
+            weekStart: HealthKitService.currentWeekStart(now: week2),
+            walkKmThisWeek: 0
+        )
+        XCTAssertEqual(inputData76.localHealthKitKm["kanto"], 5)
+        XCTAssertEqual(inputData76.distance(for: .kanto), 5, accuracy: 0.001)
+        XCTAssertEqual(inputData76.healthKitCreditedKm, 2, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース77_コース選択を反映したとき挑戦中と表示中が切り替わることを確認する() {
+        let inputData77 = AppModel()
+        inputData77.snapshot.journey = .empty
+        inputData77.applyCourseSelection(.world, displayed: false)
+        XCTAssertEqual(inputData77.snapshot.journey.selectedCourseID, .world)
+        XCTAssertTrue(inputData77.snapshot.journey.isActive(.world))
+        inputData77.applyCourseSelection(.kanto, displayed: true)
+        XCTAssertEqual(inputData77.snapshot.journey.selectedCourseID, .kanto)
+        XCTAssertTrue(inputData77.skipsApi)
+        inputData77.selectJourneyCourse(.japan)
+        XCTAssertEqual(inputData77.snapshot.journey.selectedCourseID, .japan)
+    }
+
+    func testケース78_一覧取得で未送信の散歩を残してマージすることを確認する() {
+        let unsynced = WalkRoute(name: "未送信", startedAt: Date(), points: [GeoPoint(latitude: 35.0, longitude: 139.0)], distanceKm: 0.7)
+        let synced = WalkRoute(name: "送信済", startedAt: Date(), points: [], distanceKm: 1.1, remoteID: "wlk_1")
+        let kept = ApiScreenMapper.localWalksToKeep([unsynced, synced], remoteIDs: ["wlk_1"], creatingIDs: [])
+        XCTAssertEqual(kept.map(\.id), [unsynced.id])
+        let creating = WalkRoute(name: "作成中", startedAt: Date(), points: [], distanceKm: 0.4, remoteID: "wlk_2")
+        let keptCreating = ApiScreenMapper.localWalksToKeep([creating], remoteIDs: [], creatingIDs: [creating.id])
+        XCTAssertEqual(keptCreating.map(\.id), [creating.id])
+    }
+
+    @MainActor
+    func testケース79_作成中削除のDELETEが失敗したとき散歩を戻して失敗を表示することを確認する() {
+        let inputData79 = AppModel()
+        inputData79.snapshot.routes = []
+        inputData79.snapshot.journey = .empty
+        var route = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 1.2)
+        route.appliedJourneyCourseID = .kanto
+        route.appliedJourneyCourseIDs = [.kanto]
+        inputData79.snapshot.journey.add(1.2, to: .kanto)
+        inputData79.snapshot.myMonthlyDistanceKm = 1.2
+        inputData79.snapshot.myLifetimeDistanceKm = 1.2
+        inputData79.snapshot.journey.subtractFromCourses(1.2, courseIDs: [.kanto])
+        inputData79.snapshot.myMonthlyDistanceKm = 0
+        inputData79.snapshot.myLifetimeDistanceKm = 0
+        inputData79.restoreWalkAfterDeleteFailure(route, walkId: "wlk_9")
+        XCTAssertEqual(inputData79.statusMessage, ApiConst.deleteFailed)
+        XCTAssertEqual(inputData79.snapshot.routes.first?.id, route.id)
+        XCTAssertEqual(inputData79.snapshot.routes.first?.remoteID, "wlk_9")
+        XCTAssertEqual(inputData79.mapWalkID[route.id], "wlk_9")
+        XCTAssertEqual(inputData79.snapshot.journey.distance(for: .kanto), 1.2, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース80_全件リセット後はリセット時点のHealthKit距離を再加算しないことを確認する() {
+        let inputData80 = AppModel()
+        inputData80.snapshot.journey = .empty
+        inputData80.clearResetRecords(healthKitWeeklyKm: 5)
+        inputData80.applyHealthKitWalkingDistance(weeklyKm: 5, usedFallback: false)
+        XCTAssertEqual(inputData80.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+        inputData80.applyHealthKitWalkingDistance(weeklyKm: 6.5, usedFallback: false)
+        XCTAssertEqual(inputData80.snapshot.journey.distance(for: .kanto), 1.5, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース81_スポット更新が成功したときだけ保存結果を返すことを確認する() async {
+        let inputData81 = AppModel()
+        let spot = FavoriteSpot(name: "旧", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        inputData81.snapshot.spots = [spot]
+        var updated = spot
+        updated.name = "新"
+        let saved = await inputData81.updateSpotAndWait(updated)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(inputData81.snapshot.spots.first?.name, "新")
+        let missing = await inputData81.updateSpotAndWait(
+            FavoriteSpot(name: "無", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        )
+        XCTAssertFalse(missing)
+    }
+
+    func testケース82_一覧取得で未送信のスポットを残すことを確認する() {
+        let unsynced = FavoriteSpot(name: "未送信", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        let synced = FavoriteSpot(name: "送信済", memo: "", point: GeoPoint(latitude: 35.1, longitude: 139.1), remoteID: "spt_1")
+        let kept = ApiScreenMapper.localSpotsToKeep([unsynced, synced], remoteIDs: ["spt_1"], creatingIDs: [])
+        XCTAssertEqual(kept.map(\.id), [unsynced.id])
+    }
+
+    func testケース83_体重一覧にない端末の記録を残すことを確認する() {
+        let local = WeightLog(date: Date(), weightKg: 61.5)
+        let serverDay = ApiTime.day(Date().addingTimeInterval(-86400))
+        let kept = ApiScreenMapper.localWeightsToKeep([local], serverDays: [serverDay])
+        XCTAssertEqual(kept.map(\.id), [local.id])
+        let sameDay = ApiScreenMapper.localWeightsToKeep([local], serverDays: [ApiTime.day(local.date)])
+        XCTAssertTrue(sameDay.isEmpty)
+    }
+
+    @MainActor
+    func testケース84_スポットを追加したとき通信前でも端末に残ることを確認する() {
+        let inputData84 = AppModel()
+        inputData84.snapshot.spots = []
+        inputData84.addSpot(name: "ベンチ", memo: "メモ", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        XCTAssertEqual(inputData84.snapshot.spots.first?.name, "ベンチ")
+        XCTAssertNil(inputData84.snapshot.spots.first?.remoteID)
+    }
+
+    func testケース85_個別リセットの基準距離を保存して読み戻せることを確認する() throws {
+        var inputData85 = JourneyState.empty
+        inputData85.add(4.2, to: .kanto)
+        inputData85.reset(.kanto)
+        let data = try JSONEncoder().encode(inputData85)
+        let decoded = try JSONDecoder().decode(JourneyState.self, from: data)
+        XCTAssertEqual(decoded.resetBaselineKm["kanto"], 4.2)
+        XCTAssertEqual(decoded.distance(for: .kanto), 0)
+    }
+
+    @MainActor
+    func testケース86_対応表がなくても保存済みのサーバーIDで散歩を特定できることを確認する() {
+        let inputData86 = AppModel()
+        let route = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 0.3, remoteID: "wlk_9")
+        inputData86.snapshot.routes = [route]
+        inputData86.mapWalkID = [:]
+        XCTAssertEqual(inputData86.walkRemoteID(for: route.id), "wlk_9")
+    }
 }

@@ -228,11 +228,14 @@ struct SpotDetailSheet: View {
         spot.name = trimmedName.isEmpty ? FavoriteSpot.defaultName : trimmedName
         spot.memo = draftMemo.trimmingCharacters(in: .whitespacesAndNewlines)
         spot.photoFileNames = draftPhotos
-        model.updateSpot(spot)
-        originalPhotos = draftPhotos
-        sheetClosed = true
-        importTask?.cancel()
-        dismiss()
+        Task {
+            let saved = await model.updateSpotAndWait(spot)
+            guard saved else { return }
+            originalPhotos = draftPhotos
+            sheetClosed = true
+            importTask?.cancel()
+            dismiss()
+        }
     }
 
     private func closeSheet(dismissAfter: Bool = true) {
