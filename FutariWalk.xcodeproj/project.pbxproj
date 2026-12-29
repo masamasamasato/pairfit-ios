@@ -234,6 +234,10 @@
 		F941E23AACA11F1635E4EF35 /* HomeReviewFixTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeReviewFixTests.swift; sourceTree = "<group>"; };
 		F97C7A6E2B7682A641D3062A /* RestReviewFixTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestReviewFixTests.swift; sourceTree = "<group>"; };
 		FCA91243D53E4BE7A87C70D5 /* AppModel+Api.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Api.swift"; sourceTree = "<group>"; };
+		C0F16A11B22C33D44E55F001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		C0F16A11B22C33D44E55F002 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		C0F16A11B22C33D44E55F003 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		C0F16A11B22C33D44E55F004 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig.example; sourceTree = "<group>"; };
 		FCB43CBCEC47B33A07EE458A /* JourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JourneyTests.swift; sourceTree = "<group>"; };
 		FD4E206CFC546497FBFFCCAC /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
 		FFF09FD145091BC6246F7104 /* demo_riverside_bench.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = demo_riverside_bench.jpg; sourceTree = "<group>"; };
@@ -394,11 +398,23 @@
 		5344043E6951AAB64529F409 = {
 			isa = PBXGroup;
 			children = (
+				C0F16A11B22C33D44E55F010 /* Config */,
 				A7AE10358545F59696C4A8CF /* FutariWalk */,
 				2F424613F427F3514B4CC01D /* FutariWalkTests */,
 				07E6F238BD232CA8AFAF9E8F /* Packages */,
 				D5B670BC73A09A22A19A5DB3 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		C0F16A11B22C33D44E55F010 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				C0F16A11B22C33D44E55F001 /* Signing.xcconfig */,
+				C0F16A11B22C33D44E55F002 /* Debug.xcconfig */,
+				C0F16A11B22C33D44E55F003 /* Release.xcconfig */,
+				C0F16A11B22C33D44E55F004 /* Local.xcconfig.example */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		74969DCF500CCDA5F48BBFEB /* Theme */ = {
@@ -718,7 +734,6 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FutariWalk/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -726,7 +741,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.futariwalk.mvp;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PAIRFIT_BUNDLE_ID_PREFIX).mvp";
 				PRODUCT_NAME = FutariWalk;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -743,7 +758,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.futariwalk.mvp.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PAIRFIT_BUNDLE_ID_PREFIX).mvp.tests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FutariWalk.app/FutariWalk";
@@ -752,6 +767,7 @@
 		};
 		3D1C8595B0F5E87EA3497C35 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0F16A11B22C33D44E55F002 /* Debug.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -820,6 +836,7 @@
 		};
 		C5B9E54BD4F9BB944B4A6EC2 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0F16A11B22C33D44E55F003 /* Release.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -889,7 +906,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.futariwalk.mvp.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PAIRFIT_BUNDLE_ID_PREFIX).mvp.tests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FutariWalk.app/FutariWalk";
@@ -905,7 +922,6 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FutariWalk/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -913,7 +929,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.futariwalk.mvp;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PAIRFIT_BUNDLE_ID_PREFIX).mvp";
 				PRODUCT_NAME = FutariWalk;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;

@@ -1,0 +1,3 @@
+// Release。モックホストは使わない。
+#include "Signing.xcconfig"
+PAIRFIT_MOCK_HOST =

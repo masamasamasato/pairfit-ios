@@ -17,3 +17,5 @@ build/
 timeline.xctimeline
 playground.xcworkspace
 .idea/
+Config/Local.xcconfig
+

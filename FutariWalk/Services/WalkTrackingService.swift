@@ -38,6 +38,7 @@ final class WalkTrackingService: NSObject, ObservableObject {
         return timestamp >= startedAt
     }
 
+    /// 模擬経路はシミュレータだけ。実機は GPS を使う。
     static func shouldSimulate(
         simulateIfNeeded: Bool,
         isSimulator: Bool,
