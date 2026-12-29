@@ -10,7 +10,7 @@ enum HomeSummaryMapper {
 
     static func map(_ summary: HomeSummary) -> HomeScreenData {
         let partner = summary.partner
-        let challenge = summary.travel_challenge
+        let challenge = summary.travel_challenge?.displayed == false ? nil : summary.travel_challenge
         return HomeScreenData(
             myName: displayName(summary.me.name, fallback: ProfileIdentity.fallbackDisplayName),
             partnerName: displayName(partner?.name, fallback: "パートナー"),

@@ -28,12 +28,12 @@ final class SpotPhotoStore {
     }
 
     func fileURL(for fileName: String) -> URL {
-        directory.appendingPathComponent(fileName)
+        safeFileURL(for: fileName) ?? directory.appendingPathComponent("invalid")
     }
 
     func image(named fileName: String) -> UIImage? {
         guard !Self.isRemote(fileName) else { return nil }
-        let url = fileURL(for: fileName)
+        guard let url = safeFileURL(for: fileName) else { return nil }
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return UIImage(contentsOfFile: url.path)
     }
@@ -45,18 +45,37 @@ final class SpotPhotoStore {
     @discardableResult
     func saveJPEG(_ image: UIImage, fileName: String? = nil) throws -> String {
         let name = fileName ?? "spot_\(UUID().uuidString).jpg"
+        guard let url = safeFileURL(for: name) else {
+            throw SpotPhotoStoreError.invalidFileName
+        }
         let prepared = Self.resized(image, maxDimension: 1600)
         guard let data = prepared.jpegData(compressionQuality: 0.82) else {
             throw SpotPhotoStoreError.encodeFailed
         }
-        try data.write(to: fileURL(for: name), options: .atomic)
+        try data.write(to: url, options: .atomic)
         return name
     }
 
     func delete(_ fileName: String) {
         guard !Self.isRemote(fileName) else { return }
-        let url = fileURL(for: fileName)
+        guard let url = safeFileURL(for: fileName) else { return }
         try? fileManager.removeItem(at: url)
+    }
+
+    func safeFileURL(for fileName: String) -> URL? {
+        guard let safe = Self.safeFileName(fileName) else { return nil }
+        let root = directory.standardizedFileURL
+        let url = root.appendingPathComponent(safe).standardizedFileURL
+        guard url.deletingLastPathComponent().path == root.path else { return nil }
+        return url
+    }
+
+    static func safeFileName(_ fileName: String) -> String? {
+        let base = (fileName as NSString).lastPathComponent
+        guard base == fileName, !base.isEmpty, base != ".", base != ".." else { return nil }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
+        guard base.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        return base
     }
 
     func deleteAll(_ fileNames: [String]) {
@@ -67,7 +86,7 @@ final class SpotPhotoStore {
     func seedDemoPhotosIfNeeded(bundle: Bundle = .main) {
         for resource in Self.demoResourceNames {
             let fileName = "\(resource).jpg"
-            let destination = fileURL(for: fileName)
+            guard let destination = safeFileURL(for: fileName) else { continue }
             guard !fileManager.fileExists(atPath: destination.path) else { continue }
             guard let source = bundle.url(forResource: resource, withExtension: "jpg") else { continue }
             try? fileManager.copyItem(at: source, to: destination)
@@ -97,10 +116,12 @@ enum SpotPhotoDraft {
 
 enum SpotPhotoStoreError: LocalizedError {
     case encodeFailed
+    case invalidFileName
 
     var errorDescription: String? {
         switch self {
         case .encodeFailed: return "写真を保存できませんでした"
+        case .invalidFileName: return "写真を保存できませんでした"
         }
     }
 }
