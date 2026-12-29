@@ -77,7 +77,11 @@ enum ApiScreenMapper {
     }
 
     static func applyPair(_ pair: Pair, to snapshot: inout CoupleSnapshot) {
-        guard let partner = pair.partner else { return }
+        guard let partner = pair.partner else {
+            snapshot.profile.partnerName = "パートナー"
+            snapshot.partner.displayName = "パートナー"
+            return
+        }
         snapshot.profile.partnerName = partner.name
         snapshot.partner.displayName = partner.name
         if let gender = partner.gender {
@@ -96,6 +100,9 @@ enum ApiScreenMapper {
         }
         if let latest = history.latest_weight_kg {
             snapshot.profile.weightKg = BodyMetrics.clampedWeight(latest)
+            if let change = history.change_kg {
+                snapshot.profile.monthStartWeightKg = BodyMetrics.clampedWeight(latest - change)
+            }
         }
         if let target = history.target_weight_kg {
             snapshot.profile.targetWeightKg = BodyMetrics.clampedWeight(target)
@@ -112,8 +119,19 @@ enum ApiScreenMapper {
             startedAt: started,
             endedAt: ended,
             points: [],
-            distanceKm: Double(summary.distance_m) / ApiConst.metersPerKm
+            distanceKm: Double(summary.distance_m) / ApiConst.metersPerKm,
+            remoteID: summary.walk_id
         )
+    }
+
+    static func mergedWalk(_ route: WalkRoute, cached: WalkRoute?) -> WalkRoute {
+        guard let cached else { return route }
+        var merged = route
+        merged.points = cached.points
+        merged.spotIDs = cached.spotIDs
+        merged.appliedJourneyCourseID = cached.appliedJourneyCourseID
+        merged.appliedJourneyCourseIDs = cached.appliedJourneyCourseIDs
+        return merged
     }
 
     static func applyWalk(_ detail: WalkDetail, to route: inout WalkRoute) {
@@ -139,17 +157,27 @@ enum ApiScreenMapper {
             memo: remote.memo ?? "",
             point: GeoPoint(latitude: remote.lat, longitude: remote.lng),
             createdAt: ApiTime.date(stamp: remote.created_at) ?? Date(),
-            photoFileNames: (remote.media ?? []).map(\.url)
+            photoFileNames: (remote.media ?? []).map(\.url),
+            photoKeys: (remote.media ?? []).map(\.s3_key),
+            remoteID: remote.spot_id
         )
     }
 
     static func applyTravel(_ listCourses: [TravelChallenge], to snapshot: inout CoupleSnapshot) {
+        var displayed: JourneyCourseID?
         for course in listCourses {
             snapshot.journey.distancesKm[course.course_id.rawValue] = course.me?.total_distance_km ?? 0
             snapshot.partner.journeyDistancesKm[course.course_id.rawValue] = course.partner?.total_distance_km ?? 0
-            if course.displayed, let id = JourneyCourseID(rawValue: course.course_id.rawValue) {
-                snapshot.journey.selectDisplayedCourse(id)
+            guard let id = JourneyCourseID(rawValue: course.course_id.rawValue) else { continue }
+            if course.status != .notStarted {
+                snapshot.journey.startChallenge(id)
             }
+            if course.displayed {
+                displayed = id
+            }
+        }
+        if let displayed {
+            snapshot.journey.selectDisplayedCourse(displayed)
         }
     }
 

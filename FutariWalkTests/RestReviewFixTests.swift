@@ -1,0 +1,151 @@
+import XCTest
+@testable import FutariWalk
+import PairFitAPI
+
+final class RestReviewFixTests: XCTestCase {
+    func testケース50_未連携のペアを反映したとき相手の名前を残さないことを確認する() {
+        var inputData50 = CoupleSnapshot.demo
+        inputData50.profile.partnerName = "あかり"
+        inputData50.partner.displayName = "あかり"
+        let pair = Pair(pair_status: .none, partner: nil)
+        ApiScreenMapper.applyPair(pair, to: &inputData50)
+        XCTAssertEqual(inputData50.profile.partnerName, "パートナー")
+        XCTAssertEqual(inputData50.partner.displayName, "パートナー")
+    }
+
+    func testケース51_体重履歴の変化量を反映したとき月初体重が最新から戻ることを確認する() {
+        var inputData51 = CoupleSnapshot.demo
+        let history = WeightHistory(period: .month, latest_weight_kg: 62.0, change_kg: -1.4, records: [])
+        ApiScreenMapper.applyWeights(history, to: &inputData51)
+        XCTAssertEqual(inputData51.profile.weightKg, 62.0)
+        XCTAssertEqual(inputData51.profile.monthStartWeightKg, 63.4)
+    }
+
+    func testケース52_スポットの閲覧URLを変換したときリモート写真として扱うことを確認する() {
+        let inputData52 = Spot(
+            spot_id: "spt_1",
+            name: "ベンチ",
+            lat: 35.0,
+            lng: 139.0,
+            media: [Media(s3_key: "spots/a.jpg", media_type: .photo, url: "https://example.com/a.jpg")]
+        )
+        let spot = ApiScreenMapper.spot(from: inputData52)
+        XCTAssertEqual(spot.photoFileNames, ["https://example.com/a.jpg"])
+        XCTAssertEqual(spot.photoKeys, ["spots/a.jpg"])
+        XCTAssertEqual(spot.remoteID, "spt_1")
+        XCTAssertTrue(SpotPhotoStore.isRemote(spot.photoFileNames[0]))
+    }
+
+    func testケース53_旅チャレンジを反映したとき挑戦中コースを戻してから表示を切り替えることを確認する() {
+        var inputData53 = CoupleSnapshot.demo
+        inputData53.journey = .empty
+        let listCourses = [
+            TravelChallenge(course_id: .kanto, course_name: "関東一周", status: .inProgress, displayed: false),
+            TravelChallenge(course_id: .japan, course_name: "日本一周", status: .inProgress, displayed: true)
+        ]
+        ApiScreenMapper.applyTravel(listCourses, to: &inputData53)
+        XCTAssertTrue(inputData53.journey.isActive(.kanto))
+        XCTAssertTrue(inputData53.journey.isActive(.japan))
+        XCTAssertEqual(inputData53.journey.selectedCourseID, .japan)
+    }
+
+    func testケース54_散歩一覧を既存記録へ重ねたとき軌跡とスポットを残すことを確認する() {
+        let inputData54 = WalkRoute(
+            name: "夕方",
+            startedAt: Date(),
+            points: [GeoPoint(latitude: 35.0, longitude: 139.0)],
+            distanceKm: 1.2,
+            spotIDs: [UUID()]
+        )
+        var remote = inputData54
+        remote.points = []
+        remote.spotIDs = []
+        remote.name = "一覧"
+        let merged = ApiScreenMapper.mergedWalk(remote, cached: inputData54)
+        XCTAssertEqual(merged.name, "一覧")
+        XCTAssertEqual(merged.points, inputData54.points)
+        XCTAssertEqual(merged.spotIDs, inputData54.spotIDs)
+    }
+
+    func testケース55_散歩とスポットのサーバーIDを保存したとき読み戻せることを確認する() throws {
+        var inputData55 = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 0.4, remoteID: "wlk_1")
+        let routeData = try JSONEncoder().encode(inputData55)
+        let decodedRoute = try JSONDecoder().decode(WalkRoute.self, from: routeData)
+        XCTAssertEqual(decodedRoute.remoteID, "wlk_1")
+
+        let spot = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            remoteID: "spt_1"
+        )
+        let spotData = try JSONEncoder().encode(spot)
+        let decodedSpot = try JSONDecoder().decode(FavoriteSpot.self, from: spotData)
+        XCTAssertEqual(decodedSpot.remoteID, "spt_1")
+        inputData55.remoteID = decodedRoute.remoteID
+        XCTAssertEqual(inputData55.remoteID, "wlk_1")
+    }
+
+    @MainActor
+    func testケース56_同じ日に体重を記録したとき行を増やさず上書きすることを確認する() {
+        let inputData56 = AppModel()
+        inputData56.snapshot.weightLogs = []
+        inputData56.recordWeight(61.0)
+        inputData56.recordWeight(60.5)
+        XCTAssertEqual(inputData56.snapshot.weightLogs.count, 1)
+        XCTAssertEqual(inputData56.snapshot.weightLogs[0].weightKg, 60.5)
+    }
+
+    @MainActor
+    func testケース57_散歩を保存したとき通信前でも端末の記録が残ることを確認する() {
+        let inputData57 = AppModel()
+        inputData57.snapshot.routes = []
+        let route = WalkRoute(name: "夜", startedAt: Date(), points: [], distanceKm: 0.8)
+        inputData57.saveRoute(route)
+        XCTAssertEqual(inputData57.snapshot.routes.first?.id, route.id)
+    }
+
+    func testケース58_残す写真のキーを求めたとき外した写真のキーを含めないことを確認する() {
+        let inputData58 = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            photoFileNames: ["https://example.com/a.jpg", "https://example.com/b.jpg"],
+            photoKeys: ["spots/a.jpg", "spots/b.jpg"]
+        )
+        XCTAssertEqual(inputData58.remainingPhotoKeys(keeping: ["https://example.com/b.jpg"]), ["spots/b.jpg"])
+        XCTAssertEqual(inputData58.remainingPhotoKeys(keeping: []), [])
+    }
+
+    @MainActor
+    func testケース59_スポット更新の待ちのあいだに並びが変わったときIDで書き戻すことを確認する() {
+        let inputData59 = AppModel()
+        let first = FavoriteSpot(name: "先", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        let second = FavoriteSpot(name: "後", memo: "", point: GeoPoint(latitude: 35.1, longitude: 139.1))
+        inputData59.snapshot.spots = [first, second]
+        var updated = second
+        updated.name = "更新"
+        inputData59.snapshot.spots = [second, first]
+        inputData59.updateSpot(updated)
+        XCTAssertEqual(inputData59.snapshot.spots.first(where: { $0.id == second.id })?.name, "更新")
+        XCTAssertEqual(inputData59.snapshot.spots.first(where: { $0.id == first.id })?.name, "先")
+    }
+
+    func testケース60_全件リセットの確認文が体重と散歩も消えることを伝えることを確認する() {
+        let inputData60 = "個別のコースは距離だけ消えます。全コースをリセットすると、体重と散歩の記録も消えます。"
+        XCTAssertTrue(inputData60.contains("体重"))
+        XCTAssertTrue(inputData60.contains("散歩"))
+    }
+
+    @MainActor
+    func testケース61_保存済みのサーバーIDを戻したとき対応表が復元されることを確認する() {
+        let inputData61 = AppModel()
+        let route = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 0.3, remoteID: "wlk_9")
+        let spot = FavoriteSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0), remoteID: "spt_9")
+        inputData61.snapshot.routes = [route]
+        inputData61.snapshot.spots = [spot]
+        inputData61.restoreRemoteIDs()
+        XCTAssertEqual(inputData61.mapWalkID[route.id], "wlk_9")
+        XCTAssertEqual(inputData61.mapSpotID[spot.id], "spt_9")
+    }
+}

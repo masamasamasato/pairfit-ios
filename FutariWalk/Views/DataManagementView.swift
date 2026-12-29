@@ -134,11 +134,12 @@ struct DataManagementView: View {
                 }
                 Button("キャンセル", role: .cancel) {}
             } message: {
-                Text("選んだコースの距離が消えます。")
+                Text("個別のコースは距離だけ消えます。全コースをリセットすると、体重と散歩の記録も消えます。")
             }
         }
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
+        .statusToast()
         .accessibilityIdentifier("screen_data_management")
     }
 

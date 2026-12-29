@@ -27,10 +27,8 @@ struct SpotMapPin: View {
 
     @ViewBuilder
     private var pinHead: some View {
-        if let fileName = spot.photoFileNames.first, let image = photoStore.image(named: fileName) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
+        if let fileName = spot.photoFileNames.first, photoStore.image(named: fileName) != nil || SpotPhotoStore.isRemote(fileName) {
+            SpotPhotoView(fileName: fileName, photoStore: photoStore)
                 .frame(width: 46, height: 46)
                 .clipShape(Circle())
                 .overlay(

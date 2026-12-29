@@ -351,5 +351,6 @@ private struct PartnerLinkSheet: View {
         }
         .presentationDetents([.medium])
         .presentationBackground(DS.ColorToken.canvas)
+        .statusToast()
     }
 }

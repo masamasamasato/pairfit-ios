@@ -97,6 +97,7 @@ struct SpotDetailSheet: View {
         }
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
+        .statusToast()
         .accessibilityIdentifier("sheet_spot_detail")
     }
 
@@ -154,13 +155,7 @@ struct SpotDetailSheet: View {
     private func photoThumb(_ fileName: String) -> some View {
         ZStack(alignment: .topTrailing) {
             Group {
-                if let image = model.photoStore.image(named: fileName) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    DS.ColorToken.groupedFill
-                }
+                SpotPhotoView(fileName: fileName, photoStore: model.photoStore)
             }
             .frame(width: 148, height: 112)
             .clipShape(DS.continuousRect(DS.Radius.md))

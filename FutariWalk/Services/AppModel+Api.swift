@@ -5,6 +5,11 @@ extension AppModel {
     func refreshRemote() async {
         if skipsApi { return }
         await loadMe()
+        await refreshRest()
+    }
+
+    func refreshRest() async {
+        if skipsApi { return }
         await loadPair()
         await loadWeights()
         await loadWalks()
@@ -117,7 +122,7 @@ extension AppModel {
         }
     }
 
-    private func loadMe() async {
+    func loadMe() async {
         do {
             let me = try await api.getMe()
             ApiScreenMapper.applyMe(me, to: &snapshot)
@@ -149,11 +154,12 @@ extension AppModel {
         if skipsApi { return }
         do {
             let listWalks = try await api.listWalks()
+            let cached = Dictionary(snapshot.routes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             var mapNext: [UUID: String] = [:]
             snapshot.routes = listWalks.compactMap { summary in
                 guard let route = ApiScreenMapper.walkRoute(from: summary) else { return nil }
                 mapNext[route.id] = summary.walk_id
-                return route
+                return ApiScreenMapper.mergedWalk(route, cached: cached[route.id])
             }
             mapWalkID = mapNext
         } catch {

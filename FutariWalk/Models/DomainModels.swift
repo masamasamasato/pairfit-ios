@@ -175,6 +175,8 @@ struct WalkRoute: Codable, Equatable, Identifiable {
     var appliedJourneyCourseIDs: [JourneyCourseID]
     /// この散歩に紐づくスポット。
     var spotIDs: [UUID]
+    /// サーバー上の散歩 ID。未送信なら nil。
+    var remoteID: String?
 
     var durationSeconds: TimeInterval {
         max(0, endedAt.timeIntervalSince(startedAt))
@@ -189,7 +191,8 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         distanceKm: Double,
         appliedJourneyCourseID: JourneyCourseID? = nil,
         appliedJourneyCourseIDs: [JourneyCourseID] = [],
-        spotIDs: [UUID] = []
+        spotIDs: [UUID] = [],
+        remoteID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -200,11 +203,12 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         self.appliedJourneyCourseID = appliedJourneyCourseID
         self.appliedJourneyCourseIDs = appliedJourneyCourseIDs
         self.spotIDs = spotIDs
+        self.remoteID = remoteID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, startedAt, endedAt, points, distanceKm
-        case appliedJourneyCourseID, appliedJourneyCourseIDs, spotIDs
+        case appliedJourneyCourseID, appliedJourneyCourseIDs, spotIDs, remoteID
     }
 
     init(from decoder: Decoder) throws {
@@ -218,6 +222,7 @@ struct WalkRoute: Codable, Equatable, Identifiable {
         appliedJourneyCourseID = try container.decodeIfPresent(JourneyCourseID.self, forKey: .appliedJourneyCourseID)
         appliedJourneyCourseIDs = try container.decodeIfPresent([JourneyCourseID].self, forKey: .appliedJourneyCourseIDs) ?? []
         spotIDs = try container.decodeIfPresent([UUID].self, forKey: .spotIDs) ?? []
+        remoteID = try container.decodeIfPresent(String.self, forKey: .remoteID)
     }
 }
 
@@ -315,6 +320,10 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
     var point: GeoPoint
     var createdAt: Date
     var photoFileNames: [String]
+    /// 写真に対応する S3 キー。ローカル写真は空。
+    var photoKeys: [String]
+    /// サーバー上のスポット ID。未送信なら nil。
+    var remoteID: String?
 
     static let defaultName = "お気に入りスポット"
     static let demoMemo = "夕焼けがきれいだった川沿いのベンチ。今度コーヒー持ってまた来たい"
@@ -332,7 +341,9 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
         memo: String,
         point: GeoPoint,
         createdAt: Date = Date(),
-        photoFileNames: [String] = []
+        photoFileNames: [String] = [],
+        photoKeys: [String] = [],
+        remoteID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -340,10 +351,12 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
         self.point = point
         self.createdAt = createdAt
         self.photoFileNames = photoFileNames
+        self.photoKeys = photoKeys
+        self.remoteID = remoteID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, memo, point, createdAt, photoFileNames
+        case id, name, memo, point, createdAt, photoFileNames, photoKeys, remoteID
     }
 
     init(from decoder: Decoder) throws {
@@ -354,6 +367,14 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
         point = try container.decode(GeoPoint.self, forKey: .point)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         photoFileNames = try container.decodeIfPresent([String].self, forKey: .photoFileNames) ?? []
+        photoKeys = try container.decodeIfPresent([String].self, forKey: .photoKeys) ?? []
+        remoteID = try container.decodeIfPresent(String.self, forKey: .remoteID)
+    }
+
+    func remainingPhotoKeys(keeping names: [String]) -> [String] {
+        zip(photoFileNames, photoKeys).compactMap { name, key in
+            names.contains(name) ? key : nil
+        }
     }
 }
 

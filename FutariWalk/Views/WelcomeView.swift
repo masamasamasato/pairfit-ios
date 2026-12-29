@@ -147,6 +147,7 @@ struct InviteCodeSheet: View {
         }
         .presentationDetents([.medium])
         .presentationBackground(DS.ColorToken.canvas)
+        .statusToast()
         .accessibilityIdentifier("sheet_invite_code")
     }
 }

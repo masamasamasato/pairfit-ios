@@ -32,9 +32,14 @@ final class SpotPhotoStore {
     }
 
     func image(named fileName: String) -> UIImage? {
+        guard !Self.isRemote(fileName) else { return nil }
         let url = fileURL(for: fileName)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return UIImage(contentsOfFile: url.path)
+    }
+
+    static func isRemote(_ fileName: String) -> Bool {
+        fileName.hasPrefix(ApiConst.httpPrefix)
     }
 
     @discardableResult
@@ -49,6 +54,7 @@ final class SpotPhotoStore {
     }
 
     func delete(_ fileName: String) {
+        guard !Self.isRemote(fileName) else { return }
         let url = fileURL(for: fileName)
         try? fileManager.removeItem(at: url)
     }
