@@ -1247,11 +1247,23 @@ final class RestReviewFixTests: XCTestCase {
     }
 
     @MainActor
-    func testケース134_削除に失敗した記録はリセット中でも端末へ戻すことを確認する() {
+    func testケース134_削除に失敗したスポットと体重は端末へ戻すことを確認する() {
         let inputData134 = AppModel()
-        let spot = FavoriteSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0), remoteID: "spt_keep")
         inputData134.snapshot.spots = []
-        inputData134.snapshot.spots.insert(spot, at: 0)
+        inputData134.snapshot.weightLogs = []
+        let spot = FavoriteSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0), remoteID: "spt_keep")
+        let log = WeightLog(weightKg: 61)
+        inputData134.restoreSpotAfterDeleteFailure(spot)
+        inputData134.restoreWeightAfterDeleteFailure(log)
         XCTAssertEqual(inputData134.snapshot.spots.first?.remoteID, "spt_keep")
+        XCTAssertEqual(inputData134.snapshot.weightLogs.first?.weightKg, 61)
+    }
+
+    func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
+        let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+        let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV"), second)
+        XCTAssertEqual(ApiId.exported()["walk_0FARZ3NDEKTSV4RRF1Q69G5FAV"], second.uuidString)
     }
 }

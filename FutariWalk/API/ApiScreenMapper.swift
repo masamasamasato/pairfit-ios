@@ -8,8 +8,10 @@ enum ApiId {
     static func uuid(from raw: String) -> UUID {
         if let existing = byRemote[raw] { return existing }
         var candidate = legacyUUID(from: raw)
-        if let owner = byUUID[candidate], owner != raw {
-            candidate = UUID()
+        var salt = 0
+        while let owner = byUUID[candidate], owner != raw {
+            salt += 1
+            candidate = legacyUUID(from: "\(salt):\(raw)")
         }
         byRemote[raw] = candidate
         byUUID[candidate] = raw

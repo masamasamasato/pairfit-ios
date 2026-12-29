@@ -241,6 +241,7 @@ extension AppModel {
             }) {
                 refreshWeightFromLogs()
             }
+            await persist()
         } catch {
             return
         }
@@ -279,6 +280,7 @@ extension AppModel {
             mapWalkID = mapNext.filter { !hiddenWalkRemoteIDs.contains($0.value) }
             dropHiddenRecords()
             reapplyHealthKitIfNeeded()
+            await persist()
         } catch {
             return
         }
@@ -327,6 +329,7 @@ extension AppModel {
                 }
             }
             dropHiddenRecords()
+            await persist()
         } catch {
             return
         }

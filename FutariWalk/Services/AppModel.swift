@@ -472,6 +472,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func restoreSpotAfterDeleteFailure(_ spot: FavoriteSpot) {
+        statusMessage = ApiConst.deleteFailed
+        if let remoteID = spot.remoteID, !remoteID.isEmpty {
+            mapSpotID[spot.id] = remoteID
+        }
+        guard !snapshot.spots.contains(where: { $0.id == spot.id }) else { return }
+        snapshot.spots.insert(spot, at: 0)
+    }
+
     func restoreWalkAfterDeleteFailure(_ route: WalkRoute, walkId: String?) {
         statusMessage = ApiConst.deleteFailed
         var restored = route
@@ -745,11 +754,9 @@ final class AppModel: ObservableObject {
                         photoStore.deleteAll(current.photoFileNames)
                     } catch {
                         hiddenSpotRemoteIDs.remove(created.spot_id)
-                        statusMessage = ApiConst.deleteFailed
                         var restored = current
                         restored.remoteID = created.spot_id
-                        snapshot.spots.insert(restored, at: 0)
-                        mapSpotID[spot.id] = created.spot_id
+                        restoreSpotAfterDeleteFailure(restored)
                     }
                     creatingSpotIDs.remove(spot.id)
                     await persist()
@@ -900,10 +907,7 @@ final class AppModel: ObservableObject {
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     hiddenSpotRemoteIDs.remove(spotId)
                 }
-                statusMessage = ApiConst.deleteFailed
-                if !snapshot.spots.contains(where: { $0.id == spot.id }) {
-                    snapshot.spots.insert(spot, at: 0)
-                }
+                restoreSpotAfterDeleteFailure(spot)
                 await persist()
             }
         }
