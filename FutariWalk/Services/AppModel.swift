@@ -38,6 +38,12 @@ final class AppModel: ObservableObject {
     private(set) var resetGeneration = 0
     var courseSelectTask: Task<Void, Never>?
     var profileSaveTask: Task<Void, Never>?
+    var profileEditID = 0
+    var courseFetchID = 0
+    var weightDayGeneration: [String: Int] = [:]
+    var spotEditGeneration: [UUID: Int] = [:]
+    private var lastHealthWeeklyKm: Double?
+    private var lastHealthFallback = true
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -141,7 +147,12 @@ final class AppModel: ObservableObject {
     }
 
     func refreshHealthDistance() async {
+        if !skipsApi {
+            await loadWalks()
+        }
         let health = await healthKit.weeklyWalkingDistanceKm()
+        lastHealthWeeklyKm = health.km
+        lastHealthFallback = health.usedFallback
         snapshot.myWeeklyDistanceKm = health.km
         snapshot.myMonthlyDistanceKm = max(snapshot.myMonthlyDistanceKm, health.km)
         snapshot.myLifetimeDistanceKm = max(snapshot.myLifetimeDistanceKm, snapshot.myMonthlyDistanceKm)
@@ -183,31 +194,37 @@ final class AppModel: ObservableObject {
     }
 
     func updateResidence(_ area: ResidenceArea) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.residence = area.normalized()
         saveProfile()
     }
 
     func updateGender(_ gender: Gender) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.applyGender(gender)
         saveProfile()
     }
 
     func updateImageColor(_ color: ImageColor) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.selectImageColor(color)
         saveProfile()
     }
 
     func updateHeight(_ cm: Double) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.heightCm = BodyMetrics.clampedHeight(cm)
         saveProfile()
     }
 
     func updateWeight(_ kg: Double) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.weightKg = BodyMetrics.clampedWeight(kg)
         saveProfile()
     }
 
     func updateTargetWeight(_ kg: Double) {
+        guard !keepsStoredSnapshot else { return }
         snapshot.profile.targetWeightKg = BodyMetrics.clampedWeight(kg)
         saveProfile()
     }
@@ -226,6 +243,7 @@ final class AppModel: ObservableObject {
         let recordedAt = Date()
         let day = ApiTime.day(recordedAt)
         applyRecordedWeight(weight, at: recordedAt)
+        weightDayGeneration[day, default: 0] += 1
         if skipsApi { return }
         hiddenWeightDays.remove(day)
         enqueueWeightSync(day) {
@@ -250,6 +268,7 @@ final class AppModel: ObservableObject {
         }
         let day = ApiTime.day(log.date)
         guard snapshot.weightLogs.contains(where: { $0.id == log.id }) else { return }
+        weightDayGeneration[day, default: 0] += 1
         snapshot.weightLogs.removeAll { $0.id == log.id }
         refreshWeightFromLogs()
         Task { await persist() }
@@ -357,14 +376,16 @@ final class AppModel: ObservableObject {
             snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(snapshot.myWeeklyDistanceKm + credited.distanceKm)
         }
         creatingWalkIDs.insert(credited.id)
-        let spotIDs = credited.spotIDs.compactMap { mapSpotID[$0] }
-        let body = ApiScreenMapper.walkInput(from: credited, spotIDs: spotIDs)
         Task {
             await persist()
             guard !skipsApi else {
                 creatingWalkIDs.remove(credited.id)
                 return
             }
+            await waitForSpotCreates(credited.spotIDs)
+            let latest = snapshot.routes.first(where: { $0.id == credited.id }) ?? credited
+            let spotIDs = latest.spotIDs.compactMap { spotRemoteID(for: $0) }
+            let body = ApiScreenMapper.walkInput(from: latest, spotIDs: spotIDs)
             do {
                 let detail = try await api.createWalk(body: body)
                 if deletedWhileCreating.contains(credited.id) {
@@ -386,6 +407,7 @@ final class AppModel: ObservableObject {
                 mapWalkID[credited.id] = detail.walk_id
                 if let index = snapshot.routes.firstIndex(where: { $0.id == credited.id }) {
                     snapshot.routes[index].remoteID = detail.walk_id
+                    snapshot.journey.noteRestoredWalk(snapshot.routes[index])
                 }
                 await persist()
             } catch {
@@ -436,6 +458,7 @@ final class AppModel: ObservableObject {
                 }
                 mapWalkID[id] = nil
                 deletingWalkIDs.remove(id)
+                dropHiddenRecords()
                 await loadTravel()
                 await persist()
             } catch {
@@ -563,7 +586,8 @@ final class AppModel: ObservableObject {
             let courseIDs = route.appliedJourneyCourseIDs.isEmpty
                 ? [route.appliedJourneyCourseID].compactMap { $0 }
                 : route.appliedJourneyCourseIDs
-            guard courseIDs.contains(id) else { return sum }
+            let remaining = snapshot.journey.coursesStillCrediting(route, courseIDs: courseIDs)
+            guard remaining.contains(id) else { return sum }
             return sum + route.distanceKm
         }
     }
@@ -606,6 +630,36 @@ final class AppModel: ObservableObject {
         deletingSpotIDs.insert(spot.id)
         if let spotId = mapSpotID[spot.id] ?? spot.remoteID {
             hiddenSpotRemoteIDs.insert(spotId)
+        }
+    }
+
+    func dropHiddenRecords() {
+        snapshot.routes.removeAll { route in
+            guard let remoteID = route.remoteID else { return false }
+            return hiddenWalkRemoteIDs.contains(remoteID)
+        }
+        snapshot.spots.removeAll { spot in
+            guard let remoteID = spot.remoteID else { return false }
+            return hiddenSpotRemoteIDs.contains(remoteID)
+        }
+    }
+
+    func reapplyHealthKitIfNeeded() {
+        guard let weeklyKm = lastHealthWeeklyKm else { return }
+        applyHealthKitWalkingDistance(weeklyKm: weeklyKm, usedFallback: lastHealthFallback)
+    }
+
+    func noteSpotEdit(_ id: UUID) {
+        spotEditGeneration[id, default: 0] += 1
+    }
+
+    func spotRemoteID(for id: UUID) -> String? {
+        mapSpotID[id] ?? snapshot.spots.first(where: { $0.id == id })?.remoteID
+    }
+
+    func waitForSpotCreates(_ spotIDs: [UUID]) async {
+        while spotIDs.contains(where: { creatingSpotIDs.contains($0) }) {
+            try? await Task.sleep(nanoseconds: 20_000_000)
         }
     }
 
@@ -774,6 +828,7 @@ final class AppModel: ObservableObject {
         let removed = Set(previous.photoFileNames).subtracting(saved.photoFileNames)
         photoStore.deleteAll(Array(removed))
         snapshot.spots[index] = saved
+        noteSpotEdit(saved.id)
         Task { await persist() }
         return true
     }
@@ -817,6 +872,7 @@ final class AppModel: ObservableObject {
                 photoStore.deleteAll(spot.photoFileNames)
                 mapSpotID[id] = nil
                 deletingSpotIDs.remove(id)
+                dropHiddenRecords()
                 await persist()
             } catch {
                 deletingSpotIDs.remove(id)

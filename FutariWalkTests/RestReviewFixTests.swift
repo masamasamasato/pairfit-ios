@@ -1054,4 +1054,132 @@ final class RestReviewFixTests: XCTestCase {
         let visible = ApiScreenMapper.spotsVisible([spot], hiddenRemoteIDs: inputData117.hiddenSpotRemoteIDs)
         XCTAssertTrue(visible.isEmpty)
     }
+
+    @MainActor
+    func testケース118_プロフィール編集後は古い取得応答を捨てることを確認する() {
+        let inputData118 = AppModel()
+        let started = inputData118.profileEditID
+        inputData118.updateDisplayName("まさと")
+        XCTAssertNotEqual(inputData118.profileEditID, started)
+        XCTAssertEqual(inputData118.snapshot.profile.displayName, "まさと")
+    }
+
+    @MainActor
+    func testケース119_取得開始後に保存した体重日は一覧で上書きしないことを確認する() {
+        let inputData119 = AppModel()
+        let day = ApiTime.day(Date())
+        let started = inputData119.weightDayGeneration[day] ?? 0
+        inputData119.recordWeight(62)
+        XCTAssertNotEqual(inputData119.weightDayGeneration[day] ?? 0, started)
+        let date = Date()
+        let merged = ApiScreenMapper.mergedWeights(
+            server: [WeightLog(date: date, weightKg: 60)],
+            local: [WeightLog(date: date, weightKg: 62)],
+            pendingDays: [day],
+            hiddenDays: []
+        )
+        XCTAssertEqual(merged.map(\.weightKg), [62])
+    }
+
+    @MainActor
+    func testケース120_取得開始後に編集したスポット名は古い応答で戻さないことを確認する() {
+        let inputData120 = AppModel()
+        let spot = FavoriteSpot(name: "新しい名前", memo: "更新", point: GeoPoint(latitude: 35.0, longitude: 139.0), remoteID: "spt_1")
+        inputData120.snapshot.spots = [spot]
+        let started = inputData120.spotEditGeneration
+        inputData120.noteSpotEdit(spot.id)
+        XCTAssertTrue(inputData120.spotEditedDuringFetch(spot.id, started: started))
+    }
+
+    @MainActor
+    func testケース121_削除中に戻ったスポットは非表示のまま一覧から外すことを確認する() {
+        let inputData121 = AppModel()
+        let spot = FavoriteSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0), remoteID: "spt_del")
+        inputData121.snapshot.spots = [spot]
+        inputData121.beginSpotDelete(spot)
+        inputData121.snapshot.spots = [spot]
+        inputData121.dropHiddenRecords()
+        XCTAssertTrue(inputData121.snapshot.spots.isEmpty)
+    }
+
+    @MainActor
+    func testケース122_コース選択後は選択前の旅取得で表示を戻さないことを確認する() {
+        let inputData122 = AppModel()
+        let started = inputData122.courseFetchID
+        inputData122.selectJourneyCourse(.japan)
+        XCTAssertNotEqual(inputData122.courseFetchID, started)
+        XCTAssertEqual(inputData122.snapshot.journey.selectedCourseID, .japan)
+    }
+
+    @MainActor
+    func testケース123_散歩一覧の反映後にヘルスケア差分を再計算できることを確認する() {
+        let inputData123 = AppModel()
+        inputData123.snapshot.routes = []
+        inputData123.snapshot.journey = .empty
+        inputData123.applyHealthKitWalkingDistance(weeklyKm: 5, usedFallback: false)
+        XCTAssertEqual(inputData123.snapshot.journey.distance(for: .kanto), 5, accuracy: 0.001)
+        var walk = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 2, remoteID: "wlk_1")
+        walk.appliedJourneyCourseID = .kanto
+        walk.appliedJourneyCourseIDs = [.kanto]
+        inputData123.snapshot.routes = [walk]
+        inputData123.snapshot.journey.add(2, to: .kanto)
+        inputData123.applyHealthKitWalkingDistance(weeklyKm: 5, usedFallback: false)
+        XCTAssertEqual(inputData123.snapshot.journey.distance(for: .kanto), 5, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース124_作成中スポットのサーバーIDは作成完了後に解決することを確認する() {
+        let inputData124 = AppModel()
+        let spot = FavoriteSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0))
+        inputData124.snapshot.spots = [spot]
+        XCTAssertNil(inputData124.spotRemoteID(for: spot.id))
+        inputData124.snapshot.spots[0].remoteID = "spt_ready"
+        XCTAssertEqual(inputData124.spotRemoteID(for: spot.id), "spt_ready")
+    }
+
+    func testケース125_作成成功した散歩はリセット基準へ戻して再取得で復活させないことを確認する() {
+        var inputData125 = JourneyState.empty
+        inputData125.distancesKm["kanto"] = 2
+        inputData125.reset(.kanto, unsyncedKm: 2)
+        XCTAssertEqual(inputData125.resetBaselineKm["kanto"] ?? -1, 0, accuracy: 0.001)
+        let synced = WalkRoute(
+            name: "朝",
+            startedAt: Date().addingTimeInterval(-60),
+            points: [],
+            distanceKm: 2,
+            appliedJourneyCourseID: .kanto,
+            appliedJourneyCourseIDs: [.kanto],
+            remoteID: "wlk_new"
+        )
+        inputData125.noteRestoredWalk(synced)
+        XCTAssertEqual(inputData125.resetBaselineKm["kanto"] ?? -1, 2, accuracy: 0.001)
+        XCTAssertEqual(inputData125.displayedDistance(serverKm: 2, courseID: "kanto"), 0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース126_以前のリセットで外した未送信散歩は次のリセット基準から除くことを確認する() {
+        let inputData126 = AppModel()
+        inputData126.snapshot.journey = .empty
+        var walk = WalkRoute(
+            name: "未送信",
+            startedAt: Date().addingTimeInterval(-120),
+            points: [],
+            distanceKm: 1.2,
+            appliedJourneyCourseID: .kanto,
+            appliedJourneyCourseIDs: [.kanto]
+        )
+        inputData126.snapshot.routes = [walk]
+        inputData126.snapshot.journey.add(1.2, to: .kanto)
+        inputData126.resetJourneyCourse(.kanto)
+        inputData126.snapshot.journey.add(2, to: .kanto)
+        XCTAssertEqual(inputData126.unsyncedDistance(for: .kanto), 0, accuracy: 0.001)
+        inputData126.resetJourneyCourse(.kanto)
+        XCTAssertEqual(inputData126.snapshot.journey.resetBaselineKm["kanto"] ?? -1, 2, accuracy: 0.001)
+        walk.distanceKm = 1.2
+    }
+
+    func testケース127_通知が変わったときは以前の消去待ちで消さないことを確認する() {
+        XCTAssertFalse(StatusToastModifier.shouldClear(current: "削除に失敗しました", scheduled: "保存に失敗しました"))
+        XCTAssertTrue(StatusToastModifier.shouldClear(current: "保存に失敗しました", scheduled: "保存に失敗しました"))
+    }
 }

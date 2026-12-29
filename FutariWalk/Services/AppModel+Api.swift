@@ -18,13 +18,15 @@ extension AppModel {
     }
 
     func saveProfile() {
+        profileEditID += 1
+        let body = ApiScreenMapper.meUpdate(from: snapshot.profile)
         let previous = profileSaveTask
         profileSaveTask = Task {
             await previous?.value
             await persist()
             guard !skipsApi else { return }
             do {
-                _ = try await api.updateMe(body: ApiScreenMapper.meUpdate(from: snapshot.profile))
+                _ = try await api.updateMe(body: body)
                 await persist()
             } catch {
                 statusMessage = ApiConst.saveFailed
@@ -38,6 +40,7 @@ extension AppModel {
             statusMessage = ApiConst.saveFailed
             return
         }
+        courseFetchID += 1
         if skipsApi {
             applyCourseSelection(id, displayed: displayed)
             Task { await persist() }
@@ -120,6 +123,7 @@ extension AppModel {
         guard let walkId = walkRemoteID(for: id) else { return }
         guard !hiddenWalkRemoteIDs.contains(walkId) else { return }
         let generation = resetGeneration
+        let spotFetchGeneration = spotEditGeneration
         do {
             let detail = try await api.getWalk(walkId: walkId)
             guard acceptsRemoteFetch(generation) else { return }
@@ -127,9 +131,13 @@ extension AppModel {
             guard let index = snapshot.routes.firstIndex(where: { $0.id == id }) else { return }
             let visibleSpots = (detail.spots ?? []).filter { !hiddenSpotRemoteIDs.contains($0.spot_id) }
             for remote in visibleSpots {
-                let spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: snapshot.spots)
+                var spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: snapshot.spots)
                 mapSpotID[spot.id] = remote.spot_id
                 if let spotIndex = snapshot.spots.firstIndex(where: { $0.id == spot.id || $0.remoteID == remote.spot_id }) {
+                    if spotEditedDuringFetch(snapshot.spots[spotIndex].id, started: spotFetchGeneration) {
+                        spot.name = snapshot.spots[spotIndex].name
+                        spot.memo = snapshot.spots[spotIndex].memo
+                    }
                     snapshot.spots[spotIndex] = spot
                 } else {
                     snapshot.spots.append(spot)
@@ -139,9 +147,14 @@ extension AppModel {
             snapshot.routes[index].spotIDs = visibleSpots.map {
                 ApiScreenMapper.localSpotID(remoteID: $0.spot_id, spots: snapshot.spots)
             }
+            dropHiddenRecords()
         } catch {
             return
         }
+    }
+
+    func spotEditedDuringFetch(_ id: UUID, started: [UUID: Int]) -> Bool {
+        (spotEditGeneration[id] ?? 0) != (started[id] ?? 0)
     }
 
     func requestPhotoUpload(spotID: UUID?) async -> Bool {
@@ -164,9 +177,11 @@ extension AppModel {
     func loadMe() async {
         if skipsApi { return }
         let generation = resetGeneration
+        let editID = profileEditID
         do {
             let me = try await api.getMe()
             guard acceptsRemoteFetch(generation) else { return }
+            guard profileEditID == editID else { return }
             ApiScreenMapper.applyMe(me, to: &snapshot)
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
@@ -194,6 +209,7 @@ extension AppModel {
     func loadWeights() async {
         if skipsApi { return }
         let generation = resetGeneration
+        let startedDays = weightDayGeneration
         do {
             let history = try await api.listWeights(period: HomeBattlePeriod.month.rawValue)
             guard acceptsRemoteFetch(generation) else { return }
@@ -206,17 +222,21 @@ extension AppModel {
             }
             let serverDays = Set(history.records.map(\.recorded_date))
             hiddenWeightDays = hiddenWeightDays.intersection(serverDays)
+            var protectedDays = Set(pendingWeightDays.keys)
+            for (day, generation) in weightDayGeneration where generation != (startedDays[day] ?? 0) {
+                protectedDays.insert(day)
+            }
             ApiScreenMapper.applyWeights(history, to: &snapshot)
             snapshot.weightLogs = ApiScreenMapper.mergedWeights(
                 server: serverLogs,
                 local: local,
-                pendingDays: Set(pendingWeightDays.keys),
+                pendingDays: protectedDays,
                 hiddenDays: hiddenWeightDays
             )
             if snapshot.weightLogs.isEmpty {
                 snapshot.profile.weightKg = localWeightKg
                 snapshot.profile.monthStartWeightKg = localMonthStartKg
-            } else if !pendingWeightDays.isEmpty || !hiddenWeightDays.isEmpty || snapshot.weightLogs.contains(where: {
+            } else if !protectedDays.isEmpty || !hiddenWeightDays.isEmpty || snapshot.weightLogs.contains(where: {
                 !serverDays.contains(ApiTime.day($0.date))
             }) {
                 refreshWeightFromLogs()
@@ -257,6 +277,8 @@ extension AppModel {
             }
             snapshot.routes = localOnly + merged
             mapWalkID = mapNext.filter { !hiddenWalkRemoteIDs.contains($0.value) }
+            dropHiddenRecords()
+            reapplyHealthKitIfNeeded()
         } catch {
             return
         }
@@ -265,6 +287,7 @@ extension AppModel {
     func loadSpots() async {
         if skipsApi { return }
         let generation = resetGeneration
+        let startedEdits = spotEditGeneration
         do {
             let knownRemoteIDs = Set(snapshot.spots.compactMap(\.remoteID))
             let listSpots = try await api.listSpots()
@@ -272,7 +295,12 @@ extension AppModel {
             let existing = snapshot.spots
             var mapNext: [UUID: String] = [:]
             let remoteSpots = listSpots.map { remote in
-                let spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: existing)
+                var spot = ApiScreenMapper.keptSpot(ApiScreenMapper.spot(from: remote), existing: existing)
+                if let local = existing.first(where: { $0.id == spot.id }),
+                   spotEditedDuringFetch(local.id, started: startedEdits) {
+                    spot.name = local.name
+                    spot.memo = local.memo
+                }
                 mapNext[spot.id] = remote.spot_id
                 return spot
             }
@@ -298,6 +326,7 @@ extension AppModel {
                     return snapshot.spots.first { ApiId.uuid(from: $0.remoteID ?? "") == id }?.id ?? id
                 }
             }
+            dropHiddenRecords()
         } catch {
             return
         }
@@ -306,10 +335,17 @@ extension AppModel {
     func loadTravel() async {
         if skipsApi { return }
         let generation = resetGeneration
+        let selectionID = courseFetchID
         do {
             let listCourses = try await api.listTravelChallenges()
             guard acceptsRemoteFetch(generation) else { return }
+            let selected = snapshot.journey.selectedCourseID
+            let active = snapshot.journey.activeCourseIDs
             ApiScreenMapper.applyTravel(listCourses, to: &snapshot)
+            if courseFetchID != selectionID {
+                snapshot.journey.selectedCourseID = selected
+                snapshot.journey.activeCourseIDs = active
+            }
         } catch {
             return
         }
