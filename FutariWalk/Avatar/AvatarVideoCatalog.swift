@@ -1,0 +1,92 @@
+import Foundation
+
+/// プロフィール用 2D アバターの Stage。
+/// Stage 1 = 最もぽっちゃり（BMI 高め）〜 Stage 10 = 最もスリム（BMI 低め）。
+enum AvatarVideoStage: Int, CaseIterable, Identifiable, Equatable {
+    case stage1 = 1
+    case stage2 = 2
+    case stage3 = 3
+    case stage4 = 4
+    case stage5 = 5
+    case stage6 = 6
+    case stage7 = 7
+    case stage8 = 8
+    case stage9 = 9
+    case stage10 = 10
+
+    var id: Int { rawValue }
+
+    var shortLabel: String { "Stage \(rawValue) / 10" }
+
+    /// ホームのふたり表示用。体重や BMI の数値は含めない。
+    var pairStageLabel: String { "ステージ \(rawValue) / 10" }
+
+    var title: String {
+        switch self {
+        case .stage1: return "ステージ1 ぽっちゃり"
+        case .stage2: return "ステージ2"
+        case .stage3: return "ステージ3"
+        case .stage4: return "ステージ4"
+        case .stage5: return "ステージ5"
+        case .stage6: return "ステージ6 標準"
+        case .stage7: return "ステージ7"
+        case .stage8: return "ステージ8"
+        case .stage9: return "ステージ9"
+        case .stage10: return "ステージ10 スリム"
+        }
+    }
+
+    /// Stage 1: BMI >= 32.0
+    /// Stage 2: 30.0 <= BMI < 32.0
+    /// Stage 3: 28.0 <= BMI < 30.0
+    /// Stage 4: 26.5 <= BMI < 28.0
+    /// Stage 5: 25.0 <= BMI < 26.5
+    /// Stage 6: 23.5 <= BMI < 25.0
+    /// Stage 7: 22.0 <= BMI < 23.5
+    /// Stage 8: 20.5 <= BMI < 22.0
+    /// Stage 9: 19.0 <= BMI < 20.5
+    /// Stage 10: BMI < 19.0
+    static func stage(forBMI bmi: Double) -> AvatarVideoStage {
+        switch bmi {
+        case 32.0...: return .stage1
+        case 30.0..<32.0: return .stage2
+        case 28.0..<30.0: return .stage3
+        case 26.5..<28.0: return .stage4
+        case 25.0..<26.5: return .stage5
+        case 23.5..<25.0: return .stage6
+        case 22.0..<23.5: return .stage7
+        case 20.5..<22.0: return .stage8
+        case 19.0..<20.5: return .stage9
+        default: return .stage10
+        }
+    }
+
+    static func stage(weightKg: Double, heightCm: Double) -> AvatarVideoStage {
+        stage(forBMI: BMICalculator.bmi(weightKg: weightKg, heightCm: heightCm))
+    }
+}
+
+enum AvatarVideoCatalog {
+    static let fileExtension = "mp4"
+
+    static func resourceName(for gender: Gender, stage: AvatarVideoStage) -> String {
+        "\(gender.avatarGender.rawValue)_stage\(stage.rawValue)"
+    }
+
+    static func url(for gender: Gender, stage: AvatarVideoStage, in bundle: Bundle = .main) -> URL? {
+        let name = resourceName(for: gender, stage: stage)
+        if let url = bundle.url(forResource: name, withExtension: fileExtension) {
+            return url
+        }
+        // 単体テストの TEST_HOST では Bundle.main がアプリになるが、念のためアプリバンドルも見る。
+        let appBundle = Bundle(for: AppModel.self)
+        if appBundle != bundle {
+            return appBundle.url(forResource: name, withExtension: fileExtension)
+        }
+        return nil
+    }
+
+    static func url(for gender: Gender, bmi: Double, in bundle: Bundle = .main) -> URL? {
+        url(for: gender, stage: AvatarVideoStage.stage(forBMI: bmi), in: bundle)
+    }
+}

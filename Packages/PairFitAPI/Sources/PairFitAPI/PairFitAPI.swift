@@ -1,3 +1,3 @@
 // PairFitAPI パッケージの入口。
-// API クライアントと型は、Xcode のビルド時に openapi.yaml から swift-openapi-generator が自動生成する。
-// Generated/Models.swift は、PR 上でスキーマ変更の差分を確認するための Swift モデル（scripts/generate_swift_models.py が生成）。
+// Generated/Models.swift は scripts/generate_swift_models.py が openapi.yaml から生成する。
+// アプリはこの生成モデルで API 応答をデコードする。

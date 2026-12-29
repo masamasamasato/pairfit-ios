@@ -5,3 +5,15 @@ DerivedData/
 __pycache__/
 *.pyc
 .venv/
+.DS_Store
+xcuserdata/
+build/
+*.xcuserstate
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+timeline.xctimeline
+playground.xcworkspace
+.idea/

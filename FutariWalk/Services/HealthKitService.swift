@@ -1,0 +1,59 @@
+import Foundation
+import HealthKit
+
+@MainActor
+final class HealthKitService {
+    static let fallbackWeeklyKm = 18.4
+
+    private let store = HKHealthStore()
+
+    var isAvailable: Bool {
+        HKHealthStore.isHealthDataAvailable()
+    }
+
+    static func currentWeekStart(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now))
+            ?? now.addingTimeInterval(-7 * 24 * 3600)
+    }
+
+    func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool) {
+        guard isAvailable else {
+            return (Self.fallbackWeeklyKm, true)
+        }
+
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        do {
+            try await store.requestAuthorization(toShare: [], read: [distanceType])
+        } catch {
+            return (Self.fallbackWeeklyKm, true)
+        }
+
+        let now = Date()
+        let start = Self.currentWeekStart(now: now)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: now, options: .strictStartDate)
+
+        do {
+            let meters = try await fetchSum(type: distanceType, predicate: predicate, unit: .meter())
+            if meters <= 0 {
+                return (Self.fallbackWeeklyKm, true)
+            }
+            return ((meters / 1000.0 * 10).rounded() / 10, false)
+        } catch {
+            return (Self.fallbackWeeklyKm, true)
+        }
+    }
+
+    private func fetchSum(type: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> Double {
+        try await withCheckedThrowingContinuation { continuation in
+            let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, stats, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let value = stats?.sumQuantity()?.doubleValue(for: unit) ?? 0
+                continuation.resume(returning: value)
+            }
+            store.execute(query)
+        }
+    }
+}
