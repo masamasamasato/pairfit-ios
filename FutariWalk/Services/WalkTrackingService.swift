@@ -14,7 +14,31 @@ final class WalkTrackingService: NSObject, ObservableObject {
     static let fallbackLocation = GeoPoint(latitude: 35.681236, longitude: 139.767125)
 
     var displayedLocation: GeoPoint {
-        livePoints.last ?? currentLocation ?? Self.fallbackLocation
+        Self.displayedLocation(current: currentLocation, liveLast: livePoints.last)
+    }
+
+    static func displayedLocation(current: GeoPoint?, liveLast: GeoPoint?) -> GeoPoint {
+        current ?? liveLast ?? fallbackLocation
+    }
+
+    static var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
+    static func shouldSimulate(
+        simulateIfNeeded: Bool,
+        isSimulator: Bool,
+        denied: Bool,
+        authorized: Bool,
+        hasFix: Bool
+    ) -> Bool {
+        guard simulateIfNeeded else { return false }
+        if isSimulator || denied || !authorized || !hasFix { return true }
+        return false
     }
 
     private let manager = CLLocationManager()
@@ -53,8 +77,15 @@ final class WalkTrackingService: NSObject, ObservableObject {
         isTracking = true
         simulationIndex = 0
 
-        // Simulator や GPS 未取得でも散歩ルートを残せる。
-        useSimulation = simulateIfNeeded
+        let authorized = manager.authorizationStatus == .authorizedWhenInUse
+            || manager.authorizationStatus == .authorizedAlways
+        useSimulation = Self.shouldSimulate(
+            simulateIfNeeded: simulateIfNeeded,
+            isSimulator: Self.isSimulator,
+            denied: authorizationDenied,
+            authorized: authorized,
+            hasFix: currentLocation != nil
+        )
         if useSimulation {
             appendSimulatedPoint()
             timer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
@@ -65,6 +96,11 @@ final class WalkTrackingService: NSObject, ObservableObject {
         } else {
             manager.startUpdatingLocation()
         }
+    }
+
+    func stopIdleUpdates() {
+        guard !isTracking else { return }
+        manager.stopUpdatingLocation()
     }
 
     func stop() -> WalkRoute? {

@@ -86,6 +86,13 @@ struct WalkMapView: View {
                 model.tracker.requestPermission()
                 applyJourneyRequestIfNeeded()
             }
+            .onChange(of: model.selectedTab) { _, tab in
+                if tab != .walk {
+                    model.tracker.stopIdleUpdates()
+                } else {
+                    model.tracker.requestPermission()
+                }
+            }
             .onChange(of: model.walkShowsJourney) { _, showJourney in
                 if showJourney {
                     applyJourneyRequestIfNeeded()
@@ -93,6 +100,7 @@ struct WalkMapView: View {
             }
             .onDisappear {
                 cancelCountdown()
+                model.tracker.stopIdleUpdates()
             }
             .onReceive(model.tracker.objectWillChange) { _ in
                 model.objectWillChange.send()
@@ -265,7 +273,7 @@ struct WalkMapView: View {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { return }
                 if countdown.advance() {
-                    model.tracker.start(simulateIfNeeded: true)
+                    model.tracker.start()
                 }
             }
         }

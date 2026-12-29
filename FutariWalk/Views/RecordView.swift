@@ -125,12 +125,13 @@ struct RecordView: View {
     }
 
     private var chartSection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.md) {
+        let yDomain = chartYDomain
+        return VStack(alignment: .leading, spacing: DS.Space.md) {
             Chart {
                 ForEach(chartLogs) { log in
                     AreaMark(
                         x: .value("日付", log.date),
-                        yStart: .value("下限", chartYDomain.lowerBound),
+                        yStart: .value("下限", yDomain.lowerBound),
                         yEnd: .value("体重", log.weightKg)
                     )
                     .interpolationMethod(.catmullRom)
@@ -171,7 +172,7 @@ struct RecordView: View {
                             .clipShape(Capsule())
                     }
             }
-            .chartYScale(domain: chartYDomain)
+            .chartYScale(domain: yDomain)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { value in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: DS.Stroke.hairline))

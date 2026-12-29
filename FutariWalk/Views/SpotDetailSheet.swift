@@ -19,6 +19,8 @@ struct SpotDetailSheet: View {
     @State private var showCamera = false
     @State private var showDeleteConfirm = false
     @State private var didLoad = false
+    @State private var importTask: Task<Void, Never>?
+    @State private var sheetClosed = false
 
     private var cameraAvailable: Bool {
         UIImagePickerController.isSourceTypeAvailable(.camera)
@@ -42,8 +44,7 @@ struct SpotDetailSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("閉じる") {
-                        discardUnsavedPhotos()
-                        dismiss()
+                        closeSheet()
                     }
                     .accessibilityIdentifier("button_spot_close")
                 }
@@ -62,7 +63,8 @@ struct SpotDetailSheet: View {
                 matching: .images
             )
             .onChange(of: pickerItems) { _, items in
-                Task { await importPickerItems(items) }
+                importTask?.cancel()
+                importTask = Task { await importPickerItems(items) }
             }
             .confirmationDialog("写真を追加", isPresented: $showAddMenu, titleVisibility: .visible) {
                 Button("写真ライブラリから選ぶ") {
@@ -77,9 +79,8 @@ struct SpotDetailSheet: View {
             }
             .confirmationDialog("このスポットを削除しますか？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
                 Button("削除", role: .destructive) {
-                    discardUnsavedPhotos()
+                    closeSheet()
                     model.deleteSpot(id: spotID)
-                    dismiss()
                 }
                 Button("キャンセル", role: .cancel) {}
             }
@@ -90,6 +91,9 @@ struct SpotDetailSheet: View {
                 .ignoresSafeArea()
             }
             .onAppear(perform: loadDraftIfNeeded)
+            .onDisappear {
+                closeSheet(dismissAfter: false)
+            }
         }
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
@@ -231,15 +235,27 @@ struct SpotDetailSheet: View {
         spot.photoFileNames = draftPhotos
         model.updateSpot(spot)
         originalPhotos = draftPhotos
+        sheetClosed = true
+        importTask?.cancel()
         dismiss()
     }
 
+    private func closeSheet(dismissAfter: Bool = true) {
+        sheetClosed = true
+        importTask?.cancel()
+        discardUnsavedPhotos()
+        if dismissAfter {
+            dismiss()
+        }
+    }
+
     private func discardUnsavedPhotos() {
-        let extras = Set(draftPhotos).subtracting(originalPhotos)
-        model.discardSpotPhotos(Array(extras))
+        let extras = SpotPhotoDraft.unsaved(draft: draftPhotos, original: originalPhotos)
+        model.discardSpotPhotos(extras)
     }
 
     private func appendPhoto(_ image: UIImage) {
+        guard !sheetClosed, !Task.isCancelled else { return }
         do {
             let fileName = try model.saveSpotPhoto(image)
             draftPhotos.append(fileName)
@@ -257,6 +273,8 @@ struct SpotDetailSheet: View {
 
     private func importPickerItems(_ items: [PhotosPickerItem]) async {
         for item in items {
+            let closed = await MainActor.run { sheetClosed }
+            guard !Task.isCancelled, !closed else { return }
             if let data = try? await item.loadTransferable(type: Data.self),
                let image = UIImage(data: data) {
                 await MainActor.run {

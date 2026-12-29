@@ -81,8 +81,28 @@ struct HomeView: View {
         )
     }
 
+    private var showsPartner: Bool {
+        model.homeScreen?.hasPartner ?? true
+    }
+
     private var pairJourney: PairJourneySnapshot {
-        HomeDashboardMetrics.pairJourney(snapshot: model.snapshot)
+        if let home = model.homeScreen,
+           let raw = home.journeyCourseID,
+           let courseID = JourneyCourseID(rawValue: raw) {
+            return HomeDashboardMetrics.pairJourney(
+                course: JourneyCatalog.course(courseID),
+                myDistanceKm: home.journeyMyKm ?? 0,
+                partnerDistanceKm: showsPartner ? (home.journeyPartnerKm ?? 0) : 0
+            )
+        }
+        return HomeDashboardMetrics.pairJourney(snapshot: model.snapshot)
+    }
+
+    private var activeJourneyCourse: JourneyCourse {
+        if let raw = model.homeScreen?.journeyCourseID, let courseID = JourneyCourseID(rawValue: raw) {
+            return JourneyCatalog.course(courseID)
+        }
+        return JourneyCatalog.course(model.snapshot.journey.selectedCourseID)
     }
 
     private var myColor: Color {
@@ -99,10 +119,6 @@ struct HomeView: View {
 
     private var partnerDisplayName: String {
         model.homeScreen?.partnerName ?? model.snapshot.partner.displayName
-    }
-
-    private var activeJourneyCourse: JourneyCourse {
-        JourneyCatalog.course(model.snapshot.journey.selectedCourseID)
     }
 
     var body: some View {
@@ -150,16 +166,18 @@ struct HomeView: View {
                 stageID: "label_home_stage_me",
                 colorID: "dot_home_color_me"
             )
-            avatarColumn(
-                gender: partnerAvatarGender,
-                stage: partnerAvatarStage,
-                name: partnerDisplayName,
-                color: partnerColor,
-                side: side,
-                avatarID: "home_avatar_partner",
-                stageID: "label_home_stage_partner",
-                colorID: "dot_home_color_partner"
-            )
+            if showsPartner {
+                avatarColumn(
+                    gender: partnerAvatarGender,
+                    stage: partnerAvatarStage,
+                    name: partnerDisplayName,
+                    color: partnerColor,
+                    side: side,
+                    avatarID: "home_avatar_partner",
+                    stageID: "label_home_stage_partner",
+                    colorID: "dot_home_color_partner"
+                )
+            }
         }
         .padding(.horizontal, HomePairLayout.horizontalInset - DS.Space.screen)
         .frame(maxWidth: .infinity)
@@ -222,20 +240,22 @@ struct HomeView: View {
             HStack(alignment: .center, spacing: DS.Space.sm) {
                 battleSegment
                 Spacer(minLength: DS.Space.xs)
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(leadTint)
-                        .frame(width: 7, height: 7)
-                    Text(leadText)
-                        .font(DS.FontToken.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(DS.ColorToken.homeInk)
-                        .accessibilityIdentifier(battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead")
+                if showsPartner {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(leadTint)
+                            .frame(width: 7, height: 7)
+                        Text(leadText)
+                            .font(DS.FontToken.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(DS.ColorToken.homeInk)
+                            .accessibilityIdentifier(battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead")
+                    }
+                    .padding(.horizontal, DS.Space.xs)
+                    .padding(.vertical, 4)
+                    .background(DS.ColorToken.groupedFill)
+                    .clipShape(Capsule())
                 }
-                .padding(.horizontal, DS.Space.xs)
-                .padding(.vertical, 4)
-                .background(DS.ColorToken.groupedFill)
-                .clipShape(Capsule())
             }
 
             HStack(alignment: .top, spacing: DS.Space.sm) {
@@ -246,28 +266,27 @@ struct HomeView: View {
                     alignment: .leading,
                     id: battleMode == .weight ? "label_home_week_me" : "label_home_distance_me"
                 )
-                metricColumn(
-                    value: partnerMetricText,
-                    unit: metricUnit,
-                    tint: partnerColor,
-                    alignment: .trailing,
-                    id: battleMode == .weight ? "label_home_week_partner" : "label_home_distance_partner"
-                )
+                if showsPartner {
+                    metricColumn(
+                        value: partnerMetricText,
+                        unit: metricUnit,
+                        tint: partnerColor,
+                        alignment: .trailing,
+                        id: battleMode == .weight ? "label_home_week_partner" : "label_home_distance_partner"
+                    )
+                }
             }
 
             HomeBattleSparkline(
                 myValues: mySeries,
                 partnerValues: partnerSeries,
-                highlightedIndex: HomeDashboardMetrics.trendHighlightedIndex(period: battlePeriod),
+                highlightedIndex: chartHighlightedIndex,
                 domain: chartDomain,
                 topLabel: chartTopLabel,
                 bottomLabel: chartBottomLabel,
                 myColor: myColor,
                 partnerColor: partnerColor,
-                xAxisLabels: HomeDashboardMetrics.trendAxisLabels(
-                    period: battlePeriod,
-                    logs: model.snapshot.weightLogs
-                )
+                xAxisLabels: chartAxisLabels
             )
 
             periodSegment
@@ -377,12 +396,14 @@ struct HomeView: View {
                     .lineLimit(1)
                 courseMenu
                 Spacer(minLength: DS.Space.xs)
-                Text(pairJourney.gapText)
-                    .font(DS.FontToken.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(DS.ColorToken.homeMuted)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("label_home_journey_gap")
+                if showsPartner {
+                    Text(pairJourney.gapText)
+                        .font(DS.FontToken.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.ColorToken.homeMuted)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("label_home_journey_gap")
+                }
             }
 
             HomeJourneyMiniMap(
@@ -391,7 +412,8 @@ struct HomeView: View {
                 partnerDistanceKm: pairJourney.partnerDistanceKm,
                 partnerName: partnerDisplayName,
                 myColor: myColor,
-                partnerColor: partnerColor
+                partnerColor: partnerColor,
+                showsPartner: showsPartner
             )
             .id(activeJourneyCourse.id)
             .onTapGesture {
@@ -492,7 +514,7 @@ struct HomeView: View {
     private var partnerSeries: [Double?] {
         switch battleMode {
         case .weight:
-            if let home = model.homeScreen { return home.listPartnerWeightSeries }
+            if let home = model.homeScreen { return showsPartner ? home.listPartnerWeightSeries : [] }
             return HomeDashboardMetrics.weightTrendSeries(
                 period: battlePeriod,
                 currentKg: model.snapshot.partner.currentWeightKg,
@@ -501,7 +523,7 @@ struct HomeView: View {
                 startKg: model.snapshot.partner.monthStartWeightKg
             )
         case .distance:
-            if let home = model.homeScreen { return home.listPartnerDistanceSeries }
+            if let home = model.homeScreen { return showsPartner ? home.listPartnerDistanceSeries : [] }
             return HomeDashboardMetrics.distanceTrendSeries(
                 period: battlePeriod,
                 totalKm: partnerDistanceKm,
@@ -595,5 +617,22 @@ struct HomeView: View {
         case .distance:
             return "0"
         }
+    }
+
+    private var chartAxisLabels: [String] {
+        if let home = model.homeScreen, !home.listSeriesDates.isEmpty {
+            return HomeSummaryMapper.axisLabels(listDates: home.listSeriesDates)
+        }
+        return HomeDashboardMetrics.trendAxisLabels(
+            period: battlePeriod,
+            logs: model.snapshot.weightLogs
+        )
+    }
+
+    private var chartHighlightedIndex: Int {
+        if let home = model.homeScreen, !home.listSeriesDates.isEmpty {
+            return home.listSeriesDates.count - 1
+        }
+        return HomeDashboardMetrics.trendHighlightedIndex(period: battlePeriod)
     }
 }

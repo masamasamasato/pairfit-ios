@@ -78,6 +78,7 @@ struct OnboardingRegisterView: View {
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .name)
                     .accessibilityIdentifier("field_onboarding_name")
+                    .accessibilityLabel("ユーザー名")
             }
 
             divider
@@ -241,6 +242,7 @@ struct OnboardingRegisterView: View {
                     .keyboardType(.decimalPad)
                     .focused($focusedField, equals: field)
                     .accessibilityIdentifier(id)
+                    .accessibilityLabel(title)
                 Text(unit)
                     .font(DS.FontToken.caption)
                     .foregroundStyle(DS.ColorToken.textTertiary)

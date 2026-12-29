@@ -1,0 +1,202 @@
+import UIKit
+import XCTest
+@testable import FutariWalk
+import PairFitAPI
+
+final class HomeReviewFixTests: XCTestCase {
+    func testケース11_未連携のホーム集計を変換したときパートナーを持たないことを確認する() throws {
+        let inputData11 = Self.unpairedJSON
+        let summary = try JSONDecoder().decode(HomeSummary.self, from: Data(inputData11.utf8))
+        let screen = HomeSummaryMapper.map(summary)
+        XCTAssertFalse(screen.hasPartner)
+        XCTAssertTrue(screen.listPartnerWeightSeries.isEmpty)
+        XCTAssertTrue(screen.listPartnerDistanceSeries.isEmpty)
+        XCTAssertNil(screen.journeyPartnerKm)
+    }
+
+    func testケース12_ホーム集計の系列日付を残したとき横軸ラベルがその日付になることを確認する() throws {
+        let inputData12 = PairFitAPITests.homeSummaryExampleJSON
+        let summary = try JSONDecoder().decode(HomeSummary.self, from: Data(inputData12.utf8))
+        let screen = HomeSummaryMapper.map(summary)
+        XCTAssertEqual(screen.listSeriesDates.first, "2026-12-21")
+        XCTAssertEqual(screen.listSeriesDates.last, "2026-12-27")
+        XCTAssertEqual(HomeSummaryMapper.axisLabels(listDates: screen.listSeriesDates).first, "12/21")
+        XCTAssertEqual(HomeSummaryMapper.axisLabels(listDates: screen.listSeriesDates).last, "12/27")
+    }
+
+    func testケース13_ホーム集計の旅チャレンジを変換したときコースと距離が取れることを確認する() throws {
+        let inputData13 = PairFitAPITests.homeSummaryExampleJSON
+        let summary = try JSONDecoder().decode(HomeSummary.self, from: Data(inputData13.utf8))
+        let screen = HomeSummaryMapper.map(summary)
+        XCTAssertEqual(screen.journeyCourseID, "kanto")
+        XCTAssertEqual(screen.journeyMyKm, 18.4)
+        XCTAssertEqual(screen.journeyPartnerKm, 31.2)
+    }
+
+    func testケース14_応答の期間が要求と違うとき一致しないことを確認する() throws {
+        let inputData14 = PairFitAPITests.homeSummaryExampleJSON
+        let summary = try JSONDecoder().decode(HomeSummary.self, from: Data(inputData14.utf8))
+        XCTAssertTrue(HomeSummaryMapper.matches(summary, period: .week))
+        XCTAssertFalse(HomeSummaryMapper.matches(summary, period: .month))
+        XCTAssertFalse(HomeSummaryMapper.matches(summary, period: .start))
+    }
+
+    @MainActor
+    func testケース15_古いホーム取得の結果が後から届いたとき新しい結果を上書きしないことを確認する() throws {
+        let inputData15 = AppModel()
+        let first = inputData15.beginHomeLoad()
+        let second = inputData15.beginHomeLoad()
+        let older = HomeSummaryMapper.map(try JSONDecoder().decode(HomeSummary.self, from: Data(PairFitAPITests.homeSummaryExampleJSON.utf8)))
+        var newer = older
+        newer.myDistanceKm = 3.3
+        inputData15.applyHomeScreen(newer, loadID: second)
+        inputData15.applyHomeScreen(older, loadID: first)
+        inputData15.applyHomeScreen(nil, loadID: first)
+        XCTAssertEqual(inputData15.homeScreen?.myDistanceKm, 3.3)
+    }
+
+    @MainActor
+    func testケース16_保存JSONの読み込みに失敗したとき元ファイルをデモデータで上書きしないことを確認する() async throws {
+        let inputData16 = FileManager.default.temporaryDirectory
+            .appendingPathComponent("futariwalk-bad-\(UUID().uuidString).json")
+        let broken = Data("{".utf8)
+        try broken.write(to: inputData16)
+        defer { try? FileManager.default.removeItem(at: inputData16) }
+
+        let model = AppModel(sync: LocalCoupleSyncService(fileURL: inputData16))
+        await model.bootstrap()
+        await model.persist()
+        XCTAssertTrue(model.keepsStoredSnapshot)
+        XCTAssertEqual(try Data(contentsOf: inputData16), broken)
+    }
+
+    @MainActor
+    func testケース17_ヘルスケアが代替値のとき散歩保存で週次距離が増えることを確認する() {
+        let inputData17 = AppModel()
+        inputData17.snapshot.usedHealthKitFallback = true
+        inputData17.snapshot.myWeeklyDistanceKm = 1.0
+        inputData17.snapshot.routes = []
+        let before = inputData17.snapshot.myWeeklyDistanceKm
+        inputData17.saveRoute(Self.route(km: 2.0))
+        XCTAssertEqual(inputData17.snapshot.myWeeklyDistanceKm, before + 2.0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース18_保存した散歩を削除したとき距離と旅チャレンジの加算が戻ることを確認する() {
+        let inputData18 = AppModel()
+        inputData18.snapshot.routes = []
+        inputData18.snapshot.journey = .empty
+        inputData18.snapshot.myMonthlyDistanceKm = 4.0
+        inputData18.snapshot.myLifetimeDistanceKm = 4.0
+        let route = Self.route(km: 2.5)
+        inputData18.saveRoute(route)
+        let saved = inputData18.snapshot.routes[0]
+        XCTAssertEqual(inputData18.snapshot.journey.distance(for: .kanto), 2.5, accuracy: 0.001)
+        inputData18.deleteRoute(id: saved.id)
+        XCTAssertTrue(inputData18.snapshot.routes.isEmpty)
+        XCTAssertEqual(inputData18.snapshot.myMonthlyDistanceKm, 4.0, accuracy: 0.001)
+        XCTAssertEqual(inputData18.snapshot.myLifetimeDistanceKm, 4.0, accuracy: 0.001)
+        XCTAssertEqual(inputData18.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+    }
+
+    func testケース19_大きい写真を保存したとき長辺が1600ピクセルになることを確認する() throws {
+        let inputData19 = FileManager.default.temporaryDirectory
+            .appendingPathComponent("spot-scale-\(UUID().uuidString)", isDirectory: true)
+        let store = SpotPhotoStore(directory: inputData19)
+        defer { try? FileManager.default.removeItem(at: inputData19) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2000, height: 1000), format: format).image { context in
+            UIColor.orange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 2000, height: 1000))
+        }
+        let name = try store.saveJPEG(image, fileName: "wide.jpg")
+        let saved = try XCTUnwrap(store.image(named: name))
+        XCTAssertEqual(saved.cgImage?.width, 1600)
+        XCTAssertEqual(saved.cgImage?.height, 800)
+    }
+
+    @MainActor
+    func testケース20_現在地があるとき表示位置は直前の散歩終点より現在地を使うことを確認する() {
+        let inputData20 = GeoPoint(latitude: 35.70, longitude: 139.80)
+        let liveLast = GeoPoint(latitude: 35.68, longitude: 139.76)
+        let shown = WalkTrackingService.displayedLocation(current: inputData20, liveLast: liveLast)
+        XCTAssertEqual(shown, inputData20)
+    }
+
+    @MainActor
+    func testケース21_実機で許可と現在地があるときシミュレーションしないことを確認する() {
+        let inputData21 = WalkTrackingService.shouldSimulate(
+            simulateIfNeeded: true,
+            isSimulator: false,
+            denied: false,
+            authorized: true,
+            hasFix: true
+        )
+        XCTAssertFalse(inputData21)
+        XCTAssertTrue(
+            WalkTrackingService.shouldSimulate(
+                simulateIfNeeded: true,
+                isSimulator: true,
+                denied: false,
+                authorized: true,
+                hasFix: true
+            )
+        )
+    }
+
+    func testケース22_未保存の写真だけが破棄対象になることを確認する() {
+        let inputData22 = ["keep.jpg", "new.jpg"]
+        let extras = SpotPhotoDraft.unsaved(draft: inputData22, original: ["keep.jpg"])
+        XCTAssertEqual(extras, ["new.jpg"])
+    }
+
+    private static func route(km: Double) -> WalkRoute {
+        WalkRoute(
+            name: "確認用",
+            startedAt: Date(),
+            endedAt: Date().addingTimeInterval(600),
+            points: [
+                GeoPoint(latitude: 35.681236, longitude: 139.767125),
+                GeoPoint(latitude: 35.682000, longitude: 139.768000)
+            ],
+            distanceKm: km
+        )
+    }
+
+    private static let unpairedJSON = """
+    {
+      "period": "week",
+      "me": {
+        "user_id": "usr_01J8ZK3M9Q",
+        "name": "あなた",
+        "gender": "male",
+        "color_code": "#3A668C",
+        "body_stage": 2,
+        "weight_change_kg": -0.6,
+        "distance_km": 12.4
+      },
+      "partner": null,
+      "lead": {
+        "weight": { "leader": "me", "diff_kg": 0.2 },
+        "distance": { "leader": "me", "diff_km": 2.6 }
+      },
+      "weight_series": [
+        { "date": "2026-12-21", "me_change_kg": 0.0, "partner_change_kg": null }
+      ],
+      "distance_series": [
+        { "date": "2026-12-21", "me_distance_km": 1.8, "partner_distance_km": null }
+      ],
+      "travel_challenge": {
+        "course_id": "kanto",
+        "course_name": "関東一周",
+        "displayed": true,
+        "total_distance_km": 520.0,
+        "me_total_distance_km": 18.4,
+        "partner_total_distance_km": null,
+        "distance_diff_km": null,
+        "next_checkpoint": { "name": "横浜", "remaining_km": 16.2 }
+      }
+    }
+    """
+}

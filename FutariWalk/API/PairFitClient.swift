@@ -39,7 +39,11 @@ final class PairFitClient {
         guard http.statusCode == ApiConst.okStatus else { throw ApiFault.badStatus(http.statusCode) }
 
         do {
-            return try JSONDecoder().decode(HomeSummary.self, from: data)
+            let summary = try JSONDecoder().decode(HomeSummary.self, from: data)
+            guard HomeSummaryMapper.matches(summary, period: period) else { throw ApiFault.badBody }
+            return summary
+        } catch let fault as ApiFault {
+            throw fault
         } catch {
             throw ApiFault.badBody
         }

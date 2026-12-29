@@ -74,10 +74,18 @@ final class SpotPhotoStore {
         guard longest > maxDimension, longest > 0 else { return image }
         let scale = maxDimension / longest
         let target = CGSize(width: size.width * scale, height: size.height * scale)
-        let renderer = UIGraphicsImageRenderer(size: target)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: target, format: format)
         return renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }
+    }
+}
+
+enum SpotPhotoDraft {
+    static func unsaved(draft: [String], original: [String]) -> [String] {
+        Array(Set(draft).subtracting(original))
     }
 }
 

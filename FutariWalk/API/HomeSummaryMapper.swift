@@ -10,6 +10,7 @@ enum HomeSummaryMapper {
 
     static func map(_ summary: HomeSummary) -> HomeScreenData {
         let partner = summary.partner
+        let challenge = summary.travel_challenge
         return HomeScreenData(
             myName: displayName(summary.me.name, fallback: ProfileIdentity.fallbackDisplayName),
             partnerName: displayName(partner?.name, fallback: "パートナー"),
@@ -24,10 +25,32 @@ enum HomeSummaryMapper {
             myDistanceKm: summary.me.distance_km,
             partnerDistanceKm: partner?.distance_km ?? 0,
             listMyWeightSeries: summary.weight_series.map(\.me_change_kg),
-            listPartnerWeightSeries: summary.weight_series.map(\.partner_change_kg),
+            listPartnerWeightSeries: partner == nil ? [] : summary.weight_series.map(\.partner_change_kg),
             listMyDistanceSeries: summary.distance_series.map(\.me_distance_km),
-            listPartnerDistanceSeries: summary.distance_series.map(\.partner_distance_km)
+            listPartnerDistanceSeries: partner == nil ? [] : summary.distance_series.map(\.partner_distance_km),
+            listSeriesDates: summary.weight_series.map { $0.date ?? "" },
+            hasPartner: partner != nil,
+            journeyCourseID: challenge?.course_id?.rawValue,
+            journeyMyKm: challenge?.me_total_distance_km,
+            journeyPartnerKm: partner == nil ? nil : challenge?.partner_total_distance_km
         )
+    }
+
+    static func matches(_ summary: HomeSummary, period: HomeBattlePeriod) -> Bool {
+        summary.period.rawValue == period.rawValue
+    }
+
+    static func axisLabels(listDates: [String]) -> [String] {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.dateFormat = "M/d"
+        return listDates.map { raw in
+            guard let date = parser.date(from: raw) else { return raw }
+            return formatter.string(from: date)
+        }
     }
 
     static func displayName(_ raw: String?, fallback: String) -> String {
