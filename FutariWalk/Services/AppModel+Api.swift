@@ -118,10 +118,12 @@ extension AppModel {
     func loadWalk(id: UUID) async {
         if skipsApi { return }
         guard let walkId = walkRemoteID(for: id) else { return }
+        guard !hiddenWalkRemoteIDs.contains(walkId) else { return }
         let generation = resetGeneration
         do {
             let detail = try await api.getWalk(walkId: walkId)
             guard acceptsRemoteFetch(generation) else { return }
+            guard !hiddenWalkRemoteIDs.contains(walkId) else { return }
             guard let index = snapshot.routes.firstIndex(where: { $0.id == id }) else { return }
             let visibleSpots = (detail.spots ?? []).filter { !hiddenSpotRemoteIDs.contains($0.spot_id) }
             for remote in visibleSpots {
@@ -241,10 +243,7 @@ extension AppModel {
             }
             let remoteIDs = Set(listWalks.map(\.walk_id))
             hiddenWalkRemoteIDs = hiddenWalkRemoteIDs.intersection(remoteIDs)
-            merged.removeAll { route in
-                guard let remoteID = route.remoteID else { return false }
-                return hiddenWalkRemoteIDs.contains(remoteID)
-            }
+            merged = ApiScreenMapper.walksVisible(merged, hiddenRemoteIDs: hiddenWalkRemoteIDs)
             let localOnly = ApiScreenMapper.localWalksToKeep(
                 existing,
                 remoteIDs: remoteIDs,
@@ -279,10 +278,7 @@ extension AppModel {
             }
             let remoteIDs = Set(listSpots.map(\.spot_id))
             hiddenSpotRemoteIDs = hiddenSpotRemoteIDs.intersection(remoteIDs)
-            let visibleRemoteSpots = remoteSpots.filter { spot in
-                guard let remoteID = spot.remoteID else { return true }
-                return !hiddenSpotRemoteIDs.contains(remoteID)
-            }
+            let visibleRemoteSpots = ApiScreenMapper.spotsVisible(remoteSpots, hiddenRemoteIDs: hiddenSpotRemoteIDs)
             let localOnly = ApiScreenMapper.localSpotsToKeep(
                 existing,
                 remoteIDs: remoteIDs,

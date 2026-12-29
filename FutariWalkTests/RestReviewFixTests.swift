@@ -974,4 +974,84 @@ final class RestReviewFixTests: XCTestCase {
         inputData112.noteDeletedWalk(unsynced)
         XCTAssertEqual(inputData112.resetBaselineKm["kanto"] ?? -1, 1.8, accuracy: 0.001)
     }
+
+    @MainActor
+    func testケース113_削除中の散歩は一覧取得で戻さないことを確認する() {
+        let inputData113 = AppModel()
+        let route = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 1.2, remoteID: "wlk_del")
+        inputData113.beginWalkDelete(route)
+        XCTAssertTrue(inputData113.hiddenWalkRemoteIDs.contains("wlk_del"))
+        XCTAssertTrue(inputData113.hasPendingSaves)
+        let visible = ApiScreenMapper.walksVisible([route], hiddenRemoteIDs: inputData113.hiddenWalkRemoteIDs)
+        XCTAssertTrue(visible.isEmpty)
+    }
+
+    @MainActor
+    func testケース114_リセット前の散歩の削除に失敗してもコース距離を戻さないことを確認する() {
+        let inputData114 = AppModel()
+        inputData114.snapshot.routes = []
+        inputData114.snapshot.journey = .empty
+        let route = WalkRoute(
+            name: "朝",
+            startedAt: Date().addingTimeInterval(-120),
+            points: [],
+            distanceKm: 2,
+            appliedJourneyCourseID: .kanto,
+            appliedJourneyCourseIDs: [.kanto],
+            remoteID: "wlk_old"
+        )
+        inputData114.snapshot.journey.add(2, to: .kanto)
+        inputData114.snapshot.journey.reset(.kanto)
+        inputData114.snapshot.journey.noteDeletedWalk(route)
+        inputData114.snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
+        inputData114.restoreWalkAfterDeleteFailure(route, walkId: "wlk_old")
+        XCTAssertEqual(inputData114.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+        XCTAssertEqual(inputData114.snapshot.journey.resetBaselineKm["kanto"] ?? -1, 2, accuracy: 0.001)
+        XCTAssertEqual(inputData114.snapshot.journey.healthKitHeldWalkKm, 0, accuracy: 0.001)
+        XCTAssertEqual(inputData114.snapshot.routes.first?.remoteID, "wlk_old")
+    }
+
+    @MainActor
+    func testケース115_散歩の削除中は全件リセットの待機対象にすることを確認する() {
+        let inputData115 = AppModel()
+        let route = WalkRoute(name: "朝", startedAt: Date(), points: [], distanceKm: 1, remoteID: "wlk_wait")
+        XCTAssertFalse(inputData115.hasPendingSaves)
+        inputData115.beginWalkDelete(route)
+        XCTAssertTrue(inputData115.hasPendingSaves)
+        inputData115.deletingWalkIDs.remove(route.id)
+        XCTAssertFalse(inputData115.hasPendingSaves)
+    }
+
+    @MainActor
+    func testケース116_リセット確定後はリセット中に始めた取得を捨てることを確認する() async {
+        let inputData116 = AppModel()
+        inputData116.creatingWalkIDs.insert(UUID())
+        inputData116.resetAllJourneyCourses()
+        XCTAssertTrue(inputData116.isResetting)
+        let duringReset = inputData116.resetGeneration
+        XCTAssertFalse(inputData116.acceptsRemoteFetch(duringReset))
+        inputData116.creatingWalkIDs.removeAll()
+        for _ in 0..<50 where inputData116.isResetting {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData116.isResetting)
+        XCTAssertFalse(inputData116.acceptsRemoteFetch(duringReset))
+        XCTAssertTrue(inputData116.acceptsRemoteFetch(inputData116.resetGeneration))
+    }
+
+    @MainActor
+    func testケース117_削除中のスポットは一覧取得で戻さないことを確認する() {
+        let inputData117 = AppModel()
+        let spot = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            remoteID: "spt_del"
+        )
+        inputData117.beginSpotDelete(spot)
+        XCTAssertTrue(inputData117.hiddenSpotRemoteIDs.contains("spt_del"))
+        XCTAssertTrue(inputData117.hasPendingSaves)
+        let visible = ApiScreenMapper.spotsVisible([spot], hiddenRemoteIDs: inputData117.hiddenSpotRemoteIDs)
+        XCTAssertTrue(visible.isEmpty)
+    }
 }

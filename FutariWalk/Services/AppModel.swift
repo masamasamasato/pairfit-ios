@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     private var deletedWhileCreating = Set<UUID>()
     var creatingSpotIDs = Set<UUID>()
     private var deletedWhileCreatingSpots = Set<UUID>()
+    var deletingWalkIDs = Set<UUID>()
+    var deletingSpotIDs = Set<UUID>()
     private var weightSyncTasks: [String: Task<Void, Never>] = [:]
     var pendingWeightDays: [String: Int] = [:]
     var hiddenWeightDays = Set<String>()
@@ -36,8 +38,6 @@ final class AppModel: ObservableObject {
     private(set) var resetGeneration = 0
     var courseSelectTask: Task<Void, Never>?
     var profileSaveTask: Task<Void, Never>?
-    private var deletingWalkIDs = Set<UUID>()
-    private var deletingSpotIDs = Set<UUID>()
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -422,7 +422,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard !deletingWalkIDs.contains(id) else { return }
-        deletingWalkIDs.insert(id)
+        beginWalkDelete(route)
         snapshot.routes.removeAll { $0.id == id }
         reverseRouteCredit(route)
         snapshot.journey.noteDeletedWalk(route)
@@ -440,7 +440,12 @@ final class AppModel: ObservableObject {
                 await persist()
             } catch {
                 deletingWalkIDs.remove(id)
-                restoreWalkAfterDeleteFailure(route, walkId: mapWalkID[id] ?? route.remoteID)
+                if let walkId = mapWalkID[id] ?? route.remoteID {
+                    hiddenWalkRemoteIDs.remove(walkId)
+                }
+                if !isResetting {
+                    restoreWalkAfterDeleteFailure(route, walkId: mapWalkID[id] ?? route.remoteID)
+                }
                 await persist()
             }
         }
@@ -456,6 +461,7 @@ final class AppModel: ObservableObject {
         guard !snapshot.routes.contains(where: { $0.id == route.id }) else { return }
         snapshot.routes.insert(restored, at: 0)
         snapshot.journey.noteRestoredWalk(route)
+        snapshot.journey.releaseHeldWalkForHealthKit(route)
         let courseIDs = route.appliedJourneyCourseIDs.isEmpty
             ? [route.appliedJourneyCourseID].compactMap { $0 }
             : route.appliedJourneyCourseIDs
@@ -465,7 +471,8 @@ final class AppModel: ObservableObject {
         if snapshot.usedHealthKitFallback, route.startedAt >= HealthKitService.currentWeekStart() {
             snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(snapshot.myWeeklyDistanceKm + route.distanceKm)
         }
-        for id in courseIDs {
+        let remaining = snapshot.journey.coursesStillCrediting(route, courseIDs: courseIDs)
+        for id in remaining {
             snapshot.journey.add(route.distanceKm, to: id)
         }
     }
@@ -568,7 +575,7 @@ final class AppModel: ObservableObject {
         resetGeneration += 1
         if skipsApi, !hasPendingSaves {
             clearResetRecords()
-            isResetting = false
+            commitReset()
             Task { await persist() }
             return
         }
@@ -576,7 +583,30 @@ final class AppModel: ObservableObject {
     }
 
     var hasPendingSaves: Bool {
-        !creatingWalkIDs.isEmpty || !creatingSpotIDs.isEmpty || !pendingWeightDays.isEmpty
+        !creatingWalkIDs.isEmpty
+            || !creatingSpotIDs.isEmpty
+            || !pendingWeightDays.isEmpty
+            || !deletingWalkIDs.isEmpty
+            || !deletingSpotIDs.isEmpty
+    }
+
+    func commitReset() {
+        resetGeneration += 1
+        isResetting = false
+    }
+
+    func beginWalkDelete(_ route: WalkRoute) {
+        deletingWalkIDs.insert(route.id)
+        if let walkId = mapWalkID[route.id] ?? route.remoteID {
+            hiddenWalkRemoteIDs.insert(walkId)
+        }
+    }
+
+    func beginSpotDelete(_ spot: FavoriteSpot) {
+        deletingSpotIDs.insert(spot.id)
+        if let spotId = mapSpotID[spot.id] ?? spot.remoteID {
+            hiddenSpotRemoteIDs.insert(spotId)
+        }
     }
 
     func acceptsRemoteFetch(_ generation: Int) -> Bool {
@@ -587,7 +617,7 @@ final class AppModel: ObservableObject {
         await waitForPendingSaves()
         if skipsApi {
             clearResetRecords()
-            isResetting = false
+            commitReset()
             await persist()
             return
         }
@@ -597,7 +627,7 @@ final class AppModel: ObservableObject {
             clearResetRecords(healthKitWeeklyKm: health.km)
             snapshot.myWeeklyDistanceKm = health.km
             snapshot.usedHealthKitFallback = health.usedFallback
-            isResetting = false
+            commitReset()
             await loadTravel()
             await persist()
         } catch {
@@ -775,7 +805,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard !deletingSpotIDs.contains(id) else { return }
-        deletingSpotIDs.insert(id)
+        beginSpotDelete(spot)
         snapshot.spots.removeAll { $0.id == id }
         Task { await persist() }
         Task {
@@ -790,9 +820,14 @@ final class AppModel: ObservableObject {
                 await persist()
             } catch {
                 deletingSpotIDs.remove(id)
-                statusMessage = ApiConst.deleteFailed
-                if !snapshot.spots.contains(where: { $0.id == spot.id }) {
-                    snapshot.spots.insert(spot, at: 0)
+                if let spotId = mapSpotID[id] ?? spot.remoteID {
+                    hiddenSpotRemoteIDs.remove(spotId)
+                }
+                if !isResetting {
+                    statusMessage = ApiConst.deleteFailed
+                    if !snapshot.spots.contains(where: { $0.id == spot.id }) {
+                        snapshot.spots.insert(spot, at: 0)
+                    }
                 }
                 await persist()
             }

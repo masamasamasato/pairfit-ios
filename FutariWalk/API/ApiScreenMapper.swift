@@ -265,6 +265,20 @@ enum ApiScreenMapper {
     }
 
     /// 未送信の散歩はサーバー距離に含まれないので、再取得後もコース進捗へ足す。
+    static func walksVisible(_ routes: [WalkRoute], hiddenRemoteIDs: Set<String>) -> [WalkRoute] {
+        routes.filter { route in
+            guard let remoteID = route.remoteID else { return true }
+            return !hiddenRemoteIDs.contains(remoteID)
+        }
+    }
+
+    static func spotsVisible(_ spots: [FavoriteSpot], hiddenRemoteIDs: Set<String>) -> [FavoriteSpot] {
+        spots.filter { spot in
+            guard let remoteID = spot.remoteID else { return true }
+            return !hiddenRemoteIDs.contains(remoteID)
+        }
+    }
+
     static func addUnsyncedWalkDistance(to snapshot: inout CoupleSnapshot) {
         for route in snapshot.routes where route.remoteID == nil && route.distanceKm > 0 {
             let courseIDs: [JourneyCourseID]

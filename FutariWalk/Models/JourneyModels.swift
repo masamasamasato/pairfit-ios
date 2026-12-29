@@ -683,6 +683,14 @@ struct JourneyState: Codable, Equatable {
         healthKitHeldWalkKm = ((healthKitHeldWalkKm + route.distanceKm) * 100).rounded() / 100
     }
 
+    mutating func releaseHeldWalkForHealthKit(_ route: WalkRoute) {
+        let courseIDs = route.appliedJourneyCourseIDs.isEmpty
+            ? [route.appliedJourneyCourseID].compactMap { $0 }
+            : route.appliedJourneyCourseIDs
+        guard !courseIDs.isEmpty, coursesStillCrediting(route, courseIDs: courseIDs).isEmpty else { return }
+        healthKitHeldWalkKm = max(0, ((healthKitHeldWalkKm - route.distanceKm) * 100).rounded() / 100)
+    }
+
     func coursesStillCrediting(_ route: WalkRoute, courseIDs: [JourneyCourseID]) -> [JourneyCourseID] {
         courseIDs.filter { id in
             guard let resetAt = resetAtByCourse[id.rawValue] else { return true }
