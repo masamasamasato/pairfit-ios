@@ -1451,6 +1451,90 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertFalse(inputData149.hasPendingSaves)
     }
 
+    @MainActor
+    func testケース150_プロフィール取得中に体重を記録したとき取得直前の現在体重を残すことを確認する() {
+        let inputData150 = AppModel()
+        inputData150.snapshot.profile.weightKg = 60
+        let startedDays = inputData150.weightDayGeneration
+        let startedPending = inputData150.pendingWeightDays
+        inputData150.recordWeight(61)
+        inputData150.applyMeKeepingWeight(
+            Me(user_id: "usr_1", profile_registered: true, current_weight_kg: 60, pair_status: .none),
+            startedWeightDays: startedDays,
+            startedWeightPending: startedPending
+        )
+        XCTAssertEqual(inputData150.snapshot.profile.weightKg, 61)
+    }
+
+    @MainActor
+    func testケース151_プロフィール取得中に体重を削除したとき削除後の現在体重を残すことを確認する() {
+        let inputData151 = AppModel()
+        let older = WeightLog(date: Date().addingTimeInterval(-86_400), weightKg: 60)
+        let latest = WeightLog(date: Date(), weightKg: 62)
+        inputData151.snapshot.weightLogs = [latest, older]
+        inputData151.snapshot.profile.weightKg = 62
+        let startedDays = inputData151.weightDayGeneration
+        let startedPending = inputData151.pendingWeightDays
+        inputData151.deleteWeight(latest)
+        inputData151.weightDayGeneration[ApiTime.day(latest.date), default: 0] += 1
+        inputData151.applyMeKeepingWeight(
+            Me(user_id: "usr_1", profile_registered: true, current_weight_kg: 62, pair_status: .none),
+            startedWeightDays: startedDays,
+            startedWeightPending: startedPending
+        )
+        XCTAssertEqual(inputData151.snapshot.profile.weightKg, 60)
+    }
+
+    @MainActor
+    func testケース152_プロフィール取得中に体重が変わらないときサーバーの現在体重を反映することを確認する() {
+        let inputData152 = AppModel()
+        inputData152.snapshot.profile.weightKg = 60
+        inputData152.applyMeKeepingWeight(
+            Me(user_id: "usr_1", profile_registered: true, current_weight_kg: 58, pair_status: .none),
+            startedWeightDays: inputData152.weightDayGeneration,
+            startedWeightPending: inputData152.pendingWeightDays
+        )
+        XCTAssertEqual(inputData152.snapshot.profile.weightKg, 58)
+    }
+
+    @MainActor
+    func testケース153_ホーム取得中にコースを選んだとき表示中の旅を戻さないことを確認する() {
+        let inputData153 = AppModel()
+        inputData153.homeScreen = HomeScreenData(
+            myName: "みお",
+            partnerName: "あかり",
+            myGender: .female,
+            partnerGender: .male,
+            myStage: 1,
+            partnerStage: 1,
+            myColorHex: 0x3A668C,
+            partnerColorHex: 0xC25934,
+            myWeightChangeKg: 0,
+            partnerWeightChangeKg: 0,
+            myDistanceKm: 1,
+            partnerDistanceKm: 1,
+            listMyWeightSeries: [],
+            listPartnerWeightSeries: [],
+            listMyDistanceSeries: [],
+            listPartnerDistanceSeries: [],
+            listSeriesDates: [],
+            hasPartner: true,
+            journeyCourseID: JourneyCourseID.kanto.rawValue,
+            journeyMyKm: 3,
+            journeyPartnerKm: 2
+        )
+        let started = inputData153.courseFetchID
+        inputData153.applyCourseSelection(.japan, displayed: true)
+        var remote = inputData153.homeScreen!
+        remote.journeyCourseID = JourneyCourseID.kanto.rawValue
+        remote.journeyMyKm = 1
+        remote.journeyPartnerKm = 1
+        let kept = inputData153.homeScreenKeepingJourney(remote, startedSelection: started)
+        XCTAssertEqual(kept.journeyCourseID, JourneyCourseID.japan.rawValue)
+        XCTAssertEqual(kept.journeyMyKm, inputData153.homeScreen?.journeyMyKm)
+        XCTAssertEqual(kept.journeyPartnerKm, inputData153.homeScreen?.journeyPartnerKm)
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")

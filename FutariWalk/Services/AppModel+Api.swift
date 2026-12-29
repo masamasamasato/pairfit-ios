@@ -199,18 +199,32 @@ extension AppModel {
         let editID = profileEditID
         let startedWeightDays = weightDayGeneration
         let startedWeightPending = pendingWeightDays
-        let localWeightKg = snapshot.profile.weightKg
         do {
             let me = try await api.getMe()
             guard acceptsRemoteFetch(generation) else { return }
             guard profileEditID == editID, profileSavePending == 0 else { return }
-            ApiScreenMapper.applyMe(me, to: &snapshot)
-            if weightDayGeneration != startedWeightDays || pendingWeightDays != startedWeightPending || !pendingWeightDays.isEmpty {
-                snapshot.profile.weightKg = localWeightKg
-            }
+            applyMeKeepingWeight(
+                me,
+                startedWeightDays: startedWeightDays,
+                startedWeightPending: startedWeightPending
+            )
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
             handleMeFailure(error)
+        }
+    }
+
+    func applyMeKeepingWeight(
+        _ me: Me,
+        startedWeightDays: [String: Int],
+        startedWeightPending: [String: Int]
+    ) {
+        let localWeightKg = snapshot.profile.weightKg
+        ApiScreenMapper.applyMe(me, to: &snapshot)
+        if weightDayGeneration != startedWeightDays
+            || pendingWeightDays != startedWeightPending
+            || !pendingWeightDays.isEmpty {
+            snapshot.profile.weightKg = localWeightKg
         }
     }
 

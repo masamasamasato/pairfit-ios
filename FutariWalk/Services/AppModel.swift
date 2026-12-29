@@ -135,9 +135,13 @@ final class AppModel: ObservableObject {
         }
         homeLoadID += 1
         let loadID = homeLoadID
+        let selectionID = courseFetchID
         do {
             let summary = try await api.getHomeSummary(period: period)
-            applyHomeScreen(HomeSummaryMapper.map(summary), loadID: loadID)
+            applyHomeScreen(
+                homeScreenKeepingJourney(HomeSummaryMapper.map(summary), startedSelection: selectionID),
+                loadID: loadID
+            )
         } catch {
             applyHomeScreen(nil, loadID: loadID)
         }
@@ -146,6 +150,15 @@ final class AppModel: ObservableObject {
     func applyHomeScreen(_ screen: HomeScreenData?, loadID: Int) {
         guard loadID == homeLoadID else { return }
         homeScreen = screen
+    }
+
+    func homeScreenKeepingJourney(_ screen: HomeScreenData, startedSelection: Int) -> HomeScreenData {
+        guard courseFetchID != startedSelection, let current = homeScreen else { return screen }
+        var kept = screen
+        kept.journeyCourseID = current.journeyCourseID
+        kept.journeyMyKm = current.journeyMyKm
+        kept.journeyPartnerKm = current.journeyPartnerKm
+        return kept
     }
 
     func beginHomeLoad() -> Int {
