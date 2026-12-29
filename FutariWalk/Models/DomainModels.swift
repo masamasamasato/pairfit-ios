@@ -393,12 +393,16 @@ struct FavoriteSpot: Codable, Equatable, Identifiable {
 
     func photoFileNames(matching keys: [String], fallback: [String]) -> [String] {
         guard !keys.isEmpty else { return fallback }
-        return keys.enumerated().map { index, key in
+        var names = keys.enumerated().map { index, key in
             if let found = photoKeys.firstIndex(of: key), photoFileNames.indices.contains(found) {
                 return photoFileNames[found]
             }
             return fallback.indices.contains(index) ? fallback[index] : key
         }
+        for name in fallback where !names.contains(name) && !SpotPhotoStore.isRemote(name) {
+            names.append(name)
+        }
+        return names
     }
 }
 

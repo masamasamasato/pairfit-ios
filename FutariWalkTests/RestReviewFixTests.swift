@@ -1259,6 +1259,42 @@ final class RestReviewFixTests: XCTestCase {
         XCTAssertEqual(inputData134.snapshot.weightLogs.first?.weightKg, 61)
     }
 
+    @MainActor
+    func testケース136_作成中に消した散歩の削除失敗ではサーバーID付きで基準距離を戻すことを確認する() {
+        let inputData136 = AppModel()
+        inputData136.snapshot.routes = []
+        inputData136.snapshot.journey = .empty
+        inputData136.snapshot.journey.distancesKm["kanto"] = 2
+        inputData136.snapshot.journey.reset(.kanto, unsyncedKm: 2)
+        let route = WalkRoute(
+            name: "朝",
+            startedAt: Date().addingTimeInterval(-60),
+            points: [],
+            distanceKm: 2,
+            appliedJourneyCourseID: .kanto,
+            appliedJourneyCourseIDs: [.kanto]
+        )
+        inputData136.restoreWalkAfterDeleteFailure(route, walkId: "wlk_new")
+        XCTAssertEqual(inputData136.snapshot.routes.first?.remoteID, "wlk_new")
+        XCTAssertEqual(inputData136.snapshot.journey.resetBaselineKm["kanto"] ?? -1, 2, accuracy: 0.001)
+        XCTAssertEqual(inputData136.snapshot.journey.displayedDistance(serverKm: 2, courseID: "kanto"), 0, accuracy: 0.001)
+    }
+
+    func testケース137_既存写真を残して追加したローカル写真は保存後も残ることを確認する() {
+        let spot = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.0, longitude: 139.0),
+            photoFileNames: ["https://example.com/a.jpg"],
+            photoKeys: ["spots/a.jpg"]
+        )
+        let names = spot.photoFileNames(
+            matching: ["spots/a.jpg"],
+            fallback: ["https://example.com/a.jpg", "local.jpg"]
+        )
+        XCTAssertEqual(names, ["https://example.com/a.jpg", "local.jpg"])
+    }
+
     func testケース135_衝突したサーバーIDの端末IDは再計算しても同じであることを確認する() {
         let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
         let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")

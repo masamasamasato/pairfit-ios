@@ -490,8 +490,8 @@ final class AppModel: ObservableObject {
         }
         guard !snapshot.routes.contains(where: { $0.id == route.id }) else { return }
         snapshot.routes.insert(restored, at: 0)
-        snapshot.journey.noteRestoredWalk(route)
-        snapshot.journey.releaseHeldWalkForHealthKit(route)
+        snapshot.journey.noteRestoredWalk(restored)
+        snapshot.journey.releaseHeldWalkForHealthKit(restored)
         let courseIDs = route.appliedJourneyCourseIDs.isEmpty
             ? [route.appliedJourneyCourseID].compactMap { $0 }
             : route.appliedJourneyCourseIDs
