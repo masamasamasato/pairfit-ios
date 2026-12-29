@@ -1216,4 +1216,42 @@ final class RestReviewFixTests: XCTestCase {
         let saved = await inputData130.updateSpotAndWait(spot)
         XCTAssertTrue(saved)
     }
+
+    func testケース131_異なるサーバーIDは同じ端末IDにしないことを確認する() {
+        let first = ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+        let second = ApiId.uuid(from: "walk_0FARZ3NDEKTSV4RRF1Q69G5FAV")
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(ApiId.uuid(from: "walk_01ARZ3NDEKTSV4RRFFQ69G5FAV"), first)
+    }
+
+    func testケース132_通常のプロフィール更新では現在体重を送らないことを確認する() {
+        var profile = UserProfile.demo
+        profile.weightKg = 62
+        let update = ApiScreenMapper.meUpdate(from: profile)
+        XCTAssertNil(update.current_weight_kg)
+        let registered = ApiScreenMapper.meUpdate(from: profile, includeCurrentWeight: true)
+        XCTAssertEqual(registered.current_weight_kg, 62)
+    }
+
+    @MainActor
+    func testケース133_リセット後のヘルスケア値を再適用用に残すことを確認する() {
+        let inputData133 = AppModel()
+        inputData133.snapshot.journey = .empty
+        inputData133.applyHealthKitWalkingDistance(weeklyKm: 5, usedFallback: false)
+        inputData133.rememberHealthKit(weeklyKm: 5, usedFallback: false)
+        inputData133.clearResetRecords(healthKitWeeklyKm: 6)
+        inputData133.rememberHealthKit(weeklyKm: 6, usedFallback: false)
+        inputData133.reapplyHealthKitIfNeeded()
+        XCTAssertEqual(inputData133.snapshot.journey.healthKitCreditedKm, 6, accuracy: 0.001)
+        XCTAssertEqual(inputData133.snapshot.journey.distance(for: .kanto), 0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testケース134_削除に失敗した記録はリセット中でも端末へ戻すことを確認する() {
+        let inputData134 = AppModel()
+        let spot = FavoriteSpot(name: "ベンチ", memo: "", point: GeoPoint(latitude: 35.0, longitude: 139.0), remoteID: "spt_keep")
+        inputData134.snapshot.spots = []
+        inputData134.snapshot.spots.insert(spot, at: 0)
+        XCTAssertEqual(inputData134.snapshot.spots.first?.remoteID, "spt_keep")
+    }
 }

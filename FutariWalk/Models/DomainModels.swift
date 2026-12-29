@@ -515,6 +515,7 @@ struct CoupleSnapshot: Codable, Equatable {
     var usedHealthKitFallback: Bool
     var journey: JourneyState
     var hasCompletedOnboarding: Bool
+    var remoteUUIDs: [String: String]
 
     init(
         profile: UserProfile,
@@ -528,7 +529,8 @@ struct CoupleSnapshot: Codable, Equatable {
         myLifetimeDistanceKm: Double? = nil,
         usedHealthKitFallback: Bool,
         journey: JourneyState = .empty,
-        hasCompletedOnboarding: Bool = true
+        hasCompletedOnboarding: Bool = true,
+        remoteUUIDs: [String: String] = [:]
     ) {
         self.profile = profile
         self.partner = partner
@@ -542,12 +544,13 @@ struct CoupleSnapshot: Codable, Equatable {
         self.usedHealthKitFallback = usedHealthKitFallback
         self.journey = journey
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.remoteUUIDs = remoteUUIDs
     }
 
     enum CodingKeys: String, CodingKey {
         case profile, partner, weightLogs, stamps, routes, spots
         case myWeeklyDistanceKm, myMonthlyDistanceKm, myLifetimeDistanceKm
-        case usedHealthKitFallback, journey, hasCompletedOnboarding
+        case usedHealthKitFallback, journey, hasCompletedOnboarding, remoteUUIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -564,6 +567,7 @@ struct CoupleSnapshot: Codable, Equatable {
         usedHealthKitFallback = try container.decode(Bool.self, forKey: .usedHealthKitFallback)
         journey = try container.decodeIfPresent(JourneyState.self, forKey: .journey) ?? .empty
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
+        remoteUUIDs = try container.decodeIfPresent([String: String].self, forKey: .remoteUUIDs) ?? [:]
     }
 
     static let demo: CoupleSnapshot = {

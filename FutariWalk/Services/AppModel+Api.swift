@@ -17,9 +17,9 @@ extension AppModel {
         await loadTravel()
     }
 
-    func saveProfile() {
+    func saveProfile(includeCurrentWeight: Bool = false) {
         profileEditID += 1
-        let body = ApiScreenMapper.meUpdate(from: snapshot.profile)
+        let body = ApiScreenMapper.meUpdate(from: snapshot.profile, includeCurrentWeight: includeCurrentWeight)
         let previous = profileSaveTask
         profileSaveTask = Task {
             await previous?.value

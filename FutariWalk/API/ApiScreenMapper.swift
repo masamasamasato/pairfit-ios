@@ -2,7 +2,33 @@ import Foundation
 import PairFitAPI
 
 enum ApiId {
+    private static var byRemote: [String: UUID] = [:]
+    private static var byUUID: [UUID: String] = [:]
+
     static func uuid(from raw: String) -> UUID {
+        if let existing = byRemote[raw] { return existing }
+        var candidate = legacyUUID(from: raw)
+        if let owner = byUUID[candidate], owner != raw {
+            candidate = UUID()
+        }
+        byRemote[raw] = candidate
+        byUUID[candidate] = raw
+        return candidate
+    }
+
+    static func restore(_ map: [String: String]) {
+        for (remote, raw) in map {
+            guard let id = UUID(uuidString: raw) else { continue }
+            byRemote[remote] = id
+            byUUID[id] = remote
+        }
+    }
+
+    static func exported() -> [String: String] {
+        byRemote.mapValues(\.uuidString)
+    }
+
+    private static func legacyUUID(from raw: String) -> UUID {
         var listByte = [UInt8](repeating: 0, count: ApiConst.uuidByteCount)
         for (index, byte) in raw.utf8.enumerated() {
             listByte[index % ApiConst.uuidByteCount] ^= byte
@@ -296,14 +322,14 @@ enum ApiScreenMapper {
         }
     }
 
-    static func meUpdate(from profile: UserProfile) -> MeUpdate {
+    static func meUpdate(from profile: UserProfile, includeCurrentWeight: Bool = false) -> MeUpdate {
         MeUpdate(
             name: profile.resolvedDisplayName,
             gender: apiGender(profile.gender),
             height_cm: profile.heightCm,
             color_code: colorCode(profile.imageColor),
             area: profile.residence.administrativeArea,
-            current_weight_kg: profile.weightKg,
+            current_weight_kg: includeCurrentWeight ? profile.weightKg : nil,
             target_weight_kg: profile.targetWeightKg
         )
     }

@@ -88,6 +88,7 @@ final class AppModel: ObservableObject {
     func bootstrap() async {
         do {
             snapshot = try await sync.loadSnapshot()
+            ApiId.restore(snapshot.remoteUUIDs)
             keepsStoredSnapshot = false
         } catch {
             keepsStoredSnapshot = true
@@ -175,11 +176,12 @@ final class AppModel: ObservableObject {
         snapshot.weightLogs = [WeightLog(weightKg: snapshot.profile.weightKg)]
         snapshot.hasCompletedOnboarding = true
         selectedTab = .home
-        saveProfile()
+        saveProfile(includeCurrentWeight: true)
     }
 
     func persist() async {
         if keepsStoredSnapshot { return }
+        snapshot.remoteUUIDs = ApiId.exported()
         do {
             try await sync.saveSnapshot(snapshot)
         } catch {
@@ -640,6 +642,11 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func rememberHealthKit(weeklyKm: Double, usedFallback: Bool) {
+        lastHealthWeeklyKm = weeklyKm
+        lastHealthFallback = usedFallback
+    }
+
     func reapplyHealthKitIfNeeded() {
         guard let weeklyKm = lastHealthWeeklyKm else { return }
         applyHealthKitWalkingDistance(weeklyKm: weeklyKm, usedFallback: lastHealthFallback)
@@ -679,6 +686,7 @@ final class AppModel: ObservableObject {
             _ = try await api.resetMyData()
             let health = await healthKit.weeklyWalkingDistanceKm()
             clearResetRecords(healthKitWeeklyKm: health.km)
+            rememberHealthKit(weeklyKm: health.km, usedFallback: health.usedFallback)
             snapshot.myWeeklyDistanceKm = health.km
             snapshot.usedHealthKitFallback = health.usedFallback
             commitReset()
