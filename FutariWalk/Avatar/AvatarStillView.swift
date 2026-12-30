@@ -62,7 +62,7 @@ final class AvatarStillImageCache {
         stage: AvatarStage
     ) async {
         await load(index: currentIndex, gender: gender, stage: stage)
-        guard canAdvance else { return }
+        guard canAdvance, !Task.isCancelled else { return }
         await loadRequired(
             canAdvance: true,
             currentIndex: currentIndex,
@@ -78,6 +78,7 @@ final class AvatarStillImageCache {
         stage: AvatarStage
     ) async {
         for index in AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: currentIndex) {
+            guard !Task.isCancelled else { return }
             await load(index: index, gender: gender, stage: stage)
         }
     }
@@ -180,12 +181,7 @@ struct AvatarStillView: View {
         }
         let cache = imageCache
         let startedKey = identityKey
-        await cache.prepareForDisplay(
-            canAdvance: canAdvance,
-            currentIndex: currentIndex,
-            gender: gender,
-            stage: stage
-        )
+        await cache.load(index: currentIndex, gender: gender, stage: stage)
         guard AvatarPlaybackConst.shouldApplyDecodedImage(
             startedKey: startedKey,
             currentKey: identityKey,
@@ -195,6 +191,17 @@ struct AvatarStillView: View {
         topImage = nil
         topOpacity = 0
         guard !Task.isCancelled, canAdvance else { return }
+        await cache.loadRequired(
+            canAdvance: true,
+            currentIndex: currentIndex,
+            gender: gender,
+            stage: stage
+        )
+        guard AvatarPlaybackConst.shouldApplyDecodedImage(
+            startedKey: startedKey,
+            currentKey: identityKey,
+            isCancelled: Task.isCancelled
+        ), cache === imageCache, canAdvance else { return }
 
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: nanoseconds(AvatarPlaybackConst.holdDuration))

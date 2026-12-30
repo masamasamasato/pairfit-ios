@@ -194,6 +194,28 @@ final class AvatarStillTests: XCTestCase {
         XCTAssertEqual(loaded, Array(0..<AvatarPlaybackConst.variantCount))
     }
 
+    @MainActor
+    func testPreloadStopsWhenCancelled() async {
+        let spy = AvatarImageLoaderSpy(delayNanoseconds: 20_000_000)
+        let cache = AvatarStillImageCache { gender, stage, index in
+            await spy.load(gender: gender, stage: stage, index: index)
+        }
+        let task = Task { @MainActor in
+            await cache.prepareForDisplay(
+                canAdvance: true,
+                currentIndex: 0,
+                gender: .female,
+                stage: .stage7
+            )
+        }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        task.cancel()
+        await task.value
+        let loaded = await spy.indexes
+        XCTAssertFalse(loaded.isEmpty)
+        XCTAssertLessThan(loaded.count, AvatarPlaybackConst.variantCount, "キャンセル後は残りの先読みを続けない")
+    }
+
     func testPlaybackTimingConstants() {
         XCTAssertEqual(AvatarPlaybackConst.holdDuration, 2.2, accuracy: 0.0001)
         XCTAssertEqual(AvatarPlaybackConst.fadeDuration, 0.5, accuracy: 0.0001)
@@ -337,9 +359,17 @@ final class AvatarStillTests: XCTestCase {
 
 private actor AvatarImageLoaderSpy {
     private(set) var indexes: [Int] = []
+    private let delayNanoseconds: UInt64
 
-    func load(gender: Gender, stage: AvatarStage, index: Int) -> UIImage? {
+    init(delayNanoseconds: UInt64 = 0) {
+        self.delayNanoseconds = delayNanoseconds
+    }
+
+    func load(gender: Gender, stage: AvatarStage, index: Int) async -> UIImage? {
         indexes.append(index)
+        if delayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: delayNanoseconds)
+        }
         return UIImage()
     }
 }
