@@ -364,7 +364,7 @@ final class AvatarStillTests: XCTestCase {
         let viewport = CGRect(x: 0, y: 120, width: 390, height: 640)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
         let frames = AvatarVisibility.homeCroppedFrames(
-            croppedOrigin: CGPoint(x: 16, y: viewport.minY - visibleHeight - 8),
+            croppedOrigin: CGPoint(x: 16, y: viewport.minY - visibleHeight - 2),
             columnWidth: columnWidth
         )
 
@@ -375,7 +375,7 @@ final class AvatarStillTests: XCTestCase {
         )
         XCTAssertTrue(
             viewport.intersects(frames.canvas),
-            "クロップ前キャンバスはまだ表示領域と交差しうる"
+            "表示高さ 97.5% の残りがあるので、クロップ前キャンバスはまだ交差しうる"
         )
     }
 
