@@ -21,8 +21,8 @@ struct ProfileView: View {
     @State private var sheetDetent: ProfileSheetDetent = .peek
     @State private var dragTranslation: CGFloat = 0
 
-    private var avatarStage: AvatarVideoStage {
-        AvatarVideoStage.stage(forBMI: model.snapshot.profile.bmi)
+    private var avatarStage: AvatarStage {
+        AvatarStage.stage(forBMI: model.snapshot.profile.bmi)
     }
 
     var body: some View {
@@ -100,7 +100,7 @@ struct ProfileView: View {
     }
 
     private func avatarStageView(side: CGFloat, stageWidth: CGFloat, progress: CGFloat) -> some View {
-        AvatarLoopView(gender: model.snapshot.profile.gender, stage: avatarStage)
+        AvatarStillView(gender: model.snapshot.profile.gender, stage: avatarStage)
             .frame(width: side, height: side)
             .frame(width: stageWidth, height: side)
             .clipped()

@@ -4,7 +4,7 @@ struct WelcomeView: View {
     var onStart: () -> Void
     var onInvite: () -> Void
 
-    private let welcomeStage = AvatarVideoStage.stage7
+    private let welcomeStage = AvatarStage.stage7
 
     var body: some View {
         VStack(spacing: 0) {
@@ -80,7 +80,7 @@ struct WelcomeView: View {
     private func welcomeAvatar(gender: Gender, side: CGFloat, id: String) -> some View {
         let canvas = HomePairLayout.figureCanvasSide(columnWidth: side)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: side)
-        return AvatarLoopView(gender: gender, stage: welcomeStage)
+        return AvatarStillView(gender: gender, stage: welcomeStage)
             .frame(width: canvas, height: canvas)
             .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
             .frame(width: side, height: visibleHeight, alignment: .top)

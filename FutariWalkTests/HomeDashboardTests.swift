@@ -108,7 +108,7 @@ final class HomeDashboardTests: XCTestCase {
         XCTAssertGreaterThan(canvas, side)
         XCTAssertGreaterThan(visibleHeight, 185)
         XCTAssertLessThan(visibleHeight, canvas)
-        XCTAssertEqual(AvatarVideoStage.stage7.pairStageLabel, "ステージ 7 / 10")
+        XCTAssertEqual(AvatarStage.stage7.pairStageLabel, "ステージ 7 / 10")
     }
 
     func testBattleSegmentTitlesAndLeadCopy() {

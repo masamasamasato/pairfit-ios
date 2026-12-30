@@ -5,11 +5,11 @@ struct HomeView: View {
     @State private var battleMode: HomeBattleMode = .weight
     @State private var battlePeriod: HomeBattlePeriod = .week
 
-    private var myAvatarStage: AvatarVideoStage {
-        if let stage = model.homeScreen?.myStage, let mapped = AvatarVideoStage(rawValue: stage) {
+    private var myAvatarStage: AvatarStage {
+        if let stage = model.homeScreen?.myStage, let mapped = AvatarStage(rawValue: stage) {
             return mapped
         }
-        return AvatarVideoStage.stage(forBMI: model.snapshot.profile.bmi)
+        return AvatarStage.stage(forBMI: model.snapshot.profile.bmi)
     }
 
     private var partnerAvatarGender: Gender {
@@ -31,11 +31,11 @@ struct HomeView: View {
         model.homeScreen?.myGender ?? model.snapshot.profile.gender
     }
 
-    private var partnerAvatarStage: AvatarVideoStage {
-        if let stage = model.homeScreen?.partnerStage, let mapped = AvatarVideoStage(rawValue: stage) {
+    private var partnerAvatarStage: AvatarStage {
+        if let stage = model.homeScreen?.partnerStage, let mapped = AvatarStage(rawValue: stage) {
             return mapped
         }
-        return AvatarVideoStage.stage(forBMI: model.snapshot.partner.bmi)
+        return AvatarStage.stage(forBMI: model.snapshot.partner.bmi)
     }
 
     private var periodChange: WeeklyWeightComparison {
@@ -197,7 +197,7 @@ struct HomeView: View {
 
     private func avatarColumn(
         gender: Gender,
-        stage: AvatarVideoStage,
+        stage: AvatarStage,
         name: String,
         color: Color,
         side: CGFloat,
@@ -236,10 +236,10 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func homeAvatarFigure(gender: Gender, stage: AvatarVideoStage, columnWidth: CGFloat) -> some View {
+    private func homeAvatarFigure(gender: Gender, stage: AvatarStage, columnWidth: CGFloat) -> some View {
         let canvas = HomePairLayout.figureCanvasSide(columnWidth: columnWidth)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
-        return AvatarLoopView(gender: gender, stage: stage)
+        return AvatarStillView(gender: gender, stage: stage)
             .frame(width: canvas, height: canvas)
             .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
             .frame(width: columnWidth, height: visibleHeight, alignment: .top)
