@@ -34,7 +34,7 @@ enum AvatarVisibility {
     }
 }
 
-/// 止め絵の線画アバター。まばたきと、ごく小さな呼吸・揺れだけを付ける。
+/// 服・ポーズ違いの静止画をクロスフェードで切り替えるアバター。
 struct AvatarStillView: View {
     var gender: Gender
     var stage: AvatarStage
@@ -44,78 +44,114 @@ struct AvatarStillView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var isOnScreen = false
-    @State private var eyesClosed = false
+    @State private var images: [UIImage?] = Array(repeating: nil, count: AvatarPlaybackConst.variantCount)
+    @State private var bottomImage: UIImage?
+    @State private var topImage: UIImage?
+    @State private var topOpacity = 0.0
+    @State private var currentIndex = 0
+    @State private var loadedKey = ""
 
-    private var isActive: Bool {
-        isVisible && isOnScreen && scenePhase == .active
+    private var identityKey: String {
+        "\(gender.rawValue)-\(stage.rawValue)"
+    }
+
+    private var canAdvance: Bool {
+        AvatarPlaybackConst.shouldAdvance(
+            reduceMotion: reduceMotion,
+            isVisible: isVisible,
+            isOnScreen: isOnScreen,
+            isSceneActive: scenePhase == .active
+        )
+    }
+
+    private var playbackID: String {
+        "\(identityKey)-\(canAdvance)"
     }
 
     var body: some View {
-        TimelineView(
-            .animation(
-                minimumInterval: 1.0 / 30.0,
-                paused: !isActive || reduceMotion
-            )
-        ) { timeline in
-            let pose = AvatarMotion.pose(
-                gender: gender,
-                time: timeline.date.timeIntervalSinceReferenceDate,
-                reduceMotion: reduceMotion || !isActive
-            )
-            avatarImage
-                .offset(y: pose.offsetY)
-                .rotationEffect(.degrees(pose.rotationDegrees), anchor: .bottom)
+        ZStack {
+            avatarImage(bottomImage)
+            avatarImage(topImage)
+                .opacity(topOpacity)
         }
-        .background(Color.white)
-        .task(id: isActive) {
-            await runBlinkLoop()
+        .task(id: playbackID) {
+            await runPlayback()
         }
         .onAppear { isOnScreen = true }
-        .onDisappear {
-            isOnScreen = false
-            eyesClosed = false
-        }
+        .onDisappear { isOnScreen = false }
         .accessibilityIdentifier("avatar_canvas")
     }
 
     @ViewBuilder
-    private var avatarImage: some View {
-        if let image = AvatarCatalog.image(for: gender, stage: stage, blinking: eyesClosed) {
+    private func avatarImage(_ image: UIImage?) -> some View {
+        if let image {
             Image(uiImage: image)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-        } else {
-            Color.white
         }
     }
 
     @MainActor
-    private func runBlinkLoop() async {
-        eyesClosed = false
-        guard isActive else { return }
-        var rng = SystemRandomNumberGenerator()
+    private func runPlayback() async {
+        if loadedKey != identityKey {
+            images = Array(repeating: nil, count: AvatarPlaybackConst.variantCount)
+            currentIndex = 0
+            bottomImage = nil
+            topImage = nil
+            topOpacity = 0
+            loadedKey = identityKey
+        }
+        await loadVariant(at: currentIndex)
+        bottomImage = images[currentIndex]
+        topImage = nil
+        topOpacity = 0
+        await preloadRemaining()
+        guard canAdvance else { return }
+
         while !Task.isCancelled {
-            let wait = AvatarMotion.nextBlinkInterval(using: &rng)
-            try? await Task.sleep(nanoseconds: nanoseconds(wait))
-            guard !Task.isCancelled, isActive else { return }
-            await blinkOnce()
-            if AvatarMotion.shouldDoubleBlink(using: &rng) {
-                let gap = AvatarMotion.doubleBlinkDelay - AvatarMotion.blinkDuration
-                if gap > 0 {
-                    try? await Task.sleep(nanoseconds: nanoseconds(gap))
-                }
-                guard !Task.isCancelled, isActive else { return }
-                await blinkOnce()
+            try? await Task.sleep(nanoseconds: nanoseconds(AvatarPlaybackConst.holdDuration))
+            guard !Task.isCancelled, canAdvance else { return }
+
+            let next = AvatarPlaybackConst.nextIndex(after: currentIndex)
+            await loadVariant(at: next)
+            guard !Task.isCancelled, canAdvance, let nextImage = images[next] else { return }
+
+            topImage = nextImage
+            topOpacity = 0
+            withAnimation(.linear(duration: AvatarPlaybackConst.fadeDuration)) {
+                topOpacity = 1
             }
+            try? await Task.sleep(nanoseconds: nanoseconds(AvatarPlaybackConst.fadeDuration))
+            guard !Task.isCancelled else { return }
+
+            bottomImage = nextImage
+            topImage = nil
+            topOpacity = 0
+            currentIndex = next
         }
     }
 
     @MainActor
-    private func blinkOnce() async {
-        eyesClosed = true
-        try? await Task.sleep(nanoseconds: nanoseconds(AvatarMotion.blinkDuration))
-        eyesClosed = false
+    private func preloadRemaining() async {
+        for index in 0..<AvatarPlaybackConst.variantCount where images[index] == nil {
+            await loadVariant(at: index)
+            if Task.isCancelled { return }
+        }
+    }
+
+    @MainActor
+    private func loadVariant(at index: Int) async {
+        guard images[index] == nil else { return }
+        let gender = gender
+        let stage = stage
+        let loaded = await Task.detached(priority: .userInitiated) {
+            AvatarCatalog.image(for: gender, stage: stage, index: index)
+        }.value
+        images[index] = loaded
+        if index == currentIndex, bottomImage == nil {
+            bottomImage = loaded
+        }
     }
 
     private func nanoseconds(_ seconds: TimeInterval) -> UInt64 {
