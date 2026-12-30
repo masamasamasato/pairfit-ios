@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 /// プロフィール用 2D アバターの Stage。
-/// Stage 1 = 最もぽっちゃり（BMI 高め）〜 Stage 10 = 最もスリム（BMI 低め）。
+/// バックエンドと同じく、Stage 1 = BMI 18.5 未満、Stage 10 = BMI 35 以上。
 enum AvatarStage: Int, CaseIterable, Identifiable, Equatable {
     case stage1 = 1
     case stage2 = 2
@@ -24,46 +24,47 @@ enum AvatarStage: Int, CaseIterable, Identifiable, Equatable {
 
     var title: String {
         switch self {
-        case .stage1: return "ステージ1 ぽっちゃり"
+        case .stage1: return "ステージ1 スリム"
         case .stage2: return "ステージ2"
         case .stage3: return "ステージ3"
         case .stage4: return "ステージ4"
         case .stage5: return "ステージ5"
-        case .stage6: return "ステージ6 標準"
+        case .stage6: return "ステージ6"
         case .stage7: return "ステージ7"
         case .stage8: return "ステージ8"
         case .stage9: return "ステージ9"
-        case .stage10: return "ステージ10 スリム"
+        case .stage10: return "ステージ10 ぽっちゃり"
         }
     }
 
-    /// Stage 1: BMI >= 32.0
-    /// Stage 2: 30.0 <= BMI < 32.0
-    /// Stage 3: 28.0 <= BMI < 30.0
-    /// Stage 4: 26.5 <= BMI < 28.0
-    /// Stage 5: 25.0 <= BMI < 26.5
-    /// Stage 6: 23.5 <= BMI < 25.0
-    /// Stage 7: 22.0 <= BMI < 23.5
-    /// Stage 8: 20.5 <= BMI < 22.0
-    /// Stage 9: 19.0 <= BMI < 20.5
-    /// Stage 10: BMI < 19.0
+    /// バックエンドの下限 BMI。[0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
+    /// Stage 1: BMI < 18.5
+    /// Stage 7: 27.5 <= BMI < 30
+    /// Stage 10: BMI >= 35
+    static let bmiLowerBounds: [Double] = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
+
     static func stage(forBMI bmi: Double) -> AvatarStage {
-        switch bmi {
-        case 32.0...: return .stage1
-        case 30.0..<32.0: return .stage2
-        case 28.0..<30.0: return .stage3
-        case 26.5..<28.0: return .stage4
-        case 25.0..<26.5: return .stage5
-        case 23.5..<25.0: return .stage6
-        case 22.0..<23.5: return .stage7
-        case 20.5..<22.0: return .stage8
-        case 19.0..<20.5: return .stage9
-        default: return .stage10
-        }
+        let count = bmiLowerBounds.filter { bmi >= $0 }.count
+        return AvatarStage(rawValue: max(1, count)) ?? .stage1
     }
+
+    /// 絵は Stage 1 がぽっちゃり、Stage 10 がスリムなので、バックエンドの番号とは逆に読む。
+    var artworkStage: Int { 11 - rawValue }
 
     static func stage(weightKg: Double, heightCm: Double) -> AvatarStage {
         stage(forBMI: BMICalculator.bmi(weightKg: weightKg, heightCm: heightCm))
+    }
+
+    /// 今の体型。比較期間やホーム集計のステージでは変えない。
+    static func currentBodyStage(bmi: Double) -> AvatarStage {
+        stage(forBMI: bmi)
+    }
+
+    /// ホームの自分ステージ。期間ごとの集計値は使わず、プロフィールと同じ BMI から決める。
+    static func homeSelfStage(period: HomeBattlePeriod, summaryStage: Int?, bmi: Double) -> AvatarStage {
+        _ = period
+        _ = summaryStage
+        return currentBodyStage(bmi: bmi)
     }
 }
 
@@ -71,7 +72,7 @@ enum AvatarCatalog {
     static func resourceName(for gender: Gender, stage: AvatarStage, index: Int) -> String {
         let scene = AvatarPlaybackConst.scenes[index]
         let number = String(format: "%02d", index + 1)
-        return "\(number)_\(gender.avatarGender.rawValue)_stage\(stage.rawValue)_\(scene)"
+        return "\(number)_\(gender.avatarGender.rawValue)_stage\(stage.artworkStage)_\(scene)"
     }
 
     static func resourceNames(for gender: Gender, stage: AvatarStage) -> [String] {

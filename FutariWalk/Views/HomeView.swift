@@ -6,10 +6,11 @@ struct HomeView: View {
     @State private var battlePeriod: HomeBattlePeriod = .week
 
     private var myAvatarStage: AvatarStage {
-        if let stage = model.homeScreen?.myStage, let mapped = AvatarStage(rawValue: stage) {
-            return mapped
-        }
-        return AvatarStage.stage(forBMI: model.snapshot.profile.bmi)
+        AvatarStage.homeSelfStage(
+            period: battlePeriod,
+            summaryStage: model.homeScreen?.myStage,
+            bmi: model.snapshot.profile.bmi
+        )
     }
 
     private var partnerAvatarGender: Gender {
