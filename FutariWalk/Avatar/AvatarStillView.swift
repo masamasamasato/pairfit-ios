@@ -66,7 +66,25 @@ final class AvatarStillImageCache {
         stage: AvatarStage
     ) async {
         await load(index: currentIndex, gender: gender, stage: stage)
-        guard canAdvance, !Task.isCancelled else { return }
+        await continueAfterCurrentImage(
+            canAdvance: canAdvance,
+            currentIndex: currentIndex,
+            gender: gender,
+            stage: stage
+        )
+    }
+
+    /// 現在画像を出したあと、再生中だけ次の2枚を先読みする。停止中は現在の1枚以外を解放する。
+    func continueAfterCurrentImage(
+        canAdvance: Bool,
+        currentIndex: Int,
+        gender: Gender,
+        stage: AvatarStage
+    ) async {
+        guard canAdvance, !Task.isCancelled else {
+            releaseImages(outside: [currentIndex], gender: gender, stage: stage)
+            return
+        }
         await loadRequired(
             canAdvance: true,
             currentIndex: currentIndex,
@@ -221,12 +239,9 @@ struct AvatarStillView: View {
         bottomImage = cache.images[currentIndex]
         topImage = nil
         topOpacity = 0
-        guard !Task.isCancelled, canAdvance else {
-            cache.releaseImages(outside: [currentIndex], gender: gender, stage: stage)
-            return
-        }
-        await cache.loadRequired(
-            canAdvance: true,
+        guard !Task.isCancelled else { return }
+        await cache.continueAfterCurrentImage(
+            canAdvance: canAdvance,
             currentIndex: currentIndex,
             gender: gender,
             stage: stage
@@ -241,6 +256,16 @@ struct AvatarStillView: View {
         }
 
         while !Task.isCancelled {
+            await cache.loadRequired(
+                canAdvance: true,
+                currentIndex: currentIndex,
+                gender: gender,
+                stage: stage
+            )
+            guard !Task.isCancelled, canAdvance, cache === imageCache else {
+                commitFadeIfNeeded(nextIndex: nil, cache: cache)
+                return
+            }
             try? await Task.sleep(nanoseconds: nanoseconds(AvatarPlaybackConst.holdDuration))
             guard !Task.isCancelled, canAdvance else {
                 commitFadeIfNeeded(nextIndex: nil, cache: cache)

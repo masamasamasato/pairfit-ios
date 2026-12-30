@@ -164,7 +164,8 @@ final class AvatarStillTests: XCTestCase {
                 isSceneActive: item.3
             )
             XCTAssertFalse(canAdvance)
-            await cache.prepareForDisplay(
+            await cache.load(index: 0, gender: .female, stage: .stage7)
+            await cache.continueAfterCurrentImage(
                 canAdvance: canAdvance,
                 currentIndex: 0,
                 gender: .female,
@@ -188,7 +189,8 @@ final class AvatarStillTests: XCTestCase {
             isSceneActive: true
         )
         XCTAssertTrue(canAdvance)
-        await cache.prepareForDisplay(
+        await cache.load(index: 0, gender: .female, stage: .stage7)
+        await cache.continueAfterCurrentImage(
             canAdvance: canAdvance,
             currentIndex: 0,
             gender: .female,
@@ -215,6 +217,38 @@ final class AvatarStillTests: XCTestCase {
             gender: .female,
             stage: .stage7
         )
+        XCTAssertNil(cache.images[0])
+        XCTAssertNotNil(cache.images[1])
+        XCTAssertNotNil(cache.images[2])
+        XCTAssertNotNil(cache.images[3])
+        XCTAssertEqual(cache.loadedCount, AvatarPlaybackConst.retainedImageLimit)
+    }
+
+    @MainActor
+    func testAdvanceRefillsTheNextTwoImages() async {
+        let spy = AvatarImageLoaderSpy()
+        let cache = AvatarStillImageCache { gender, stage, index in
+            await spy.load(gender: gender, stage: stage, index: index)
+        }
+        await cache.prepareForDisplay(
+            canAdvance: true,
+            currentIndex: 0,
+            gender: .female,
+            stage: .stage7
+        )
+        cache.releaseImages(
+            outside: AvatarPlaybackConst.indexesToLoad(canAdvance: true, currentIndex: 1),
+            gender: .female,
+            stage: .stage7
+        )
+        await cache.loadRequired(
+            canAdvance: true,
+            currentIndex: 1,
+            gender: .female,
+            stage: .stage7
+        )
+        let loaded = await spy.indexes
+        XCTAssertEqual(loaded, [0, 1, 2, 3])
         XCTAssertNil(cache.images[0])
         XCTAssertNotNil(cache.images[1])
         XCTAssertNotNil(cache.images[2])
