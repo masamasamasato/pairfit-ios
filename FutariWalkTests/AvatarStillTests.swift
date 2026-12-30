@@ -218,6 +218,46 @@ final class AvatarStillTests: XCTestCase {
         let femalePeak = AvatarMotion.pose(gender: .female, time: 3.6 / 4, reduceMotion: false)
         XCTAssertEqual(femalePeak.offsetY, 1.5, accuracy: 0.001)
     }
+
+    func testCroppedAvatarHiddenFromScrollViewportStopsPlayback() {
+        let columnWidth: CGFloat = 160
+        let viewport = CGRect(x: 0, y: 120, width: 390, height: 640)
+        let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
+        let frames = AvatarVisibility.homeCroppedFrames(
+            croppedOrigin: CGPoint(x: 16, y: viewport.minY - visibleHeight - 8),
+            columnWidth: columnWidth
+        )
+
+        XCTAssertLessThanOrEqual(frames.cropped.maxY, viewport.minY)
+        XCTAssertFalse(
+            AvatarVisibility.isPlaybackVisible(croppedFrame: frames.cropped, viewport: viewport),
+            "切り抜き後のアバターがスクロール表示領域から完全に隠れたら停止する"
+        )
+        XCTAssertTrue(
+            viewport.intersects(frames.canvas),
+            "クロップ前キャンバスはまだ表示領域と交差しうる"
+        )
+        XCTAssertTrue(
+            AvatarVisibility.isPlaybackVisible(croppedFrame: frames.canvas, viewport: viewport),
+            "クロップ前キャンバスだけで判定すると止まらない"
+        )
+    }
+
+    func testCroppedAvatarIntersectingScrollViewportKeepsPlayback() {
+        let viewport = CGRect(x: 0, y: 120, width: 390, height: 640)
+        let cropped = CGRect(x: 16, y: 140, width: 160, height: 180)
+        XCTAssertTrue(AvatarVisibility.isPlaybackVisible(croppedFrame: cropped, viewport: viewport))
+    }
+
+    func testPlaybackVisibilityRequiresPositiveIntersection() {
+        let viewport = CGRect(x: 0, y: 100, width: 390, height: 700)
+        let touching = CGRect(x: 20, y: 40, width: 160, height: 60)
+        XCTAssertEqual(touching.maxY, viewport.minY)
+        XCTAssertFalse(AvatarVisibility.isPlaybackVisible(croppedFrame: touching, viewport: viewport))
+
+        let overlapping = CGRect(x: 20, y: 40, width: 160, height: 80)
+        XCTAssertTrue(AvatarVisibility.isPlaybackVisible(croppedFrame: overlapping, viewport: viewport))
+    }
 }
 
 private struct SeededGenerator: RandomNumberGenerator {
