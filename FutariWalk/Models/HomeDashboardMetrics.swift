@@ -53,12 +53,25 @@ struct PairJourneySnapshot: Equatable {
     }
 
     func partnerGapSummary(partnerName: String) -> String {
-        String(format: "%@と %.1f km 差", ProfileIdentity.resolvedPartnerName(partnerName), gapKm)
+        let parts = partnerGapParts(partnerName: partnerName)
+        return parts.name + parts.suffix
+    }
+
+    func partnerGapParts(partnerName: String) -> (name: String, suffix: String) {
+        (
+            ProfileIdentity.resolvedPartnerName(partnerName),
+            String(format: "と %.1f km 差", gapKm)
+        )
     }
 
     /// 旅画面の差分見出し。表示名が空なら「相手との差」。
     func partnerGapTitle(partnerName: String) -> String {
-        "\(ProfileIdentity.resolvedPartnerName(partnerName))との差"
+        let parts = partnerGapTitleParts(partnerName: partnerName)
+        return parts.name + parts.suffix
+    }
+
+    func partnerGapTitleParts(partnerName: String) -> (name: String, suffix: String) {
+        (ProfileIdentity.resolvedPartnerName(partnerName), "との差")
     }
 }
 
@@ -258,15 +271,30 @@ enum HomeDashboardMetrics {
         myName: String,
         partnerName: String
     ) -> String {
-        guard let myDelta, let partnerDelta else { return "—" }
+        let parts = namedWeightLeadParts(
+            myDelta: myDelta,
+            partnerDelta: partnerDelta,
+            myName: myName,
+            partnerName: partnerName
+        )
+        return (parts.name ?? "") + parts.suffix
+    }
+
+    static func namedWeightLeadParts(
+        myDelta: Double?,
+        partnerDelta: Double?,
+        myName: String,
+        partnerName: String
+    ) -> (name: String?, suffix: String) {
+        guard let myDelta, let partnerDelta else { return (nil, "—") }
         let lead = weightLeadKg(myDelta: myDelta, partnerDelta: partnerDelta)
         if lead > 0 {
-            return String(format: "%@が %.1f kg リード", ProfileIdentity.resolvedDisplayName(myName), lead)
+            return (ProfileIdentity.resolvedDisplayName(myName), String(format: "が %.1f kg リード", lead))
         }
         if lead < 0 {
-            return String(format: "%@が %.1f kg リード", ProfileIdentity.resolvedPartnerName(partnerName), abs(lead))
+            return (ProfileIdentity.resolvedPartnerName(partnerName), String(format: "が %.1f kg リード", abs(lead)))
         }
-        return "同点"
+        return (nil, "同点")
     }
 
     /// ホームの旅チャレンジカードは、挑戦中コースの距離と現在地だけを見る。

@@ -18,6 +18,17 @@ enum ProfileIdentity {
         return trimmed.isEmpty ? fallbackDisplayName : trimmed
     }
 
+    /// 自分の名前はプロフィールを優先し、空なら home/summary の me.name、それも空なら「あなた」。
+    static func preferredSelfDisplayName(profileName: String, summaryName: String?) -> String {
+        if isDisplayNameSet(profileName) {
+            return normalizedDisplayName(profileName)
+        }
+        if let summaryName, isDisplayNameSet(summaryName) {
+            return normalizedDisplayName(summaryName)
+        }
+        return fallbackDisplayName
+    }
+
     static func resolvedPartnerName(_ raw: String) -> String {
         let trimmed = normalizedDisplayName(raw)
         return trimmed.isEmpty ? fallbackPartnerName : trimmed

@@ -35,14 +35,24 @@ enum DashboardMetrics {
         myName: String,
         partnerName: String
     ) -> String {
+        let parts = namedLeadParts(mine: mine, partner: partner, myName: myName, partnerName: partnerName)
+        return (parts.name ?? "") + parts.suffix
+    }
+
+    static func namedLeadParts(
+        mine: Double,
+        partner: Double,
+        myName: String,
+        partnerName: String
+    ) -> (name: String?, suffix: String) {
         let delta = leadDeltaKm(mine: mine, partner: partner)
         if delta > 0 {
-            return String(format: "%@が %.1f km リード", ProfileIdentity.resolvedDisplayName(myName), delta)
+            return (ProfileIdentity.resolvedDisplayName(myName), String(format: "が %.1f km リード", delta))
         }
         if delta < 0 {
-            return String(format: "%@が %.1f km リード", ProfileIdentity.resolvedPartnerName(partnerName), abs(delta))
+            return (ProfileIdentity.resolvedPartnerName(partnerName), String(format: "が %.1f km リード", abs(delta)))
         }
-        return "同点"
+        return (nil, "同点")
     }
 
     static func trendPillText(delta: Double) -> String {

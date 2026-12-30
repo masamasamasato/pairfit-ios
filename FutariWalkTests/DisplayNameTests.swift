@@ -30,6 +30,28 @@ final class DisplayNameTests: XCTestCase {
         XCTAssertEqual(snapshot.partnerGapSummary(partnerName: "   "), "相手と 12.8 km 差")
         XCTAssertEqual(snapshot.partnerGapTitle(partnerName: "あかり"), "あかりとの差")
         XCTAssertEqual(snapshot.partnerGapTitle(partnerName: ""), "相手との差")
+        XCTAssertEqual(snapshot.partnerGapParts(partnerName: "ななちゃんだいすきです").name, "ななちゃんだいすきです")
+        XCTAssertEqual(snapshot.partnerGapParts(partnerName: "ななちゃんだいすきです").suffix, "と 12.8 km 差")
+        XCTAssertEqual(snapshot.partnerGapTitleParts(partnerName: "ななちゃんだいすきです").suffix, "との差")
+    }
+
+    func testSelfNamePrefersProfileThenSummaryThenFallback() {
+        XCTAssertEqual(
+            ProfileIdentity.preferredSelfDisplayName(profileName: "まさと", summaryName: "あなた"),
+            "まさと"
+        )
+        XCTAssertEqual(
+            ProfileIdentity.preferredSelfDisplayName(profileName: "  ", summaryName: "まさと"),
+            "まさと"
+        )
+        XCTAssertEqual(
+            ProfileIdentity.preferredSelfDisplayName(profileName: "", summaryName: "  "),
+            "あなた"
+        )
+        XCTAssertEqual(
+            ProfileIdentity.preferredSelfDisplayName(profileName: "", summaryName: nil),
+            "あなた"
+        )
     }
 
     func testComparisonAndRecordCopyUseDisplayNames() {
@@ -69,6 +91,22 @@ final class DisplayNameTests: XCTestCase {
             ),
             "あかりが 2.5 km リード"
         )
+        let weightParts = HomeDashboardMetrics.namedWeightLeadParts(
+            myDelta: -0.3,
+            partnerDelta: -0.5,
+            myName: "まさと",
+            partnerName: "ななちゃんだいすきです"
+        )
+        XCTAssertEqual(weightParts.name, "ななちゃんだいすきです")
+        XCTAssertEqual(weightParts.suffix, "が 0.2 kg リード")
+        let distanceParts = DashboardMetrics.namedLeadParts(
+            mine: 10,
+            partner: 12.5,
+            myName: "まさと",
+            partnerName: "ななちゃんだいすきです"
+        )
+        XCTAssertEqual(distanceParts.name, "ななちゃんだいすきです")
+        XCTAssertEqual(distanceParts.suffix, "が 2.5 km リード")
         XCTAssertEqual(ProfileIdentity.resolvedDisplayName("みお") + "の記録", "みおの記録")
         XCTAssertEqual(ProfileIdentity.resolvedDisplayName("") + "の記録はまだありません", "あなたの記録はまだありません")
     }

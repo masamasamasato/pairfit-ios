@@ -123,7 +123,10 @@ struct HomeView: View {
     }
 
     private var myDisplayName: String {
-        ProfileIdentity.resolvedDisplayName(model.homeScreen?.myName ?? model.snapshot.profile.displayName)
+        ProfileIdentity.preferredSelfDisplayName(
+            profileName: model.snapshot.profile.displayName,
+            summaryName: model.homeScreen?.myName
+        )
     }
 
     private var partnerDisplayName: String {
@@ -259,24 +262,26 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: DS.Space.md) {
             HStack(alignment: .center, spacing: DS.Space.sm) {
                 battleSegment
+                    .layoutPriority(1)
                 Spacer(minLength: DS.Space.xs)
                 if showsPartner {
                     HStack(spacing: 6) {
                         Circle()
                             .fill(leadTint)
                             .frame(width: 7, height: 7)
-                        Text(leadText)
-                            .font(DS.FontToken.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(DS.ColorToken.homeInk)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .accessibilityIdentifier(battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead")
+                        NamePreservingPhrase(
+                            name: leadParts.name,
+                            suffix: leadParts.suffix,
+                            font: DS.FontToken.caption,
+                            tint: DS.ColorToken.homeInk,
+                            identifier: battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead"
+                        )
                     }
                     .padding(.horizontal, DS.Space.xs)
                     .padding(.vertical, 4)
                     .background(DS.ColorToken.groupedFill)
                     .clipShape(Capsule())
+                    .frame(minWidth: 0)
                 }
             }
 
@@ -416,16 +421,20 @@ struct HomeView: View {
                     .font(DS.FontToken.cardTitle)
                     .foregroundStyle(DS.ColorToken.homeInk)
                     .lineLimit(1)
+                    .layoutPriority(1)
                 courseMenu
-                Spacer(minLength: DS.Space.xs)
+                    .layoutPriority(1)
                 if showsPartner {
-                    Text(pairJourney.partnerGapSummary(partnerName: partnerDisplayName))
-                        .font(DS.FontToken.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(DS.ColorToken.homeMuted)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityIdentifier("label_home_journey_gap")
+                    NamePreservingPhrase(
+                        name: pairJourney.partnerGapParts(partnerName: partnerDisplayName).name,
+                        suffix: pairJourney.partnerGapParts(partnerName: partnerDisplayName).suffix,
+                        font: DS.FontToken.caption,
+                        tint: DS.ColorToken.homeMuted,
+                        identifier: "label_home_journey_gap"
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                } else {
+                    Spacer(minLength: DS.Space.xs)
                 }
             }
 
@@ -591,17 +600,17 @@ struct HomeView: View {
         )
     }
 
-    private var leadText: String {
+    private var leadParts: (name: String?, suffix: String) {
         switch battleMode {
         case .weight:
-            return HomeDashboardMetrics.namedWeightLeadBadgeText(
+            return HomeDashboardMetrics.namedWeightLeadParts(
                 myDelta: periodChange.myDeltaKg,
                 partnerDelta: periodChange.partnerDeltaKg,
                 myName: myDisplayName,
                 partnerName: partnerDisplayName
             )
         case .distance:
-            return DashboardMetrics.namedLeadBadgeText(
+            return DashboardMetrics.namedLeadParts(
                 mine: myDistanceKm,
                 partner: partnerDistanceKm,
                 myName: myDisplayName,

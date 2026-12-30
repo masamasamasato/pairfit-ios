@@ -26,7 +26,10 @@ struct JourneyView: View {
     }
 
     private var myDisplayName: String {
-        model.snapshot.profile.resolvedDisplayName
+        ProfileIdentity.preferredSelfDisplayName(
+            profileName: model.snapshot.profile.displayName,
+            summaryName: model.homeScreen?.myName
+        )
     }
 
     private var partnerDisplayName: String {
@@ -193,6 +196,8 @@ struct JourneyView: View {
                 )
                 summaryStat(
                     title: pairJourney.partnerGapTitle(partnerName: partnerDisplayName),
+                    titleName: pairJourney.partnerGapTitleParts(partnerName: partnerDisplayName).name,
+                    titleSuffix: pairJourney.partnerGapTitleParts(partnerName: partnerDisplayName).suffix,
                     value: String(format: "%.1f", pairJourney.gapKm),
                     unit: "km",
                     id: "label_journey_gap"
@@ -239,17 +244,29 @@ struct JourneyView: View {
 
     private func summaryStat(
         title: String,
+        titleName: String? = nil,
+        titleSuffix: String? = nil,
         value: String,
         unit: String,
         id: String,
         tint: Color = DS.ColorToken.textPrimary
     ) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.xxs) {
-            Text(title)
-                .font(DS.FontToken.caption)
-                .foregroundStyle(DS.ColorToken.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if let titleName, let titleSuffix {
+                NamePreservingPhrase(
+                    name: titleName,
+                    suffix: titleSuffix,
+                    font: DS.FontToken.caption,
+                    tint: DS.ColorToken.textTertiary
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(title)
+                    .font(DS.FontToken.caption)
+                    .foregroundStyle(DS.ColorToken.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             DSKPIValue(value: value, unit: unit, font: DS.FontToken.sectionTitle, tint: tint)
                 .accessibilityIdentifier(id)
         }
