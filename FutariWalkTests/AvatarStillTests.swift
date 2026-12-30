@@ -140,6 +140,7 @@ final class AvatarStillTests: XCTestCase {
         )
     }
 
+    /// キャッシュは MainActor 隔離なので、差し替えローダーのテストも MainActor で実行する。
     @MainActor
     func testStoppedPlaybackLoadsOnlyCurrentImage() async {
         let stoppedCases: [(Bool, Bool, Bool, Bool)] = [
