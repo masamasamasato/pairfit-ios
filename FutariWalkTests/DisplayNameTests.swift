@@ -28,6 +28,8 @@ final class DisplayNameTests: XCTestCase {
         XCTAssertEqual(snapshot.partnerGapSummary(partnerName: "あかり"), "あかりと 12.8 km 差")
         XCTAssertEqual(snapshot.partnerGapSummary(partnerName: ""), "相手と 12.8 km 差")
         XCTAssertEqual(snapshot.partnerGapSummary(partnerName: "   "), "相手と 12.8 km 差")
+        XCTAssertEqual(snapshot.partnerGapTitle(partnerName: "あかり"), "あかりとの差")
+        XCTAssertEqual(snapshot.partnerGapTitle(partnerName: ""), "相手との差")
     }
 
     func testHomeSummaryFallsBackWhenPartnerNameIsMissing() throws {

@@ -417,11 +417,12 @@ struct HomeView: View {
                 courseMenu
                 Spacer(minLength: DS.Space.xs)
                 if showsPartner {
-                    Text(pairJourney.gapText)
+                    Text(pairJourney.partnerGapSummary(partnerName: partnerDisplayName))
                         .font(DS.FontToken.caption)
                         .monospacedDigit()
                         .foregroundStyle(DS.ColorToken.homeMuted)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                         .accessibilityIdentifier("label_home_journey_gap")
                 }
             }
@@ -466,7 +467,7 @@ struct HomeView: View {
         .padding(DS.Space.md)
         .dsHairlineCard(radius: HomeJourneyPreviewLayout.cardCornerRadius)
         .accessibilityIdentifier("card_home_journey")
-        .accessibilityLabel("\(HomeJourneyPreviewLayout.cardTitle)、\(pairJourney.courseTitle)、\(pairJourney.gapText)、\(HomeJourneyPreviewLayout.linkTitle)")
+        .accessibilityLabel("\(HomeJourneyPreviewLayout.cardTitle)、\(pairJourney.courseTitle)、\(pairJourney.partnerGapSummary(partnerName: partnerDisplayName))、\(HomeJourneyPreviewLayout.linkTitle)")
     }
 
     private var courseMenu: some View {

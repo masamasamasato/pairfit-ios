@@ -192,7 +192,7 @@ struct JourneyView: View {
                     tint: partnerColor
                 )
                 summaryStat(
-                    title: "差",
+                    title: pairJourney.partnerGapTitle(partnerName: partnerDisplayName),
                     value: String(format: "%.1f", pairJourney.gapKm),
                     unit: "km",
                     id: "label_journey_gap"

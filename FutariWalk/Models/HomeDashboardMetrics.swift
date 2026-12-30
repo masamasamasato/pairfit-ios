@@ -55,6 +55,11 @@ struct PairJourneySnapshot: Equatable {
     func partnerGapSummary(partnerName: String) -> String {
         String(format: "%@と %.1f km 差", ProfileIdentity.resolvedPartnerName(partnerName), gapKm)
     }
+
+    /// 旅画面の差分見出し。表示名が空なら「相手との差」。
+    func partnerGapTitle(partnerName: String) -> String {
+        "\(ProfileIdentity.resolvedPartnerName(partnerName))との差"
+    }
 }
 
 enum HomeBattlePeriod: String, CaseIterable, Identifiable {
