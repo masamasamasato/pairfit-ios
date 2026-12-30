@@ -65,6 +65,18 @@ enum AvatarStage: Int, CaseIterable, Identifiable, Equatable {
     static func stage(weightKg: Double, heightCm: Double) -> AvatarStage {
         stage(forBMI: BMICalculator.bmi(weightKg: weightKg, heightCm: heightCm))
     }
+
+    /// 今の体型。比較期間やホーム集計のステージでは変えない。
+    static func currentBodyStage(bmi: Double) -> AvatarStage {
+        stage(forBMI: bmi)
+    }
+
+    /// ホームの自分ステージ。期間ごとの集計値は使わず、プロフィールと同じ BMI から決める。
+    static func homeSelfStage(period: HomeBattlePeriod, summaryStage: Int?, bmi: Double) -> AvatarStage {
+        _ = period
+        _ = summaryStage
+        return currentBodyStage(bmi: bmi)
+    }
 }
 
 enum AvatarCatalog {

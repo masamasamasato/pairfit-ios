@@ -22,7 +22,7 @@ struct ProfileView: View {
     @State private var dragTranslation: CGFloat = 0
 
     private var avatarStage: AvatarStage {
-        AvatarStage.stage(forBMI: model.snapshot.profile.bmi)
+        AvatarStage.currentBodyStage(bmi: model.snapshot.profile.bmi)
     }
 
     var body: some View {
