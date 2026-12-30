@@ -667,7 +667,12 @@ private struct HomeAvatarFigure: View {
     var body: some View {
         let canvas = HomePairLayout.figureCanvasSide(columnWidth: columnWidth)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
-        AvatarStillView(gender: gender, stage: stage, isVisible: isVisible)
+        AvatarStillView(
+            gender: gender,
+            stage: stage,
+            isVisible: isVisible,
+            fadeBackground: DS.ColorToken.canvas
+        )
             .frame(width: canvas, height: canvas)
             .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
             .frame(width: columnWidth, height: visibleHeight, alignment: .top)

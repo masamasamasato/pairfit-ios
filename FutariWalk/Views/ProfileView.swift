@@ -100,7 +100,11 @@ struct ProfileView: View {
     }
 
     private func avatarStageView(side: CGFloat, stageWidth: CGFloat, progress: CGFloat) -> some View {
-        AvatarStillView(gender: model.snapshot.profile.gender, stage: avatarStage)
+        AvatarStillView(
+            gender: model.snapshot.profile.gender,
+            stage: avatarStage,
+            fadeBackground: DS.ColorToken.avatarSurface
+        )
             .frame(width: side, height: side)
             .frame(width: stageWidth, height: side)
             .clipped()

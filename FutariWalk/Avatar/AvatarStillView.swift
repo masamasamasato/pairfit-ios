@@ -34,17 +34,75 @@ enum AvatarVisibility {
     }
 }
 
+enum AvatarCatalogImageLoader {
+    static func load(gender: Gender, stage: AvatarStage, index: Int) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            AvatarCatalog.image(for: gender, stage: stage, index: index)
+        }.value
+    }
+}
+
+/// 再生開始時の画像読み込み。停止中は現在の1枚だけをローダーへ渡す。
+@MainActor
+final class AvatarStillImageCache {
+    typealias Loader = @Sendable (Gender, AvatarStage, Int) async -> UIImage?
+
+    private let loader: Loader
+    private(set) var images: [UIImage?]
+
+    init(loader: @escaping Loader = AvatarCatalogImageLoader.load) {
+        self.loader = loader
+        self.images = Array(repeating: nil, count: AvatarPlaybackConst.variantCount)
+    }
+
+    /// 表示開始時の読み込み。停止中は現在の1枚だけ、再生中は残りも先読みする。
+    func prepareForDisplay(
+        canAdvance: Bool,
+        currentIndex: Int,
+        gender: Gender,
+        stage: AvatarStage
+    ) async {
+        await load(index: currentIndex, gender: gender, stage: stage)
+        guard canAdvance else { return }
+        await loadRequired(
+            canAdvance: true,
+            currentIndex: currentIndex,
+            gender: gender,
+            stage: stage
+        )
+    }
+
+    func loadRequired(
+        canAdvance: Bool,
+        currentIndex: Int,
+        gender: Gender,
+        stage: AvatarStage
+    ) async {
+        for index in AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: currentIndex) {
+            await load(index: index, gender: gender, stage: stage)
+        }
+    }
+
+    func load(index: Int, gender: Gender, stage: AvatarStage) async {
+        guard images.indices.contains(index), images[index] == nil else { return }
+        images[index] = await loader(gender, stage, index)
+    }
+}
+
 /// 服・ポーズ違いの静止画をクロスフェードで切り替えるアバター。
 struct AvatarStillView: View {
     var gender: Gender
     var stage: AvatarStage
     /// 親が切り抜き後の領域と表示領域の交差から渡す。未指定なら表示中とみなす。
     var isVisible: Bool = true
+    /// 上の画像の下に敷く色。ホームとウェルカムは canvas、プロフィールは avatarSurface。
+    var fadeBackground: Color = DS.ColorToken.canvas
+    var imageLoader: AvatarStillImageCache.Loader = AvatarCatalogImageLoader.load
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var isOnScreen = false
-    @State private var images: [UIImage?] = Array(repeating: nil, count: AvatarPlaybackConst.variantCount)
+    @State private var imageCache: AvatarStillImageCache
     @State private var bottomImage: UIImage?
     @State private var topImage: UIImage?
     @State private var topOpacity = 0.0
@@ -68,11 +126,30 @@ struct AvatarStillView: View {
         "\(identityKey)-\(canAdvance)"
     }
 
+    init(
+        gender: Gender,
+        stage: AvatarStage,
+        isVisible: Bool = true,
+        fadeBackground: Color = DS.ColorToken.canvas,
+        imageLoader: @escaping AvatarStillImageCache.Loader = AvatarCatalogImageLoader.load
+    ) {
+        self.gender = gender
+        self.stage = stage
+        self.isVisible = isVisible
+        self.fadeBackground = fadeBackground
+        self.imageLoader = imageLoader
+        _imageCache = State(initialValue: AvatarStillImageCache(loader: imageLoader))
+    }
+
     var body: some View {
         ZStack {
             avatarImage(bottomImage)
-            avatarImage(topImage)
-                .opacity(topOpacity)
+            ZStack {
+                fadeBackground
+                avatarImage(topImage)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(topOpacity)
         }
         .task(id: playbackID) {
             await runPlayback()
@@ -95,20 +172,29 @@ struct AvatarStillView: View {
     @MainActor
     private func runPlayback() async {
         if loadedKey != identityKey {
-            images = Array(repeating: nil, count: AvatarPlaybackConst.variantCount)
+            imageCache = AvatarStillImageCache(loader: imageLoader)
             currentIndex = 0
             bottomImage = nil
             topImage = nil
             topOpacity = 0
             loadedKey = identityKey
         }
-        await loadVariant(at: currentIndex)
-        guard !Task.isCancelled, loadedKey == identityKey else { return }
-        bottomImage = images[currentIndex]
+        let cache = imageCache
+        let startedKey = identityKey
+        await cache.prepareForDisplay(
+            canAdvance: canAdvance,
+            currentIndex: currentIndex,
+            gender: gender,
+            stage: stage
+        )
+        guard AvatarPlaybackConst.shouldApplyDecodedImage(
+            startedKey: startedKey,
+            currentKey: identityKey,
+            isCancelled: Task.isCancelled
+        ), cache === imageCache else { return }
+        bottomImage = cache.images[currentIndex]
         topImage = nil
         topOpacity = 0
-        guard !Task.isCancelled, canAdvance else { return }
-        await loadIndexes(AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: currentIndex))
         guard !Task.isCancelled, canAdvance else { return }
 
         while !Task.isCancelled {
@@ -117,7 +203,7 @@ struct AvatarStillView: View {
 
             let next = AvatarPlaybackConst.nextIndex(after: currentIndex)
             await loadVariant(at: next)
-            guard !Task.isCancelled, canAdvance, let nextImage = images[next] else { return }
+            guard !Task.isCancelled, canAdvance, let nextImage = imageCache.images[next] else { return }
 
             topImage = nextImage
             topOpacity = 0
@@ -135,30 +221,17 @@ struct AvatarStillView: View {
     }
 
     @MainActor
-    private func loadIndexes(_ indexes: [Int]) async {
-        for index in indexes where images[index] == nil {
-            await loadVariant(at: index)
-            if Task.isCancelled { return }
-        }
-    }
-
-    @MainActor
     private func loadVariant(at index: Int) async {
-        guard images[index] == nil else { return }
+        let cache = imageCache
         let startedKey = identityKey
-        let gender = gender
-        let stage = stage
-        let loaded = await Task.detached(priority: .userInitiated) {
-            AvatarCatalog.image(for: gender, stage: stage, index: index)
-        }.value
+        await cache.load(index: index, gender: gender, stage: stage)
         guard AvatarPlaybackConst.shouldApplyDecodedImage(
             startedKey: startedKey,
             currentKey: identityKey,
             isCancelled: Task.isCancelled
-        ) else { return }
-        images[index] = loaded
+        ), cache === imageCache else { return }
         if index == currentIndex, bottomImage == nil {
-            bottomImage = loaded
+            bottomImage = cache.images[index]
         }
     }
 

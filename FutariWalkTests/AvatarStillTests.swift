@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import FutariWalk
 
@@ -139,7 +140,7 @@ final class AvatarStillTests: XCTestCase {
         )
     }
 
-    func testStoppedPlaybackLoadsOnlyCurrentImage() {
+    func testStoppedPlaybackLoadsOnlyCurrentImage() async {
         let stoppedCases: [(Bool, Bool, Bool, Bool)] = [
             (true, true, true, true),
             (false, false, true, true),
@@ -147,6 +148,10 @@ final class AvatarStillTests: XCTestCase {
             (false, true, true, false)
         ]
         for item in stoppedCases {
+            let spy = AvatarImageLoaderSpy()
+            let cache = AvatarStillImageCache { gender, stage, index in
+                await spy.load(gender: gender, stage: stage, index: index)
+            }
             let canAdvance = AvatarPlaybackConst.shouldAdvance(
                 reduceMotion: item.0,
                 isVisible: item.1,
@@ -154,23 +159,37 @@ final class AvatarStillTests: XCTestCase {
                 isSceneActive: item.3
             )
             XCTAssertFalse(canAdvance)
-            XCTAssertEqual(
-                AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: 3),
-                [3]
+            await cache.prepareForDisplay(
+                canAdvance: canAdvance,
+                currentIndex: 0,
+                gender: .female,
+                stage: .stage7
             )
+            let loaded = await spy.indexes
+            XCTAssertEqual(loaded, [0], "停止中は現在の1枚以外を読んではいけない")
         }
+    }
 
-        let playing = AvatarPlaybackConst.shouldAdvance(
+    func testPlayingPlaybackLoadsAllVariantImages() async {
+        let spy = AvatarImageLoaderSpy()
+        let cache = AvatarStillImageCache { gender, stage, index in
+            await spy.load(gender: gender, stage: stage, index: index)
+        }
+        let canAdvance = AvatarPlaybackConst.shouldAdvance(
             reduceMotion: false,
             isVisible: true,
             isOnScreen: true,
             isSceneActive: true
         )
-        XCTAssertTrue(playing)
-        XCTAssertEqual(
-            AvatarPlaybackConst.indexesToLoad(canAdvance: playing, currentIndex: 3),
-            Array(0..<AvatarPlaybackConst.variantCount)
+        XCTAssertTrue(canAdvance)
+        await cache.prepareForDisplay(
+            canAdvance: canAdvance,
+            currentIndex: 0,
+            gender: .female,
+            stage: .stage7
         )
+        let loaded = await spy.indexes
+        XCTAssertEqual(loaded, Array(0..<AvatarPlaybackConst.variantCount))
     }
 
     func testPlaybackTimingConstants() {
@@ -311,5 +330,14 @@ final class AvatarStillTests: XCTestCase {
 
         let overlapping = CGRect(x: 20, y: 40, width: 160, height: 80)
         XCTAssertTrue(AvatarVisibility.isPlaybackVisible(croppedFrame: overlapping, viewport: viewport))
+    }
+}
+
+private actor AvatarImageLoaderSpy {
+    private(set) var indexes: [Int] = []
+
+    func load(gender: Gender, stage: AvatarStage, index: Int) -> UIImage? {
+        indexes.append(index)
+        return UIImage()
     }
 }
