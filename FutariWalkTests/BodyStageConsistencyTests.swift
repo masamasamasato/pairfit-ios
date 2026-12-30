@@ -2,7 +2,7 @@ import XCTest
 @testable import FutariWalk
 
 final class BodyStageConsistencyTests: XCTestCase {
-    private let demoBMI = BMICalculator.bmi(weightKg: 62.0, heightCm: 165)
+    private let demoBMI = BMICalculator.bmi(weightKg: 77.3, heightCm: 165)
 
     func testWeekMonthAndStartKeepTheSameSelfStage() {
         let summaryStageByPeriod: [HomeBattlePeriod: Int] = [

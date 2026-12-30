@@ -52,7 +52,7 @@ final class AvatarStillTests: XCTestCase {
                         format: "%02d_%@_stage%d_%@",
                         index + 1,
                         gender.avatarGender.rawValue,
-                        stage.rawValue,
+                        stage.artworkStage,
                         AvatarPlaybackConst.scenes[index]
                     )
                     XCTAssertEqual(name, expected)
@@ -316,10 +316,10 @@ final class AvatarStillTests: XCTestCase {
         let partnerStage = AvatarStage.stage(forBMI: demo.partner.bmi)
 
         XCTAssertEqual(myStage, .stage7)
-        XCTAssertEqual(partnerStage, .stage7)
+        XCTAssertEqual(partnerStage, .stage4)
         XCTAssertEqual(
             AvatarCatalog.url(for: demo.profile.gender, stage: myStage, index: 0)?.lastPathComponent,
-            "01_female_stage7_running.webp"
+            "01_female_stage4_running.webp"
         )
         XCTAssertEqual(
             AvatarCatalog.url(for: demo.partner.gender, stage: partnerStage, index: 0)?.lastPathComponent,
@@ -351,46 +351,46 @@ final class AvatarStillTests: XCTestCase {
     }
 
     func testTenStageBMIBoundaries() {
-        XCTAssertEqual(AvatarStage.stage(forBMI: 32.0), .stage1)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 31.99), .stage2)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 30.0), .stage2)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 29.99), .stage3)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 28.0), .stage3)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 27.99), .stage4)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 26.5), .stage4)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 26.49), .stage5)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 25.0), .stage5)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 24.99), .stage6)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 23.5), .stage6)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 23.49), .stage7)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 22.0), .stage7)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 21.99), .stage8)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 20.5), .stage8)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 20.49), .stage9)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 19.0), .stage9)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 18.99), .stage10)
-        XCTAssertEqual(AvatarStage.stage(forBMI: 17.0), .stage10)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 18.49), .stage1)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 18.5), .stage2)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 19.99), .stage2)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 20.0), .stage3)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 21.49), .stage3)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 21.5), .stage4)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 22.99), .stage4)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 23.0), .stage5)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 24.99), .stage5)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 25.0), .stage6)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 27.49), .stage6)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 27.5), .stage7)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 28.4), .stage7)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 29.99), .stage7)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 30.0), .stage8)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 32.49), .stage8)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 32.5), .stage9)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 34.99), .stage9)
+        XCTAssertEqual(AvatarStage.stage(forBMI: 35.0), .stage10)
     }
 
     func testScreenshotWeightsMapToRequestedStages() {
-        let stage1 = BMICalculator.bmi(weightKg: 88, heightCm: 165)
-        XCTAssertGreaterThanOrEqual(stage1, 32.0)
-        XCTAssertEqual(AvatarStage.stage(forBMI: stage1), .stage1)
-        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage1)?.lastPathComponent, "01_male_stage1_running.webp")
-        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage1)?.lastPathComponent, "01_female_stage1_running.webp")
-
-        let stage6 = BMICalculator.bmi(weightKg: 65, heightCm: 165)
-        XCTAssertGreaterThanOrEqual(stage6, 23.5)
-        XCTAssertLessThan(stage6, 25.0)
-        XCTAssertEqual(AvatarStage.stage(forBMI: stage6), .stage6)
-        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage6)?.lastPathComponent, "01_male_stage6_running.webp")
-        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage6)?.lastPathComponent, "01_female_stage6_running.webp")
-
-        let stage10 = BMICalculator.bmi(weightKg: 50, heightCm: 165)
-        XCTAssertLessThan(stage10, 19.0)
+        let stage10 = BMICalculator.bmi(weightKg: 96, heightCm: 165)
+        XCTAssertGreaterThanOrEqual(stage10, 35.0)
         XCTAssertEqual(AvatarStage.stage(forBMI: stage10), .stage10)
-        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage10)?.lastPathComponent, "01_male_stage10_running.webp")
-        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage10)?.lastPathComponent, "01_female_stage10_running.webp")
+        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage10)?.lastPathComponent, "01_male_stage1_running.webp")
+        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage10)?.lastPathComponent, "01_female_stage1_running.webp")
+
+        let stage7 = BMICalculator.bmi(weightKg: 77.3, heightCm: 165)
+        XCTAssertGreaterThanOrEqual(stage7, 27.5)
+        XCTAssertLessThan(stage7, 30.0)
+        XCTAssertEqual(AvatarStage.stage(forBMI: stage7), .stage7)
+        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage7)?.lastPathComponent, "01_male_stage4_running.webp")
+        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage7)?.lastPathComponent, "01_female_stage4_running.webp")
+
+        let stage1 = BMICalculator.bmi(weightKg: 50, heightCm: 165)
+        XCTAssertLessThan(stage1, 18.5)
+        XCTAssertEqual(AvatarStage.stage(forBMI: stage1), .stage1)
+        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage1)?.lastPathComponent, "01_male_stage10_running.webp")
+        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage1)?.lastPathComponent, "01_female_stage10_running.webp")
     }
 
     func testCroppedAvatarHiddenFromScrollViewportStopsPlayback() {

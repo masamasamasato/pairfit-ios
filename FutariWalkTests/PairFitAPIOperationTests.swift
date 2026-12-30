@@ -9,7 +9,7 @@ final class PairFitAPIOperationTests: XCTestCase {
         let inputData11 = Self.json11
         let me = try JSONDecoder().decode(Me.self, from: Data(inputData11.utf8))
         XCTAssertEqual(me.name, "まさと")
-        XCTAssertEqual(me.current_weight_kg, 62.0)
+        XCTAssertEqual(me.current_weight_kg, 77.3)
         XCTAssertTrue(me.profile_registered)
     }
 
@@ -28,13 +28,13 @@ final class PairFitAPIOperationTests: XCTestCase {
     }
 
     func testケース14_プロフィール更新のリクエストを組み立てたときPUTとボディが合うことを確認する() throws {
-        let inputData14 = MeUpdate(name: "まさと", gender: .male, height_cm: 165, color_code: .hex3A668C, area: "東京都", current_weight_kg: 62.0, target_weight_kg: 58.0)
+        let inputData14 = MeUpdate(name: "まさと", gender: .male, height_cm: 165, color_code: .hex3A668C, area: "東京都", current_weight_kg: 77.3, target_weight_kg: 58.0)
         let request = try client.updateMeRequest(body: inputData14)
         XCTAssertEqual(request.httpMethod, "PUT")
         XCTAssertEqual(request.url?.path, "/v1/me")
         let body = try JSONDecoder().decode(MeUpdate.self, from: request.httpBody ?? Data())
         XCTAssertEqual(body.name, inputData14.name)
-        XCTAssertEqual(body.current_weight_kg, 62.0)
+        XCTAssertEqual(body.current_weight_kg, 77.3)
     }
 
     func testケース15_記録リセットのexampleJSONをデコードしたときリセット済みになることを確認する() throws {
@@ -108,7 +108,7 @@ final class PairFitAPIOperationTests: XCTestCase {
     func testケース25_体重一覧のexampleJSONをデコードしたとき最新体重と件数が取れることを確認する() throws {
         let inputData25 = Self.json25
         let history = try JSONDecoder().decode(WeightHistory.self, from: Data(inputData25.utf8))
-        XCTAssertEqual(history.latest_weight_kg, 62.0)
+        XCTAssertEqual(history.latest_weight_kg, 77.3)
         XCTAssertEqual(history.records.count, 5)
         XCTAssertEqual(history.records.first?.recorded_date, "2026-12-27")
     }
@@ -125,11 +125,11 @@ final class PairFitAPIOperationTests: XCTestCase {
         let inputData27 = Self.json27
         let log = try JSONDecoder().decode(PairFitAPI.WeightLog.self, from: Data(inputData27.utf8))
         XCTAssertEqual(log.recorded_date, "2026-12-27")
-        XCTAssertEqual(log.weight_kg, 62.0)
+        XCTAssertEqual(log.weight_kg, 77.3)
     }
 
     func testケース28_体重保存のリクエストを組み立てたときPOSTとボディが合うことを確認する() throws {
-        let inputData28 = WeightInput(recorded_date: "2026-12-27", weight_kg: 62.0)
+        let inputData28 = WeightInput(recorded_date: "2026-12-27", weight_kg: 77.3)
         let request = try client.saveWeightRequest(body: inputData28)
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.url?.path, "/v1/weights")
@@ -303,8 +303,8 @@ final class PairFitAPIOperationTests: XCTestCase {
       "color_code": "#3A668C",
       "area": "東京都",
       "target_weight_kg": 58.0,
-      "current_weight_kg": 62.0,
-      "bmi": 22.8,
+      "current_weight_kg": 77.3,
+      "bmi": 28.4,
       "body_stage": 7,
       "pair_status": "paired",
       "pair_id": "pair_01J8ZK5T2A"
@@ -321,8 +321,8 @@ final class PairFitAPIOperationTests: XCTestCase {
       "color_code": "#3A668C",
       "area": "東京都",
       "target_weight_kg": 58.0,
-      "current_weight_kg": 62.0,
-      "bmi": 22.8,
+      "current_weight_kg": 77.3,
+      "bmi": 28.4,
       "body_stage": 7,
       "pair_status": "none",
       "pair_id": null
@@ -388,33 +388,33 @@ final class PairFitAPIOperationTests: XCTestCase {
     private static let json25 = """
     {
       "period": "month",
-      "latest_weight_kg": 62.0,
+      "latest_weight_kg": 77.3,
       "change_kg": -1.4,
       "target_weight_kg": 58.0,
       "records": [
     {
       "recorded_date": "2026-12-27",
-      "weight_kg": 62.0,
+      "weight_kg": 77.3,
       "updated_at": "2026-12-27T07:10:00+09:00"
     },
     {
       "recorded_date": "2026-12-20",
-      "weight_kg": 62.3,
+      "weight_kg": 77.6,
       "updated_at": "2026-12-20T07:05:00+09:00"
     },
     {
       "recorded_date": "2026-12-13",
-      "weight_kg": 62.8,
+      "weight_kg": 78.1,
       "updated_at": "2026-12-13T07:02:00+09:00"
     },
     {
       "recorded_date": "2026-12-06",
-      "weight_kg": 63.1,
+      "weight_kg": 78.4,
       "updated_at": "2026-12-06T07:15:00+09:00"
     },
     {
       "recorded_date": "2026-11-29",
-      "weight_kg": 63.4,
+      "weight_kg": 78.7,
       "updated_at": "2026-11-29T07:08:00+09:00"
     }
       ]
@@ -424,7 +424,7 @@ final class PairFitAPIOperationTests: XCTestCase {
     private static let json27 = """
     {
       "recorded_date": "2026-12-27",
-      "weight_kg": 62.0,
+      "weight_kg": 77.3,
       "updated_at": "2026-12-27T07:10:00+09:00"
     }
     """
