@@ -431,7 +431,18 @@ final class HomeDashboardTests: XCTestCase {
         XCTAssertLessThanOrEqual(HomeJourneyPreviewLayout.mapHeight, 170)
         XCTAssertEqual(HomeJourneyPreviewLayout.cardCornerRadius, 20)
         XCTAssertEqual(HomeJourneyPreviewLayout.cardTitle, "旅チャレンジ")
-        XCTAssertEqual(HomeJourneyPreviewLayout.linkTitle, "マップでふたりの現在地を見る")
+        XCTAssertEqual(
+            HomeJourneyPreviewLayout.linkTitle(myName: "みお", partnerName: "あかり", showsPartner: true),
+            "マップでみおとあかりの現在地を見る"
+        )
+        XCTAssertEqual(
+            HomeJourneyPreviewLayout.linkTitle(myName: "", partnerName: "", showsPartner: true),
+            "マップであなたと相手の現在地を見る"
+        )
+        XCTAssertEqual(
+            HomeJourneyPreviewLayout.linkTitle(myName: "みお", partnerName: "あかり", showsPartner: false),
+            "マップでみおの現在地を見る"
+        )
         XCTAssertEqual(HomeJourneyPreviewLayout.allCoursesTitle, "すべてのコースを見る")
         XCTAssertGreaterThanOrEqual(HomeJourneyPreviewLayout.scrollBottomInset, 48)
     }

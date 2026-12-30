@@ -52,8 +52,26 @@ struct PairJourneySnapshot: Equatable {
         String(format: "差 %.1f km", gapKm)
     }
 
-    var partnerGapSummary: String {
-        String(format: "パートナーと %.1f km 差", gapKm)
+    func partnerGapSummary(partnerName: String) -> String {
+        let parts = partnerGapParts(partnerName: partnerName)
+        return parts.name + parts.suffix
+    }
+
+    func partnerGapParts(partnerName: String) -> (name: String, suffix: String) {
+        (
+            ProfileIdentity.resolvedPartnerName(partnerName),
+            String(format: "と %.1f km 差", gapKm)
+        )
+    }
+
+    /// 旅画面の差分見出し。表示名が空なら「相手との差」。
+    func partnerGapTitle(partnerName: String) -> String {
+        let parts = partnerGapTitleParts(partnerName: partnerName)
+        return parts.name + parts.suffix
+    }
+
+    func partnerGapTitleParts(partnerName: String) -> (name: String, suffix: String) {
+        (ProfileIdentity.resolvedPartnerName(partnerName), "との差")
     }
 }
 
@@ -244,6 +262,39 @@ enum HomeDashboardMetrics {
             return String(format: "あと %.1f kg", abs(lead))
         }
         return "同点"
+    }
+
+    /// ホームの体重リード。先行している人の表示名を付ける。
+    static func namedWeightLeadBadgeText(
+        myDelta: Double?,
+        partnerDelta: Double?,
+        myName: String,
+        partnerName: String
+    ) -> String {
+        let parts = namedWeightLeadParts(
+            myDelta: myDelta,
+            partnerDelta: partnerDelta,
+            myName: myName,
+            partnerName: partnerName
+        )
+        return (parts.name ?? "") + parts.suffix
+    }
+
+    static func namedWeightLeadParts(
+        myDelta: Double?,
+        partnerDelta: Double?,
+        myName: String,
+        partnerName: String
+    ) -> (name: String?, suffix: String) {
+        guard let myDelta, let partnerDelta else { return (nil, "—") }
+        let lead = weightLeadKg(myDelta: myDelta, partnerDelta: partnerDelta)
+        if lead > 0 {
+            return (ProfileIdentity.resolvedDisplayName(myName), String(format: "が %.1f kg リード", lead))
+        }
+        if lead < 0 {
+            return (ProfileIdentity.resolvedPartnerName(partnerName), String(format: "が %.1f kg リード", abs(lead)))
+        }
+        return (nil, "同点")
     }
 
     /// ホームの旅チャレンジカードは、挑戦中コースの距離と現在地だけを見る。
@@ -665,7 +716,14 @@ enum HomeJourneyPreviewLayout {
     static let mapCornerRadius: CGFloat = 16
     static let cardCornerRadius: CGFloat = 20
     static let cardTitle = "旅チャレンジ"
-    static let linkTitle = "マップでふたりの現在地を見る"
+    static func linkTitle(myName: String, partnerName: String, showsPartner: Bool) -> String {
+        let me = ProfileIdentity.resolvedDisplayName(myName)
+        if showsPartner {
+            let partner = ProfileIdentity.resolvedPartnerName(partnerName)
+            return "マップで\(me)と\(partner)の現在地を見る"
+        }
+        return "マップで\(me)の現在地を見る"
+    }
     static let allCoursesTitle = "すべてのコースを見る"
     static let scrollBottomInset: CGFloat = 56
 }

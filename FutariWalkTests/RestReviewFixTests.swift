@@ -9,8 +9,10 @@ final class RestReviewFixTests: XCTestCase {
         inputData50.partner.displayName = "あかり"
         let pair = Pair(pair_status: .none, partner: nil)
         ApiScreenMapper.applyPair(pair, to: &inputData50)
-        XCTAssertEqual(inputData50.profile.partnerName, "パートナー")
-        XCTAssertEqual(inputData50.partner.displayName, "パートナー")
+        XCTAssertEqual(inputData50.profile.partnerName, "")
+        XCTAssertEqual(inputData50.partner.displayName, "")
+        XCTAssertEqual(inputData50.profile.resolvedPartnerName, "相手")
+        XCTAssertEqual(inputData50.partner.resolvedDisplayName, "相手")
     }
 
     func testケース51_体重履歴の変化量を反映したとき月初体重が最新から戻ることを確認する() {

@@ -324,3 +324,44 @@ struct DSStageTrack: View {
         return DS.ColorToken.hairline
     }
 }
+
+/// 名前だけを末尾省略し、距離・差・リードなどの続きは必ず全部見せる。
+struct NamePreservingPhrase: View {
+    var name: String?
+    var suffix: String
+    var font: Font
+    var tint: Color
+    var identifier: String? = nil
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if let name, !name.isEmpty {
+                Text(name)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            Text(suffix)
+                .layoutPriority(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .font(font)
+        .monospacedDigit()
+        .foregroundStyle(tint)
+        .frame(minWidth: 0)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel((name ?? "") + suffix)
+        .modifier(NamePreservingIdentifier(identifier: identifier))
+    }
+}
+
+private struct NamePreservingIdentifier: ViewModifier {
+    var identifier: String?
+
+    func body(content: Content) -> some View {
+        if let identifier {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
+    }
+}

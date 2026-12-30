@@ -5,6 +5,7 @@ struct HomeJourneyMiniMap: View {
     var course: JourneyCourse
     var myDistanceKm: Double
     var partnerDistanceKm: Double
+    var myName: String
     var partnerName: String
     var myColor: Color = DS.ColorToken.homeTerracotta
     var partnerColor: Color = DS.ColorToken.homeSage
@@ -39,7 +40,7 @@ struct HomeJourneyMiniMap: View {
             }
             Annotation("", coordinate: coordinates.mine.coordinate, anchor: .leading) {
                 previewMarker(
-                    title: "あなた",
+                    title: myName,
                     tint: myColor,
                     id: "marker_home_journey_me",
                     labelOnTrailing: true
@@ -110,6 +111,9 @@ struct HomeJourneyMiniMap: View {
         Text(title)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(DS.ColorToken.homeInk)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: 72, alignment: .leading)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Color.white)

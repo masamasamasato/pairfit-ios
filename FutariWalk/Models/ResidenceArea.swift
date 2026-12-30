@@ -1,7 +1,8 @@
 import Foundation
 
 enum ProfileIdentity {
-    static let fallbackDisplayName = "あなた"
+    static let fallbackDisplayName = DisplayNameConst.selfFallback
+    static let fallbackPartnerName = DisplayNameConst.partnerFallback
     static let unsetLabel = "未設定"
 
     static func normalizedDisplayName(_ raw: String) -> String {
@@ -15,6 +16,22 @@ enum ProfileIdentity {
     static func resolvedDisplayName(_ raw: String) -> String {
         let trimmed = normalizedDisplayName(raw)
         return trimmed.isEmpty ? fallbackDisplayName : trimmed
+    }
+
+    /// 自分の名前はプロフィールを優先し、空なら home/summary の me.name、それも空なら「あなた」。
+    static func preferredSelfDisplayName(profileName: String, summaryName: String?) -> String {
+        if isDisplayNameSet(profileName) {
+            return normalizedDisplayName(profileName)
+        }
+        if let summaryName, isDisplayNameSet(summaryName) {
+            return normalizedDisplayName(summaryName)
+        }
+        return fallbackDisplayName
+    }
+
+    static func resolvedPartnerName(_ raw: String) -> String {
+        let trimmed = normalizedDisplayName(raw)
+        return trimmed.isEmpty ? fallbackPartnerName : trimmed
     }
 
     static func managementDisplayName(_ raw: String) -> String {
@@ -665,6 +682,10 @@ extension UserProfile {
         ProfileIdentity.resolvedDisplayName(displayName)
     }
 
+    var resolvedPartnerName: String {
+        ProfileIdentity.resolvedPartnerName(partnerName)
+    }
+
     var managementDisplayName: String {
         ProfileIdentity.managementDisplayName(displayName)
     }
@@ -682,5 +703,11 @@ extension UserProfile {
             parts.append(residence.summaryText)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+extension PartnerSnapshot {
+    var resolvedDisplayName: String {
+        ProfileIdentity.resolvedPartnerName(displayName)
     }
 }

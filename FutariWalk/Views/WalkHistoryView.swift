@@ -7,7 +7,7 @@ struct WalkHistoryView: View {
     var body: some View {
         Group {
             if model.snapshot.routes.isEmpty {
-                Text("まだ散歩の記録はありません")
+                Text("\(model.snapshot.profile.resolvedDisplayName)の散歩の記録はまだありません")
                     .font(DS.FontToken.body)
                     .foregroundStyle(DS.ColorToken.textSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

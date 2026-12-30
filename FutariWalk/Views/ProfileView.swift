@@ -243,7 +243,7 @@ struct ProfileView: View {
             ProfileSettingsDivider()
             ProfileSettingsRow(
                 title: ProfileSheetItem.partner.title,
-                valueText: model.snapshot.profile.partnerName,
+                valueText: model.snapshot.profile.resolvedPartnerName,
                 icon: "person.2",
                 tint: DS.ColorToken.slate,
                 id: "row_profile_partner"
@@ -311,13 +311,12 @@ private struct PartnerLinkSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: DS.Space.lg) {
                 HStack {
-                    Text("パートナー")
-                        .font(DS.FontToken.cardTitle)
-                        .foregroundStyle(DS.ColorToken.textSecondary)
-                    Spacer()
-                    Text(model.snapshot.profile.partnerName)
+                    Text(model.snapshot.profile.resolvedPartnerName)
                         .font(DS.FontToken.sectionTitle)
                         .foregroundStyle(DS.ColorToken.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer()
                 }
 
                 Button("招待リンクを作成") {
