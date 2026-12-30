@@ -43,6 +43,8 @@ enum AvatarCatalogImageLoader {
 }
 
 /// 再生開始時の画像読み込み。停止中は現在の1枚だけをローダーへ渡す。
+/// 配列の読み書きは MainActor に閉じ、デコードだけを呼び出し側の detached ローダーへ任せる。
+@MainActor
 final class AvatarStillImageCache {
     typealias Loader = (Gender, AvatarStage, Int) async -> UIImage?
 
@@ -84,8 +86,12 @@ final class AvatarStillImageCache {
     }
 
     func load(index: Int, gender: Gender, stage: AvatarStage) async {
+        guard !Task.isCancelled else { return }
         guard images.indices.contains(index), images[index] == nil else { return }
-        images[index] = await loader(gender, stage, index)
+        let loaded = await loader(gender, stage, index)
+        guard !Task.isCancelled else { return }
+        guard images[index] == nil else { return }
+        images[index] = loaded
     }
 }
 
