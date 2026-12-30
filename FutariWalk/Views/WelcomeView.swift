@@ -18,7 +18,7 @@ struct WelcomeView: View {
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .tracking(-0.5)
-                Text("ふたりで歩いて、楽しく続ける。")
+                Text("二人で続けて、二人で変わる。")
                     .font(DS.FontToken.body)
                     .foregroundStyle(DS.ColorToken.textSecondary)
             }
