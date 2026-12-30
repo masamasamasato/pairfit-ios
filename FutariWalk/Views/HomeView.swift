@@ -123,11 +123,11 @@ struct HomeView: View {
     }
 
     private var myDisplayName: String {
-        model.homeScreen?.myName ?? model.snapshot.profile.resolvedDisplayName
+        ProfileIdentity.resolvedDisplayName(model.homeScreen?.myName ?? model.snapshot.profile.displayName)
     }
 
     private var partnerDisplayName: String {
-        model.homeScreen?.partnerName ?? model.snapshot.partner.displayName
+        ProfileIdentity.resolvedPartnerName(model.homeScreen?.partnerName ?? model.snapshot.partner.displayName)
     }
 
     var body: some View {
@@ -221,6 +221,7 @@ struct HomeView: View {
                     .font(DS.FontToken.cardTitle)
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
             Text(stage.pairStageLabel)
                 .font(DS.FontToken.caption)
@@ -429,6 +430,7 @@ struct HomeView: View {
                 course: activeJourneyCourse,
                 myDistanceKm: pairJourney.myDistanceKm,
                 partnerDistanceKm: pairJourney.partnerDistanceKm,
+                myName: myDisplayName,
                 partnerName: partnerDisplayName,
                 myColor: myColor,
                 partnerColor: partnerColor,

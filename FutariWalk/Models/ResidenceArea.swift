@@ -1,7 +1,8 @@
 import Foundation
 
 enum ProfileIdentity {
-    static let fallbackDisplayName = "あなた"
+    static let fallbackDisplayName = DisplayNameConst.selfFallback
+    static let fallbackPartnerName = DisplayNameConst.partnerFallback
     static let unsetLabel = "未設定"
 
     static func normalizedDisplayName(_ raw: String) -> String {
@@ -15,6 +16,11 @@ enum ProfileIdentity {
     static func resolvedDisplayName(_ raw: String) -> String {
         let trimmed = normalizedDisplayName(raw)
         return trimmed.isEmpty ? fallbackDisplayName : trimmed
+    }
+
+    static func resolvedPartnerName(_ raw: String) -> String {
+        let trimmed = normalizedDisplayName(raw)
+        return trimmed.isEmpty ? fallbackPartnerName : trimmed
     }
 
     static func managementDisplayName(_ raw: String) -> String {
@@ -663,6 +669,16 @@ enum ResidenceResolver {
 extension UserProfile {
     var resolvedDisplayName: String {
         ProfileIdentity.resolvedDisplayName(displayName)
+    }
+
+    var resolvedPartnerName: String {
+        ProfileIdentity.resolvedPartnerName(partnerName)
+    }
+}
+
+extension PartnerSnapshot {
+    var resolvedDisplayName: String {
+        ProfileIdentity.resolvedPartnerName(displayName)
     }
 
     var managementDisplayName: String {

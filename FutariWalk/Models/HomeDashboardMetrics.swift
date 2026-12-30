@@ -52,8 +52,8 @@ struct PairJourneySnapshot: Equatable {
         String(format: "差 %.1f km", gapKm)
     }
 
-    var partnerGapSummary: String {
-        String(format: "パートナーと %.1f km 差", gapKm)
+    func partnerGapSummary(partnerName: String) -> String {
+        String(format: "%@と %.1f km 差", ProfileIdentity.resolvedPartnerName(partnerName), gapKm)
     }
 }
 

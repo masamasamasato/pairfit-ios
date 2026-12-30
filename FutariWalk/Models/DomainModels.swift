@@ -45,7 +45,7 @@ struct UserProfile: Codable, Equatable, ImageColorOwning {
 
     static let demo = UserProfile(
         displayName: "",
-        partnerName: "パートナー",
+        partnerName: "",
         gender: .female,
         imageColor: .terracotta,
         imageColorManuallySet: false,
@@ -431,7 +431,7 @@ struct PartnerSnapshot: Codable, Equatable, ImageColorOwning {
     }
 
     static let demo = PartnerSnapshot(
-        displayName: "パートナー",
+        displayName: "",
         weeklyDistanceKm: 14.2,
         monthWeightDeltaKg: -0.9,
         monthStartWeightKg: 70.4,

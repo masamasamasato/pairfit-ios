@@ -25,6 +25,14 @@ struct JourneyView: View {
         )
     }
 
+    private var myDisplayName: String {
+        model.snapshot.profile.resolvedDisplayName
+    }
+
+    private var partnerDisplayName: String {
+        model.snapshot.partner.resolvedDisplayName
+    }
+
     private var myColor: Color {
         model.snapshot.profile.imageColor.color
     }
@@ -123,10 +131,10 @@ struct JourneyView: View {
                     .tint(reached ? DS.ColorToken.terracotta : DS.ColorToken.textTertiary)
             }
             Annotation("", coordinate: coordinates.mine.coordinate, anchor: .bottom) {
-                pairMarker(title: "あなた", tint: myColor, id: "marker_journey_me")
+                pairMarker(title: myDisplayName, tint: myColor, id: "marker_journey_me")
             }
             Annotation("", coordinate: coordinates.partner.coordinate, anchor: .bottom) {
-                pairMarker(title: model.snapshot.partner.displayName, tint: partnerColor, id: "marker_journey_partner")
+                pairMarker(title: partnerDisplayName, tint: partnerColor, id: "marker_journey_partner")
             }
         }
         .mapStyle(.standard(elevation: .flat))
@@ -139,6 +147,9 @@ struct JourneyView: View {
             Text(title)
                 .font(DS.FontToken.caption)
                 .foregroundStyle(DS.ColorToken.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 88)
                 .padding(.horizontal, DS.Space.xs)
                 .padding(.vertical, 2)
                 .background(Color.white)
@@ -167,14 +178,14 @@ struct JourneyView: View {
 
             HStack(alignment: .top, spacing: DS.Space.sm) {
                 summaryStat(
-                    title: "あなた",
+                    title: myDisplayName,
                     value: String(format: "%.1f", distanceKm),
                     unit: "km",
                     id: "label_journey_distance",
                     tint: myColor
                 )
                 summaryStat(
-                    title: model.snapshot.partner.displayName,
+                    title: partnerDisplayName,
                     value: String(format: "%.1f", partnerDistanceKm),
                     unit: "km",
                     id: "label_journey_partner_distance",
@@ -237,6 +248,8 @@ struct JourneyView: View {
             Text(title)
                 .font(DS.FontToken.caption)
                 .foregroundStyle(DS.ColorToken.textTertiary)
+                .lineLimit(1)
+                .truncationMode(.tail)
             DSKPIValue(value: value, unit: unit, font: DS.FontToken.sectionTitle, tint: tint)
                 .accessibilityIdentifier(id)
         }

@@ -110,7 +110,7 @@ extension AppModel {
                 snapshot.partner.lifetimeDistanceKm = 0
                 if var home = homeScreen {
                     home.hasPartner = false
-                    home.partnerName = "パートナー"
+                    home.partnerName = ProfileIdentity.fallbackPartnerName
                     home.listPartnerWeightSeries = []
                     home.listPartnerDistanceSeries = []
                     home.partnerDistanceKm = 0
