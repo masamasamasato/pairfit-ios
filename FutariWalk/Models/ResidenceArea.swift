@@ -674,12 +674,6 @@ extension UserProfile {
     var resolvedPartnerName: String {
         ProfileIdentity.resolvedPartnerName(partnerName)
     }
-}
-
-extension PartnerSnapshot {
-    var resolvedDisplayName: String {
-        ProfileIdentity.resolvedPartnerName(displayName)
-    }
 
     var managementDisplayName: String {
         ProfileIdentity.managementDisplayName(displayName)
@@ -698,5 +692,11 @@ extension PartnerSnapshot {
             parts.append(residence.summaryText)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+extension PartnerSnapshot {
+    var resolvedDisplayName: String {
+        ProfileIdentity.resolvedPartnerName(displayName)
     }
 }
