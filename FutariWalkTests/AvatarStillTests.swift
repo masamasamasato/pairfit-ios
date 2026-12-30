@@ -140,6 +140,7 @@ final class AvatarStillTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testStoppedPlaybackLoadsOnlyCurrentImage() async {
         let stoppedCases: [(Bool, Bool, Bool, Bool)] = [
             (true, true, true, true),
@@ -170,6 +171,7 @@ final class AvatarStillTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testPlayingPlaybackLoadsAllVariantImages() async {
         let spy = AvatarImageLoaderSpy()
         let cache = AvatarStillImageCache { gender, stage, index in

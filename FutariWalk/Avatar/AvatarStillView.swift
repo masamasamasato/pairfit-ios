@@ -43,9 +43,8 @@ enum AvatarCatalogImageLoader {
 }
 
 /// 再生開始時の画像読み込み。停止中は現在の1枚だけをローダーへ渡す。
-@MainActor
 final class AvatarStillImageCache {
-    typealias Loader = @Sendable (Gender, AvatarStage, Int) async -> UIImage?
+    typealias Loader = (Gender, AvatarStage, Int) async -> UIImage?
 
     private let loader: Loader
     private(set) var images: [UIImage?]
