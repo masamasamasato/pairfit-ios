@@ -139,6 +139,25 @@ final class AvatarStillTests: XCTestCase {
         )
     }
 
+    func testStoppedPlaybackDoesNotPreloadRemainingImages() {
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: true,
+                isVisible: true,
+                isOnScreen: true,
+                isSceneActive: true
+            )
+        )
+        XCTAssertTrue(
+            AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: false,
+                isVisible: true,
+                isOnScreen: true,
+                isSceneActive: true
+            )
+        )
+    }
+
     func testPlaybackTimingConstants() {
         XCTAssertEqual(AvatarPlaybackConst.holdDuration, 2.2, accuracy: 0.0001)
         XCTAssertEqual(AvatarPlaybackConst.fadeDuration, 0.5, accuracy: 0.0001)

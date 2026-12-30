@@ -107,6 +107,7 @@ struct AvatarStillView: View {
         bottomImage = images[currentIndex]
         topImage = nil
         topOpacity = 0
+        guard !Task.isCancelled, canAdvance else { return }
         await preloadRemaining()
         guard !Task.isCancelled, canAdvance else { return }
 
