@@ -125,5 +125,9 @@ enum AvatarCatalog {
         return prepared
     }
 
+    static func release(for gender: Gender, stage: AvatarStage, index: Int) {
+        cache.removeObject(forKey: resourceName(for: gender, stage: stage, index: index) as NSString)
+    }
+
     private static let cache = NSCache<NSString, UIImage>()
 }

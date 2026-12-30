@@ -11,7 +11,10 @@ final class AvatarStillTests: XCTestCase {
                     let name = AvatarCatalog.resourceName(for: gender, stage: stage, index: index)
                     let url = Bundle.main.url(forResource: name, withExtension: AvatarPlaybackConst.fileExtension)
                     XCTAssertNotNil(url, "Bundle.main に \(name).webp がありません")
-                    XCTAssertNotNil(AvatarCatalog.image(named: name), "\(name).webp を画像として読めません")
+                    let image = AvatarCatalog.image(named: name)
+                    XCTAssertNotNil(image, "\(name).webp を画像として読めません")
+                    XCTAssertEqual(image?.cgImage?.width, AvatarPlaybackConst.pixelSize, "\(name) の幅")
+                    XCTAssertEqual(image?.cgImage?.height, AvatarPlaybackConst.pixelSize, "\(name) の高さ")
                     count += 1
                 }
             }
@@ -173,7 +176,7 @@ final class AvatarStillTests: XCTestCase {
     }
 
     @MainActor
-    func testPlayingPlaybackLoadsAllVariantImages() async {
+    func testPlayingPlaybackLoadsCurrentAndNextTwoImages() async {
         let spy = AvatarImageLoaderSpy()
         let cache = AvatarStillImageCache { gender, stage, index in
             await spy.load(gender: gender, stage: stage, index: index)
@@ -192,12 +195,47 @@ final class AvatarStillTests: XCTestCase {
             stage: .stage7
         )
         let loaded = await spy.indexes
-        XCTAssertEqual(loaded, Array(0..<AvatarPlaybackConst.variantCount))
+        XCTAssertEqual(loaded, [0, 1, 2])
+        XCTAssertEqual(cache.loadedCount, AvatarPlaybackConst.retainedImageLimit)
+        XCTAssertLessThanOrEqual(cache.loadedCount, 3)
+    }
+
+    @MainActor
+    func testAdvancingReleasesImagesOutsideTheRetainedWindow() async {
+        let cache = AvatarStillImageCache { _, _, _ in UIImage() }
+        await cache.prepareForDisplay(
+            canAdvance: true,
+            currentIndex: 0,
+            gender: .female,
+            stage: .stage7
+        )
+        await cache.load(index: 3, gender: .female, stage: .stage7)
+        cache.releaseImages(
+            outside: AvatarPlaybackConst.indexesToLoad(canAdvance: true, currentIndex: 1),
+            gender: .female,
+            stage: .stage7
+        )
+        XCTAssertNil(cache.images[0])
+        XCTAssertNotNil(cache.images[1])
+        XCTAssertNotNil(cache.images[2])
+        XCTAssertNotNil(cache.images[3])
+        XCTAssertEqual(cache.loadedCount, AvatarPlaybackConst.retainedImageLimit)
+    }
+
+    func testCropAndPreloadConstants() {
+        XCTAssertEqual(AvatarPlaybackConst.figureScale, 1.35, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.figureVisibleHeightRatio, 0.975, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.figureTopCropRatio, 0, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.preloadAheadCount, 2)
+        XCTAssertEqual(AvatarPlaybackConst.retainedImageLimit, 3)
+        XCTAssertEqual(AvatarPlaybackConst.indexesToLoad(canAdvance: true, currentIndex: 11), [11, 0, 1])
+        XCTAssertEqual(AvatarPlaybackConst.indexesToLoad(canAdvance: false, currentIndex: 4), [4])
+        XCTAssertEqual(AvatarPlaybackConst.pixelSize, 1024)
     }
 
     @MainActor
     func testPreloadStopsWhenCancelled() async {
-        let spy = AvatarImageLoaderSpy(delayNanoseconds: 20_000_000)
+        let spy = AvatarImageLoaderSpy(delayNanoseconds: 40_000_000)
         let cache = AvatarStillImageCache { gender, stage, index in
             await spy.load(gender: gender, stage: stage, index: index)
         }
@@ -214,7 +252,7 @@ final class AvatarStillTests: XCTestCase {
         await task.value
         let loaded = await spy.indexes
         XCTAssertFalse(loaded.isEmpty)
-        XCTAssertLessThan(loaded.count, AvatarPlaybackConst.variantCount, "キャンセル後は残りの先読みを続けない")
+        XCTAssertLessThan(loaded.count, AvatarPlaybackConst.retainedImageLimit, "キャンセル後は残りの先読みを続けない")
     }
 
     func testPlaybackTimingConstants() {

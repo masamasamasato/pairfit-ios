@@ -50,6 +50,8 @@ final class AvatarStillImageCache {
 
     private let loader: Loader
     private(set) var images: [UIImage?]
+    private var loadedGender: Gender?
+    private var loadedStage: AvatarStage?
 
     init(loader: @escaping Loader = AvatarCatalogImageLoader.load) {
         self.loader = loader
@@ -83,6 +85,8 @@ final class AvatarStillImageCache {
             guard !Task.isCancelled else { return }
             await load(index: index, gender: gender, stage: stage)
         }
+        guard !Task.isCancelled else { return }
+        releaseImages(outside: AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: currentIndex), gender: gender, stage: stage)
     }
 
     func load(index: Int, gender: Gender, stage: AvatarStage) async {
@@ -92,6 +96,26 @@ final class AvatarStillImageCache {
         guard !Task.isCancelled else { return }
         guard images[index] == nil else { return }
         images[index] = loaded
+        loadedGender = gender
+        loadedStage = stage
+    }
+
+    func releaseAll() {
+        guard let loadedGender, let loadedStage else { return }
+        releaseImages(outside: [], gender: loadedGender, stage: loadedStage)
+    }
+
+    func releaseImages(outside kept: [Int], gender: Gender, stage: AvatarStage) {
+        let keep = Set(kept)
+        for index in images.indices where !keep.contains(index) {
+            guard images[index] != nil else { continue }
+            images[index] = nil
+            AvatarCatalog.release(for: gender, stage: stage, index: index)
+        }
+    }
+
+    var loadedCount: Int {
+        images.compactMap { $0 }.count
     }
 }
 
@@ -178,6 +202,7 @@ struct AvatarStillView: View {
     @MainActor
     private func runPlayback() async {
         if loadedKey != identityKey {
+            imageCache.releaseAll()
             imageCache = AvatarStillImageCache(loader: imageLoader)
             currentIndex = 0
             bottomImage = nil
@@ -196,7 +221,10 @@ struct AvatarStillView: View {
         bottomImage = cache.images[currentIndex]
         topImage = nil
         topOpacity = 0
-        guard !Task.isCancelled, canAdvance else { return }
+        guard !Task.isCancelled, canAdvance else {
+            cache.releaseImages(outside: [currentIndex], gender: gender, stage: stage)
+            return
+        }
         await cache.loadRequired(
             canAdvance: true,
             currentIndex: currentIndex,
@@ -207,28 +235,65 @@ struct AvatarStillView: View {
             startedKey: startedKey,
             currentKey: identityKey,
             isCancelled: Task.isCancelled
-        ), cache === imageCache, canAdvance else { return }
+        ), cache === imageCache, canAdvance else {
+            commitFadeIfNeeded(nextIndex: nil, cache: cache)
+            return
+        }
 
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: nanoseconds(AvatarPlaybackConst.holdDuration))
-            guard !Task.isCancelled, canAdvance else { return }
+            guard !Task.isCancelled, canAdvance else {
+                commitFadeIfNeeded(nextIndex: nil, cache: cache)
+                return
+            }
 
             let next = AvatarPlaybackConst.nextIndex(after: currentIndex)
             await loadVariant(at: next)
-            guard !Task.isCancelled, canAdvance, let nextImage = imageCache.images[next] else { return }
+            guard let nextImage = cache.images[next] else { return }
+            guard !Task.isCancelled, canAdvance else {
+                commitFadeIfNeeded(nextIndex: next, cache: cache, image: nextImage)
+                return
+            }
 
             topImage = nextImage
             topOpacity = 0
-            withAnimation(.linear(duration: AvatarPlaybackConst.fadeDuration)) {
+            withAnimation(.easeInOut(duration: AvatarPlaybackConst.fadeDuration)) {
                 topOpacity = 1
             }
             try? await Task.sleep(nanoseconds: nanoseconds(AvatarPlaybackConst.fadeDuration))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, canAdvance else {
+                commitFadeIfNeeded(nextIndex: next, cache: cache, image: nextImage)
+                return
+            }
 
-            bottomImage = nextImage
-            topImage = nil
+            finishTransition(to: next, image: nextImage, cache: cache)
+        }
+        commitFadeIfNeeded(nextIndex: nil, cache: cache)
+    }
+
+    @MainActor
+    private func finishTransition(to next: Int, image: UIImage, cache: AvatarStillImageCache) {
+        bottomImage = image
+        topImage = nil
+        topOpacity = 0
+        currentIndex = next
+        cache.releaseImages(
+            outside: AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: next),
+            gender: gender,
+            stage: stage
+        )
+    }
+
+    /// フェード中に止まったら、次の画像で表示を確定する。
+    @MainActor
+    private func commitFadeIfNeeded(nextIndex: Int?, cache: AvatarStillImageCache, image: UIImage? = nil) {
+        guard loadedKey == identityKey, cache === imageCache else { return }
+        if let nextIndex, let image = image ?? topImage ?? cache.images[nextIndex] {
+            finishTransition(to: nextIndex, image: image, cache: cache)
+        } else if let topImage {
+            bottomImage = topImage
+            self.topImage = nil
             topOpacity = 0
-            currentIndex = next
         }
     }
 

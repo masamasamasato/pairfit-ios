@@ -99,9 +99,9 @@ final class HomeDashboardTests: XCTestCase {
             width + 0.5
         )
 
-        XCTAssertGreaterThan(HomePairLayout.figureScale, 1.4)
-        XCTAssertLessThan(HomePairLayout.figureTopCropRatio, 0.086)
-        XCTAssertLessThan(HomePairLayout.figureBottomCropRatio, 0.074)
+        XCTAssertEqual(HomePairLayout.figureScale, 1.35, accuracy: 0.0001)
+        XCTAssertEqual(HomePairLayout.figureTopCropRatio, 0, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.figureVisibleHeightRatio, 0.975, accuracy: 0.0001)
 
         let canvas = HomePairLayout.figureCanvasSide(columnWidth: side)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: side)

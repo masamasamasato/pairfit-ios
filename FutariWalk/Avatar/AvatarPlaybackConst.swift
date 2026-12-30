@@ -6,6 +6,16 @@ enum AvatarPlaybackConst {
     static let holdDuration: TimeInterval = 2.2
     static let fadeDuration: TimeInterval = 0.5
     static let fileExtension = "webp"
+    static let pixelSize = 1024
+    /// ホームとウェルカムで人物を大きく見せる倍率。1.35 で左右の欠けを避ける。
+    static let figureScale: CGFloat = 1.35
+    /// 画像の高さのうち表示する割合。97.5% で靴底とヨガマットの下端まで収まる。
+    static let figureVisibleHeightRatio: CGFloat = 0.975
+    /// 上端は切らない。残り 2.5% は下端だけを切る。
+    static let figureTopCropRatio: CGFloat = 0
+    /// 表示中の次から先読みする枚数。保持上限は表示中を含めて 3 枚。
+    static let preloadAheadCount = 2
+    static var retainedImageLimit: Int { 1 + preloadAheadCount }
     static let scenes = [
         "running",
         "casual",
@@ -34,10 +44,14 @@ enum AvatarPlaybackConst {
         !reduceMotion && isVisible && isOnScreen && isSceneActive
     }
 
-    /// 停止中は表示中の1枚だけ。再生中は12枚すべてを読む。
+    static func nextIndexes(after index: Int, count: Int) -> [Int] {
+        (1...count).map { nextIndex(after: index + $0 - 1) }
+    }
+
+    /// 停止中は表示中の1枚だけ。再生中は表示中と次の2枚だけを残す。
     static func indexesToLoad(canAdvance: Bool, currentIndex: Int) -> [Int] {
         if canAdvance {
-            return Array(0..<variantCount)
+            return [currentIndex] + nextIndexes(after: currentIndex, count: preloadAheadCount)
         }
         return [currentIndex]
     }
