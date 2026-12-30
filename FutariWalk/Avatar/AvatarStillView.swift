@@ -108,7 +108,7 @@ struct AvatarStillView: View {
         topImage = nil
         topOpacity = 0
         guard !Task.isCancelled, canAdvance else { return }
-        await preloadRemaining()
+        await loadIndexes(AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: currentIndex))
         guard !Task.isCancelled, canAdvance else { return }
 
         while !Task.isCancelled {
@@ -135,8 +135,8 @@ struct AvatarStillView: View {
     }
 
     @MainActor
-    private func preloadRemaining() async {
-        for index in 0..<AvatarPlaybackConst.variantCount where images[index] == nil {
+    private func loadIndexes(_ indexes: [Int]) async {
+        for index in indexes where images[index] == nil {
             await loadVariant(at: index)
             if Task.isCancelled { return }
         }

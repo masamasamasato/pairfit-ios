@@ -139,22 +139,37 @@ final class AvatarStillTests: XCTestCase {
         )
     }
 
-    func testStoppedPlaybackDoesNotPreloadRemainingImages() {
-        XCTAssertFalse(
-            AvatarPlaybackConst.shouldAdvance(
-                reduceMotion: true,
-                isVisible: true,
-                isOnScreen: true,
-                isSceneActive: true
+    func testStoppedPlaybackLoadsOnlyCurrentImage() {
+        let stoppedCases: [(Bool, Bool, Bool, Bool)] = [
+            (true, true, true, true),
+            (false, false, true, true),
+            (false, true, false, true),
+            (false, true, true, false)
+        ]
+        for item in stoppedCases {
+            let canAdvance = AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: item.0,
+                isVisible: item.1,
+                isOnScreen: item.2,
+                isSceneActive: item.3
             )
+            XCTAssertFalse(canAdvance)
+            XCTAssertEqual(
+                AvatarPlaybackConst.indexesToLoad(canAdvance: canAdvance, currentIndex: 3),
+                [3]
+            )
+        }
+
+        let playing = AvatarPlaybackConst.shouldAdvance(
+            reduceMotion: false,
+            isVisible: true,
+            isOnScreen: true,
+            isSceneActive: true
         )
-        XCTAssertTrue(
-            AvatarPlaybackConst.shouldAdvance(
-                reduceMotion: false,
-                isVisible: true,
-                isOnScreen: true,
-                isSceneActive: true
-            )
+        XCTAssertTrue(playing)
+        XCTAssertEqual(
+            AvatarPlaybackConst.indexesToLoad(canAdvance: playing, currentIndex: 3),
+            Array(0..<AvatarPlaybackConst.variantCount)
         )
     }
 
