@@ -251,6 +251,24 @@ enum HomeDashboardMetrics {
         return "同点"
     }
 
+    /// ホームの体重リード。先行している人の表示名を付ける。
+    static func namedWeightLeadBadgeText(
+        myDelta: Double?,
+        partnerDelta: Double?,
+        myName: String,
+        partnerName: String
+    ) -> String {
+        guard let myDelta, let partnerDelta else { return "—" }
+        let lead = weightLeadKg(myDelta: myDelta, partnerDelta: partnerDelta)
+        if lead > 0 {
+            return String(format: "%@が %.1f kg リード", ProfileIdentity.resolvedDisplayName(myName), lead)
+        }
+        if lead < 0 {
+            return String(format: "%@が %.1f kg リード", ProfileIdentity.resolvedPartnerName(partnerName), abs(lead))
+        }
+        return "同点"
+    }
+
     /// ホームの旅チャレンジカードは、挑戦中コースの距離と現在地だけを見る。
     static func pairJourney(snapshot: CoupleSnapshot) -> PairJourneySnapshot {
         let course = JourneyCatalog.course(snapshot.journey.selectedCourseID)
@@ -670,7 +688,14 @@ enum HomeJourneyPreviewLayout {
     static let mapCornerRadius: CGFloat = 16
     static let cardCornerRadius: CGFloat = 20
     static let cardTitle = "旅チャレンジ"
-    static let linkTitle = "マップでふたりの現在地を見る"
+    static func linkTitle(myName: String, partnerName: String, showsPartner: Bool) -> String {
+        let me = ProfileIdentity.resolvedDisplayName(myName)
+        if showsPartner {
+            let partner = ProfileIdentity.resolvedPartnerName(partnerName)
+            return "マップで\(me)と\(partner)の現在地を見る"
+        }
+        return "マップで\(me)の現在地を見る"
+    }
     static let allCoursesTitle = "すべてのコースを見る"
     static let scrollBottomInset: CGFloat = 56
 }

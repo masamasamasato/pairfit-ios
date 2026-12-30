@@ -32,6 +32,47 @@ final class DisplayNameTests: XCTestCase {
         XCTAssertEqual(snapshot.partnerGapTitle(partnerName: ""), "相手との差")
     }
 
+    func testComparisonAndRecordCopyUseDisplayNames() {
+        XCTAssertEqual(
+            HomeDashboardMetrics.namedWeightLeadBadgeText(
+                myDelta: -0.6,
+                partnerDelta: -0.4,
+                myName: "みお",
+                partnerName: "あかり"
+            ),
+            "みおが 0.2 kg リード"
+        )
+        XCTAssertEqual(
+            HomeDashboardMetrics.namedWeightLeadBadgeText(
+                myDelta: -0.3,
+                partnerDelta: -0.5,
+                myName: "",
+                partnerName: ""
+            ),
+            "相手が 0.2 kg リード"
+        )
+        XCTAssertEqual(
+            DashboardMetrics.namedLeadBadgeText(
+                mine: 18.4,
+                partner: 14.2,
+                myName: "みお",
+                partnerName: "あかり"
+            ),
+            "みおが 4.2 km リード"
+        )
+        XCTAssertEqual(
+            DashboardMetrics.namedLeadBadgeText(
+                mine: 10,
+                partner: 12.5,
+                myName: "みお",
+                partnerName: "あかり"
+            ),
+            "あかりが 2.5 km リード"
+        )
+        XCTAssertEqual(ProfileIdentity.resolvedDisplayName("みお") + "の記録", "みおの記録")
+        XCTAssertEqual(ProfileIdentity.resolvedDisplayName("") + "の記録はまだありません", "あなたの記録はまだありません")
+    }
+
     func testHomeSummaryFallsBackWhenPartnerNameIsMissing() throws {
         let json = """
         {

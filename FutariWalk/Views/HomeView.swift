@@ -269,6 +269,8 @@ struct HomeView: View {
                             .font(DS.FontToken.caption)
                             .monospacedDigit()
                             .foregroundStyle(DS.ColorToken.homeInk)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                             .accessibilityIdentifier(battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead")
                     }
                     .padding(.horizontal, DS.Space.xs)
@@ -451,7 +453,9 @@ struct HomeView: View {
                 model.openJourneyChallenge()
             } label: {
                 HStack(spacing: DS.Space.xs) {
-                    Text(HomeJourneyPreviewLayout.linkTitle)
+                    Text(journeyLinkTitle)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .font(DS.FontToken.caption)
                         .foregroundStyle(DS.ColorToken.homeInk)
                     Spacer(minLength: DS.Space.xs)
@@ -467,7 +471,7 @@ struct HomeView: View {
         .padding(DS.Space.md)
         .dsHairlineCard(radius: HomeJourneyPreviewLayout.cardCornerRadius)
         .accessibilityIdentifier("card_home_journey")
-        .accessibilityLabel("\(HomeJourneyPreviewLayout.cardTitle)、\(pairJourney.courseTitle)、\(pairJourney.partnerGapSummary(partnerName: partnerDisplayName))、\(HomeJourneyPreviewLayout.linkTitle)")
+        .accessibilityLabel("\(HomeJourneyPreviewLayout.cardTitle)、\(pairJourney.courseTitle)、\(pairJourney.partnerGapSummary(partnerName: partnerDisplayName))、\(journeyLinkTitle)")
     }
 
     private var courseMenu: some View {
@@ -579,14 +583,29 @@ struct HomeView: View {
         battleMode == .weight ? "kg" : "km"
     }
 
+    private var journeyLinkTitle: String {
+        HomeJourneyPreviewLayout.linkTitle(
+            myName: myDisplayName,
+            partnerName: partnerDisplayName,
+            showsPartner: showsPartner
+        )
+    }
+
     private var leadText: String {
         switch battleMode {
         case .weight:
-            return periodChange.leadBadgeText
+            return HomeDashboardMetrics.namedWeightLeadBadgeText(
+                myDelta: periodChange.myDeltaKg,
+                partnerDelta: periodChange.partnerDeltaKg,
+                myName: myDisplayName,
+                partnerName: partnerDisplayName
+            )
         case .distance:
-            return DashboardMetrics.leadBadgeText(
+            return DashboardMetrics.namedLeadBadgeText(
                 mine: myDistanceKm,
-                partner: partnerDistanceKm
+                partner: partnerDistanceKm,
+                myName: myDisplayName,
+                partnerName: partnerDisplayName
             )
         }
     }

@@ -28,6 +28,23 @@ enum DashboardMetrics {
         return "同点"
     }
 
+    /// ホームの距離リード。先行している人の表示名を付ける。
+    static func namedLeadBadgeText(
+        mine: Double,
+        partner: Double,
+        myName: String,
+        partnerName: String
+    ) -> String {
+        let delta = leadDeltaKm(mine: mine, partner: partner)
+        if delta > 0 {
+            return String(format: "%@が %.1f km リード", ProfileIdentity.resolvedDisplayName(myName), delta)
+        }
+        if delta < 0 {
+            return String(format: "%@が %.1f km リード", ProfileIdentity.resolvedPartnerName(partnerName), abs(delta))
+        }
+        return "同点"
+    }
+
     static func trendPillText(delta: Double) -> String {
         let value = PrivacySharing.roundedTenth(delta)
         if value < 0 {

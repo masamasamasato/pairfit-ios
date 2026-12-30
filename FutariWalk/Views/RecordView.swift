@@ -84,7 +84,7 @@ struct RecordView: View {
                         }
                 }
             }
-            .navigationTitle("記録")
+            .navigationTitle("\(model.snapshot.profile.resolvedDisplayName)の記録")
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showWeightSheet) {
                 WeightRecordSheet(initialKg: model.snapshot.profile.weightKg) { kg in
@@ -213,7 +213,7 @@ struct RecordView: View {
     private var timelineSection: some View {
         VStack(alignment: .leading, spacing: DS.Space.md) {
             if timelineLogs.isEmpty {
-                Text("まだ記録はありません")
+                Text("\(model.snapshot.profile.resolvedDisplayName)の記録はまだありません")
                     .font(DS.FontToken.body)
                     .foregroundStyle(DS.ColorToken.textSecondary)
             } else {
