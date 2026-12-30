@@ -29,10 +29,10 @@ targets:
         excludes:
           - Info.plist
           - FutariWalk.entitlements
-          - Resources/AvatarStills
+          - Resources/AvatarVariants
           - Resources/Journeys
           - Resources/DemoSpots
-      - path: FutariWalk/Resources/AvatarStills
+      - path: FutariWalk/Resources/AvatarVariants
         buildPhase: resources
         type: group
       - path: FutariWalk/Resources/Journeys

@@ -1,82 +1,297 @@
+import UIKit
 import XCTest
 @testable import FutariWalk
 
 final class AvatarStillTests: XCTestCase {
-    func testAllFortyStillImagesAreBundled() {
+    func testAllTwoHundredFortyVariantImagesAreBundled() {
         var count = 0
         for gender in [Gender.male, Gender.female] {
             for stage in AvatarStage.allCases {
-                for blinking in [false, true] {
-                    let name = AvatarCatalog.resourceName(for: gender, stage: stage, blinking: blinking)
-                    let url = Bundle.main.url(forResource: name, withExtension: "png")
-                    XCTAssertNotNil(url, "Bundle.main に \(name).png がありません")
-                    XCTAssertNotNil(AvatarCatalog.image(named: name), "\(name).png を画像として読めません")
+                for index in 0..<AvatarPlaybackConst.variantCount {
+                    let name = AvatarCatalog.resourceName(for: gender, stage: stage, index: index)
+                    let url = Bundle.main.url(forResource: name, withExtension: AvatarPlaybackConst.fileExtension)
+                    XCTAssertNotNil(url, "Bundle.main に \(name).webp がありません")
+                    let image = AvatarCatalog.image(named: name)
+                    XCTAssertNotNil(image, "\(name).webp を画像として読めません")
+                    XCTAssertEqual(image?.cgImage?.width, AvatarPlaybackConst.pixelSize, "\(name) の幅")
+                    XCTAssertEqual(image?.cgImage?.height, AvatarPlaybackConst.pixelSize, "\(name) の高さ")
                     count += 1
                 }
             }
         }
-        XCTAssertEqual(count, 40)
+        XCTAssertEqual(count, 240)
     }
 
-    func testLegacyAvatarVideosAreRemovedFromBundle() {
+    func testLegacyStillAndBlinkImagesAreRemovedFromBundle() {
         for gender in [Gender.male, Gender.female] {
             for index in 1...10 {
                 let name = "\(gender.rawValue)_stage\(index)"
+                XCTAssertNil(Bundle.main.url(forResource: name, withExtension: "png"), "旧 \(name).png が残っています")
                 XCTAssertNil(
-                    Bundle.main.url(forResource: name, withExtension: "mp4"),
-                    "旧 \(name).mp4 がバンドルに残っています"
+                    Bundle.main.url(forResource: "\(name)_blink", withExtension: "png"),
+                    "旧 \(name)_blink.png が残っています"
                 )
             }
         }
-        for index in 1...10 {
-            XCTAssertNil(
-                Bundle.main.url(forResource: "stage\(index)", withExtension: "mp4"),
-                "旧 stage\(index).mp4 がバンドルに残っています"
-            )
-        }
     }
 
-    func testCatalogResolvesAllGenderStageStills() {
-        XCTAssertEqual(AvatarStage.allCases.map(\.rawValue), Array(1...10))
-        XCTAssertEqual(Gender.allCases.map(\.rawValue), ["female", "male", "other"])
+    func testGenderAndStageBuildTwelveVariantPaths() {
+        XCTAssertEqual(AvatarPlaybackConst.variantCount, 12)
+        XCTAssertEqual(AvatarPlaybackConst.scenes.count, 12)
+        XCTAssertEqual(
+            AvatarPlaybackConst.scenes,
+            ["running", "casual", "stretch", "winter", "dumbbell", "cooking", "jumprope", "work", "yoga", "rain", "thumbsup", "pajamas"]
+        )
+
         for gender in Gender.allCases {
             for stage in AvatarStage.allCases {
-                let expected = "\(gender.avatarGender.rawValue)_stage\(stage.rawValue).png"
-                let url = AvatarCatalog.url(for: gender, stage: stage)
-                XCTAssertNotNil(url, "\(expected) を解決できません")
-                XCTAssertEqual(url?.lastPathComponent, expected)
-
-                let blinkExpected = "\(gender.avatarGender.rawValue)_stage\(stage.rawValue)_blink.png"
-                let blinkURL = AvatarCatalog.url(for: gender, stage: stage, blinking: true)
-                XCTAssertNotNil(blinkURL, "\(blinkExpected) を解決できません")
-                XCTAssertEqual(blinkURL?.lastPathComponent, blinkExpected)
+                let names = AvatarCatalog.resourceNames(for: gender, stage: stage)
+                XCTAssertEqual(names.count, 12)
+                for (index, name) in names.enumerated() {
+                    let expected = String(
+                        format: "%02d_%@_stage%d_%@",
+                        index + 1,
+                        gender.avatarGender.rawValue,
+                        stage.rawValue,
+                        AvatarPlaybackConst.scenes[index]
+                    )
+                    XCTAssertEqual(name, expected)
+                    XCTAssertEqual(
+                        AvatarCatalog.url(for: gender, stage: stage, index: index)?.lastPathComponent,
+                        "\(expected).webp"
+                    )
+                }
             }
         }
     }
 
-    func testGenderAndStageToFilenameMapping() {
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .male, stage: .stage1), "male_stage1")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .male, stage: .stage10), "male_stage10")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .female, stage: .stage1), "female_stage1")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .female, stage: .stage6), "female_stage6")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .female, stage: .stage10), "female_stage10")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .other, stage: .stage1), "female_stage1")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .other, stage: .stage10), "female_stage10")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .male, stage: .stage7, blinking: true), "male_stage7_blink")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .female, stage: .stage3, blinking: true), "female_stage3_blink")
-        XCTAssertEqual(AvatarCatalog.resourceName(for: .other, stage: .stage7, blinking: true), "female_stage7_blink")
+    func testNextVariantIndexLoopsFromTwelfthToFirst() {
+        for index in 0..<11 {
+            XCTAssertEqual(AvatarPlaybackConst.nextIndex(after: index), index + 1)
+        }
+        XCTAssertEqual(AvatarPlaybackConst.nextIndex(after: 11), 0)
+        XCTAssertEqual(AvatarPlaybackConst.nextIndex(after: 0), 1)
     }
 
-    func testGenderSwitchSelectsMatchingAsset() {
-        let bmi = BMICalculator.bmi(weightKg: 88, heightCm: 165)
-        XCTAssertEqual(
-            AvatarCatalog.url(for: .male, bmi: bmi)?.lastPathComponent,
-            "male_stage1.png"
+    func testReduceMotionStopsAutomaticAdvance() {
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: true,
+                isVisible: true,
+                isOnScreen: true,
+                isSceneActive: true
+            )
         )
-        XCTAssertEqual(
-            AvatarCatalog.url(for: .female, bmi: bmi)?.lastPathComponent,
-            "female_stage1.png"
+        XCTAssertTrue(
+            AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: false,
+                isVisible: true,
+                isOnScreen: true,
+                isSceneActive: true
+            )
         )
+    }
+
+    func testHiddenAvatarStopsAutomaticAdvance() {
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: false,
+                isVisible: false,
+                isOnScreen: true,
+                isSceneActive: true
+            )
+        )
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: false,
+                isVisible: true,
+                isOnScreen: false,
+                isSceneActive: true
+            )
+        )
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: false,
+                isVisible: true,
+                isOnScreen: true,
+                isSceneActive: false
+            )
+        )
+    }
+
+    func testCancelledOrStaleDecodeIsNotApplied() {
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldApplyDecodedImage(
+                startedKey: "female-7",
+                currentKey: "female-7",
+                isCancelled: true
+            )
+        )
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldApplyDecodedImage(
+                startedKey: "female-7",
+                currentKey: "male-7",
+                isCancelled: false
+            )
+        )
+        XCTAssertTrue(
+            AvatarPlaybackConst.shouldApplyDecodedImage(
+                startedKey: "female-7",
+                currentKey: "female-7",
+                isCancelled: false
+            )
+        )
+    }
+
+    /// キャッシュは MainActor 隔離なので、差し替えローダーのテストも MainActor で実行する。
+    @MainActor
+    func testStoppedPlaybackLoadsOnlyCurrentImage() async {
+        let stoppedCases: [(Bool, Bool, Bool, Bool)] = [
+            (true, true, true, true),
+            (false, false, true, true),
+            (false, true, false, true),
+            (false, true, true, false)
+        ]
+        for item in stoppedCases {
+            let spy = AvatarImageLoaderSpy()
+            let cache = AvatarStillImageCache { gender, stage, index in
+                await spy.load(gender: gender, stage: stage, index: index)
+            }
+            let canAdvance = AvatarPlaybackConst.shouldAdvance(
+                reduceMotion: item.0,
+                isVisible: item.1,
+                isOnScreen: item.2,
+                isSceneActive: item.3
+            )
+            XCTAssertFalse(canAdvance)
+            await cache.load(index: 0, gender: .female, stage: .stage7)
+            await cache.continueAfterCurrentImage(
+                canAdvance: canAdvance,
+                currentIndex: 0,
+                gender: .female,
+                stage: .stage7
+            )
+            let loaded = await spy.indexes
+            XCTAssertEqual(loaded, [0], "停止中は現在の1枚以外を読んではいけない")
+        }
+    }
+
+    @MainActor
+    func testPlayingPlaybackLoadsCurrentAndNextTwoImages() async {
+        let spy = AvatarImageLoaderSpy()
+        let cache = AvatarStillImageCache { gender, stage, index in
+            await spy.load(gender: gender, stage: stage, index: index)
+        }
+        let canAdvance = AvatarPlaybackConst.shouldAdvance(
+            reduceMotion: false,
+            isVisible: true,
+            isOnScreen: true,
+            isSceneActive: true
+        )
+        XCTAssertTrue(canAdvance)
+        await cache.load(index: 0, gender: .female, stage: .stage7)
+        await cache.continueAfterCurrentImage(
+            canAdvance: canAdvance,
+            currentIndex: 0,
+            gender: .female,
+            stage: .stage7
+        )
+        let loaded = await spy.indexes
+        XCTAssertEqual(loaded, [0, 1, 2])
+        XCTAssertEqual(cache.loadedCount, AvatarPlaybackConst.retainedImageLimit)
+        XCTAssertLessThanOrEqual(cache.loadedCount, 3)
+    }
+
+    @MainActor
+    func testAdvancingReleasesImagesOutsideTheRetainedWindow() async {
+        let cache = AvatarStillImageCache { _, _, _ in UIImage() }
+        await cache.prepareForDisplay(
+            canAdvance: true,
+            currentIndex: 0,
+            gender: .female,
+            stage: .stage7
+        )
+        await cache.load(index: 3, gender: .female, stage: .stage7)
+        cache.releaseImages(
+            outside: AvatarPlaybackConst.indexesToLoad(canAdvance: true, currentIndex: 1),
+            gender: .female,
+            stage: .stage7
+        )
+        XCTAssertNil(cache.images[0])
+        XCTAssertNotNil(cache.images[1])
+        XCTAssertNotNil(cache.images[2])
+        XCTAssertNotNil(cache.images[3])
+        XCTAssertEqual(cache.loadedCount, AvatarPlaybackConst.retainedImageLimit)
+    }
+
+    @MainActor
+    func testAdvanceRefillsTheNextTwoImages() async {
+        let spy = AvatarImageLoaderSpy()
+        let cache = AvatarStillImageCache { gender, stage, index in
+            await spy.load(gender: gender, stage: stage, index: index)
+        }
+        await cache.prepareForDisplay(
+            canAdvance: true,
+            currentIndex: 0,
+            gender: .female,
+            stage: .stage7
+        )
+        cache.releaseImages(
+            outside: AvatarPlaybackConst.indexesToLoad(canAdvance: true, currentIndex: 1),
+            gender: .female,
+            stage: .stage7
+        )
+        await cache.loadRequired(
+            canAdvance: true,
+            currentIndex: 1,
+            gender: .female,
+            stage: .stage7
+        )
+        let loaded = await spy.indexes
+        XCTAssertEqual(loaded, [0, 1, 2, 3])
+        XCTAssertNil(cache.images[0])
+        XCTAssertNotNil(cache.images[1])
+        XCTAssertNotNil(cache.images[2])
+        XCTAssertNotNil(cache.images[3])
+        XCTAssertEqual(cache.loadedCount, AvatarPlaybackConst.retainedImageLimit)
+    }
+
+    func testCropAndPreloadConstants() {
+        XCTAssertEqual(AvatarPlaybackConst.figureScale, 1.35, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.figureVisibleHeightRatio, 0.975, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.figureTopCropRatio, 0, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.preloadAheadCount, 2)
+        XCTAssertEqual(AvatarPlaybackConst.retainedImageLimit, 3)
+        XCTAssertEqual(AvatarPlaybackConst.indexesToLoad(canAdvance: true, currentIndex: 11), [11, 0, 1])
+        XCTAssertEqual(AvatarPlaybackConst.indexesToLoad(canAdvance: false, currentIndex: 4), [4])
+        XCTAssertEqual(AvatarPlaybackConst.pixelSize, 1024)
+    }
+
+    @MainActor
+    func testPreloadStopsWhenCancelled() async {
+        let spy = AvatarImageLoaderSpy(delayNanoseconds: 40_000_000)
+        let cache = AvatarStillImageCache { gender, stage, index in
+            await spy.load(gender: gender, stage: stage, index: index)
+        }
+        let task = Task { @MainActor in
+            await cache.prepareForDisplay(
+                canAdvance: true,
+                currentIndex: 0,
+                gender: .female,
+                stage: .stage7
+            )
+        }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        task.cancel()
+        await task.value
+        let loaded = await spy.indexes
+        XCTAssertFalse(loaded.isEmpty)
+        XCTAssertLessThan(loaded.count, AvatarPlaybackConst.retainedImageLimit, "キャンセル後は残りの先読みを続けない")
+    }
+
+    func testPlaybackTimingConstants() {
+        XCTAssertEqual(AvatarPlaybackConst.holdDuration, 2.2, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.fadeDuration, 0.5, accuracy: 0.0001)
     }
 
     func testGenderTitlesAreJapanese() {
@@ -95,22 +310,20 @@ final class AvatarStillTests: XCTestCase {
         XCTAssertEqual(AvatarStage.stage5.pairStageLabel, "ステージ 5 / 10")
     }
 
-    func testDemoPairStagesFollowAvatarStillsWithoutShowingWeight() {
+    func testDemoPairStagesFollowAvatarVariantsWithoutShowingWeight() {
         let demo = CoupleSnapshot.demo
         let myStage = AvatarStage.stage(forBMI: demo.profile.bmi)
         let partnerStage = AvatarStage.stage(forBMI: demo.partner.bmi)
 
         XCTAssertEqual(myStage, .stage7)
         XCTAssertEqual(partnerStage, .stage7)
-        XCTAssertEqual(myStage.pairStageLabel, "ステージ 7 / 10")
-        XCTAssertEqual(partnerStage.pairStageLabel, "ステージ 7 / 10")
         XCTAssertEqual(
-            AvatarCatalog.url(for: demo.profile.gender, stage: myStage)?.lastPathComponent,
-            "female_stage7.png"
+            AvatarCatalog.url(for: demo.profile.gender, stage: myStage, index: 0)?.lastPathComponent,
+            "01_female_stage7_running.webp"
         )
         XCTAssertEqual(
-            AvatarCatalog.url(for: demo.partner.gender, stage: partnerStage)?.lastPathComponent,
-            "male_stage7.png"
+            AvatarCatalog.url(for: demo.partner.gender, stage: partnerStage, index: 0)?.lastPathComponent,
+            "01_male_stage7_running.webp"
         )
     }
 
@@ -163,60 +376,21 @@ final class AvatarStillTests: XCTestCase {
         let stage1 = BMICalculator.bmi(weightKg: 88, heightCm: 165)
         XCTAssertGreaterThanOrEqual(stage1, 32.0)
         XCTAssertEqual(AvatarStage.stage(forBMI: stage1), .stage1)
-        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage1)?.lastPathComponent, "male_stage1.png")
-        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage1)?.lastPathComponent, "female_stage1.png")
+        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage1)?.lastPathComponent, "01_male_stage1_running.webp")
+        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage1)?.lastPathComponent, "01_female_stage1_running.webp")
 
         let stage6 = BMICalculator.bmi(weightKg: 65, heightCm: 165)
         XCTAssertGreaterThanOrEqual(stage6, 23.5)
         XCTAssertLessThan(stage6, 25.0)
         XCTAssertEqual(AvatarStage.stage(forBMI: stage6), .stage6)
-        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage6)?.lastPathComponent, "male_stage6.png")
-        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage6)?.lastPathComponent, "female_stage6.png")
+        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage6)?.lastPathComponent, "01_male_stage6_running.webp")
+        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage6)?.lastPathComponent, "01_female_stage6_running.webp")
 
         let stage10 = BMICalculator.bmi(weightKg: 50, heightCm: 165)
         XCTAssertLessThan(stage10, 19.0)
         XCTAssertEqual(AvatarStage.stage(forBMI: stage10), .stage10)
-        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage10)?.lastPathComponent, "male_stage10.png")
-        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage10)?.lastPathComponent, "female_stage10.png")
-    }
-
-    func testBlinkIntervalStaysWithinRange() {
-        var rng = SeededGenerator(seed: 42)
-        for _ in 0..<200 {
-            let interval = AvatarMotion.nextBlinkInterval(using: &rng)
-            XCTAssertGreaterThanOrEqual(interval, AvatarMotion.blinkIntervalMin)
-            XCTAssertLessThanOrEqual(interval, AvatarMotion.blinkIntervalMax)
-        }
-        XCTAssertEqual(AvatarMotion.blinkDuration, 0.133, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.doubleBlinkDelay, 0.3, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.doubleBlinkChance, 0.2, accuracy: 0.0001)
-    }
-
-    func testReduceMotionStopsBreathingAndSway() {
-        for gender in [Gender.male, Gender.female, Gender.other] {
-            for step in 0...40 {
-                let time = Double(step) * 0.25
-                let pose = AvatarMotion.pose(gender: gender, time: time, reduceMotion: true)
-                XCTAssertEqual(pose.offsetY, 0, accuracy: 0.0001)
-                XCTAssertEqual(pose.rotationDegrees, 0, accuracy: 0.0001)
-            }
-        }
-    }
-
-    func testBreathingAndSwayUseSpecifiedAmplitudesAndPeriods() {
-        XCTAssertEqual(AvatarMotion.breathAmplitude, 1.5, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.breathPeriod(for: .male), 3.8, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.breathPeriod(for: .female), 3.6, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.swayAmplitude(for: .male), 0.4, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.swayAmplitude(for: .female), 0.35, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.swayPeriod(for: .male), 5.2, accuracy: 0.0001)
-        XCTAssertEqual(AvatarMotion.swayPeriod(for: .female), 4.7, accuracy: 0.0001)
-
-        let malePeak = AvatarMotion.pose(gender: .male, time: 3.8 / 4, reduceMotion: false)
-        XCTAssertEqual(malePeak.offsetY, 1.5, accuracy: 0.001)
-
-        let femalePeak = AvatarMotion.pose(gender: .female, time: 3.6 / 4, reduceMotion: false)
-        XCTAssertEqual(femalePeak.offsetY, 1.5, accuracy: 0.001)
+        XCTAssertEqual(AvatarCatalog.url(for: .male, bmi: stage10)?.lastPathComponent, "01_male_stage10_running.webp")
+        XCTAssertEqual(AvatarCatalog.url(for: .female, bmi: stage10)?.lastPathComponent, "01_female_stage10_running.webp")
     }
 
     func testCroppedAvatarHiddenFromScrollViewportStopsPlayback() {
@@ -224,7 +398,7 @@ final class AvatarStillTests: XCTestCase {
         let viewport = CGRect(x: 0, y: 120, width: 390, height: 640)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
         let frames = AvatarVisibility.homeCroppedFrames(
-            croppedOrigin: CGPoint(x: 16, y: viewport.minY - visibleHeight - 8),
+            croppedOrigin: CGPoint(x: 16, y: viewport.minY - visibleHeight - 2),
             columnWidth: columnWidth
         )
 
@@ -235,11 +409,7 @@ final class AvatarStillTests: XCTestCase {
         )
         XCTAssertTrue(
             viewport.intersects(frames.canvas),
-            "クロップ前キャンバスはまだ表示領域と交差しうる"
-        )
-        XCTAssertTrue(
-            AvatarVisibility.isPlaybackVisible(croppedFrame: frames.canvas, viewport: viewport),
-            "クロップ前キャンバスだけで判定すると止まらない"
+            "表示高さ 97.5% の残りがあるので、クロップ前キャンバスはまだ交差しうる"
         )
     }
 
@@ -260,18 +430,19 @@ final class AvatarStillTests: XCTestCase {
     }
 }
 
-private struct SeededGenerator: RandomNumberGenerator {
-    private var state: UInt64
+private actor AvatarImageLoaderSpy {
+    private(set) var indexes: [Int] = []
+    private let delayNanoseconds: UInt64
 
-    init(seed: UInt64) {
-        state = seed == 0 ? 0x9E3779B97F4A7C15 : seed
+    init(delayNanoseconds: UInt64 = 0) {
+        self.delayNanoseconds = delayNanoseconds
     }
 
-    mutating func next() -> UInt64 {
-        state &+= 0x9E3779B97F4A7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-        return z ^ (z >> 31)
+    func load(gender: Gender, stage: AvatarStage, index: Int) async -> UIImage? {
+        indexes.append(index)
+        if delayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: delayNanoseconds)
+        }
+        return UIImage()
     }
 }

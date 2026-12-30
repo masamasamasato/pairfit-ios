@@ -676,14 +676,16 @@ enum HomePairLayout {
     static let labelBlockHeight: CGFloat = 56
     static let minimumAvatarSide: CGFloat = 148
     static let maximumAvatarSide: CGFloat = 210
-    /// 止め絵キャンバス内の人物を大きく見せる倍率。
-    static let figureScale: CGFloat = 1.62
-    /// 全ステージで頭が切れない範囲の上余白クロップ。実測の最小上余白は約 8.6%。
-    static let figureTopCropRatio: CGFloat = 0.07
-    /// 全ステージ共通の足元余白を詰める下クロップ。実測の下余白は約 7.4%。
-    static let figureBottomCropRatio: CGFloat = 0.055
+    /// アバターキャンバス内の人物を大きく見せる倍率。値は AvatarPlaybackConst。
+    static var figureScale: CGFloat { AvatarPlaybackConst.figureScale }
+    /// 上端クロップ。新しい静止画では 0。
+    static var figureTopCropRatio: CGFloat { AvatarPlaybackConst.figureTopCropRatio }
+    /// 下端クロップ。表示高さ 97.5% の残り。
+    static var figureBottomCropRatio: CGFloat {
+        1 - AvatarPlaybackConst.figureVisibleHeightRatio - figureTopCropRatio
+    }
 
-    /// 正方形のアバター止め絵を、2人並びで画面幅いっぱいに近い大きさにする。
+    /// 正方形のアバターを、2人並びで画面幅いっぱいに近い大きさにする。
     static func avatarSide(availableWidth: CGFloat) -> CGFloat {
         let content = max(availableWidth - horizontalInset * 2, 0)
         let side = (content - pairSpacing) / 2
@@ -696,6 +698,6 @@ enum HomePairLayout {
 
     static func figureVisibleHeight(columnWidth: CGFloat) -> CGFloat {
         let canvas = figureCanvasSide(columnWidth: columnWidth)
-        return canvas * (1 - figureTopCropRatio - figureBottomCropRatio)
+        return canvas * AvatarPlaybackConst.figureVisibleHeightRatio
     }
 }
