@@ -33,4 +33,13 @@ enum AvatarPlaybackConst {
     ) -> Bool {
         !reduceMotion && isVisible && isOnScreen && isSceneActive
     }
+
+    /// キャンセル済み、または読み込み開始時と今の性別・ステージが違う結果は捨てる。
+    static func shouldApplyDecodedImage(
+        startedKey: String,
+        currentKey: String,
+        isCancelled: Bool
+    ) -> Bool {
+        !isCancelled && startedKey == currentKey
+    }
 }

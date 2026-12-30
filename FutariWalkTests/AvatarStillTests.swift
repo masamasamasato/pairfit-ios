@@ -115,6 +115,30 @@ final class AvatarStillTests: XCTestCase {
         )
     }
 
+    func testCancelledOrStaleDecodeIsNotApplied() {
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldApplyDecodedImage(
+                startedKey: "female-7",
+                currentKey: "female-7",
+                isCancelled: true
+            )
+        )
+        XCTAssertFalse(
+            AvatarPlaybackConst.shouldApplyDecodedImage(
+                startedKey: "female-7",
+                currentKey: "male-7",
+                isCancelled: false
+            )
+        )
+        XCTAssertTrue(
+            AvatarPlaybackConst.shouldApplyDecodedImage(
+                startedKey: "female-7",
+                currentKey: "female-7",
+                isCancelled: false
+            )
+        )
+    }
+
     func testPlaybackTimingConstants() {
         XCTAssertEqual(AvatarPlaybackConst.holdDuration, 2.2, accuracy: 0.0001)
         XCTAssertEqual(AvatarPlaybackConst.fadeDuration, 0.5, accuracy: 0.0001)

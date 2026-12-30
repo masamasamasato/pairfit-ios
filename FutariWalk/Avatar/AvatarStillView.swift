@@ -103,11 +103,12 @@ struct AvatarStillView: View {
             loadedKey = identityKey
         }
         await loadVariant(at: currentIndex)
+        guard !Task.isCancelled, loadedKey == identityKey else { return }
         bottomImage = images[currentIndex]
         topImage = nil
         topOpacity = 0
         await preloadRemaining()
-        guard canAdvance else { return }
+        guard !Task.isCancelled, canAdvance else { return }
 
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: nanoseconds(AvatarPlaybackConst.holdDuration))
@@ -143,11 +144,17 @@ struct AvatarStillView: View {
     @MainActor
     private func loadVariant(at index: Int) async {
         guard images[index] == nil else { return }
+        let startedKey = identityKey
         let gender = gender
         let stage = stage
         let loaded = await Task.detached(priority: .userInitiated) {
             AvatarCatalog.image(for: gender, stage: stage, index: index)
         }.value
+        guard AvatarPlaybackConst.shouldApplyDecodedImage(
+            startedKey: startedKey,
+            currentKey: identityKey,
+            isCancelled: Task.isCancelled
+        ) else { return }
         images[index] = loaded
         if index == currentIndex, bottomImage == nil {
             bottomImage = loaded
