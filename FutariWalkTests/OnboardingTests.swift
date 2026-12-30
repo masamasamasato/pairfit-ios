@@ -201,6 +201,6 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(model.snapshot.profile.gender, .female)
         XCTAssertEqual(model.snapshot.profile.imageColor, .lavender)
         XCTAssertTrue(model.snapshot.profile.imageColorManuallySet)
-        XCTAssertEqual(AvatarVideoCatalog.resourceName(for: .other, stage: .stage7), "female_stage7")
+        XCTAssertEqual(AvatarCatalog.resourceName(for: .other, stage: .stage7), "female_stage7")
     }
 }

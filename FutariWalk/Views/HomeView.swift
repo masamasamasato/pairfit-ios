@@ -5,11 +5,11 @@ struct HomeView: View {
     @State private var battleMode: HomeBattleMode = .weight
     @State private var battlePeriod: HomeBattlePeriod = .week
 
-    private var myAvatarStage: AvatarVideoStage {
-        if let stage = model.homeScreen?.myStage, let mapped = AvatarVideoStage(rawValue: stage) {
+    private var myAvatarStage: AvatarStage {
+        if let stage = model.homeScreen?.myStage, let mapped = AvatarStage(rawValue: stage) {
             return mapped
         }
-        return AvatarVideoStage.stage(forBMI: model.snapshot.profile.bmi)
+        return AvatarStage.stage(forBMI: model.snapshot.profile.bmi)
     }
 
     private var partnerAvatarGender: Gender {
@@ -31,11 +31,11 @@ struct HomeView: View {
         model.homeScreen?.myGender ?? model.snapshot.profile.gender
     }
 
-    private var partnerAvatarStage: AvatarVideoStage {
-        if let stage = model.homeScreen?.partnerStage, let mapped = AvatarVideoStage(rawValue: stage) {
+    private var partnerAvatarStage: AvatarStage {
+        if let stage = model.homeScreen?.partnerStage, let mapped = AvatarStage(rawValue: stage) {
             return mapped
         }
-        return AvatarVideoStage.stage(forBMI: model.snapshot.partner.bmi)
+        return AvatarStage.stage(forBMI: model.snapshot.partner.bmi)
     }
 
     private var periodChange: WeeklyWeightComparison {
@@ -134,9 +134,10 @@ struct HomeView: View {
         NavigationStack {
             GeometryReader { geo in
                 let avatarSide = HomePairLayout.avatarSide(availableWidth: geo.size.width)
+                let scrollViewport = geo.frame(in: .global)
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Space.sm) {
-                        pairAvatars(side: avatarSide)
+                        pairAvatars(side: avatarSide, viewport: scrollViewport)
                         battleFocusCard
                         if showsJourneyCard {
                             journeyPairSection
@@ -165,7 +166,7 @@ struct HomeView: View {
         }
     }
 
-    private func pairAvatars(side: CGFloat) -> some View {
+    private func pairAvatars(side: CGFloat, viewport: CGRect) -> some View {
         HStack(alignment: .bottom, spacing: HomePairLayout.pairSpacing) {
             avatarColumn(
                 gender: myAvatarGender,
@@ -173,6 +174,7 @@ struct HomeView: View {
                 name: myDisplayName,
                 color: myColor,
                 side: side,
+                viewport: viewport,
                 avatarID: "home_avatar_me",
                 stageID: "label_home_stage_me",
                 colorID: "dot_home_color_me"
@@ -184,6 +186,7 @@ struct HomeView: View {
                     name: partnerDisplayName,
                     color: partnerColor,
                     side: side,
+                    viewport: viewport,
                     avatarID: "home_avatar_partner",
                     stageID: "label_home_stage_partner",
                     colorID: "dot_home_color_partner"
@@ -197,16 +200,17 @@ struct HomeView: View {
 
     private func avatarColumn(
         gender: Gender,
-        stage: AvatarVideoStage,
+        stage: AvatarStage,
         name: String,
         color: Color,
         side: CGFloat,
+        viewport: CGRect,
         avatarID: String,
         stageID: String,
         colorID: String
     ) -> some View {
         VStack(spacing: DS.Space.xxs) {
-            homeAvatarFigure(gender: gender, stage: stage, columnWidth: side)
+            homeAvatarFigure(gender: gender, stage: stage, columnWidth: side, viewport: viewport)
                 .accessibilityIdentifier(avatarID)
             HStack(spacing: 6) {
                 Circle()
@@ -236,14 +240,18 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func homeAvatarFigure(gender: Gender, stage: AvatarVideoStage, columnWidth: CGFloat) -> some View {
-        let canvas = HomePairLayout.figureCanvasSide(columnWidth: columnWidth)
-        let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
-        return AvatarLoopView(gender: gender, stage: stage)
-            .frame(width: canvas, height: canvas)
-            .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
-            .frame(width: columnWidth, height: visibleHeight, alignment: .top)
-            .clipped()
+    private func homeAvatarFigure(
+        gender: Gender,
+        stage: AvatarStage,
+        columnWidth: CGFloat,
+        viewport: CGRect
+    ) -> some View {
+        HomeAvatarFigure(
+            gender: gender,
+            stage: stage,
+            columnWidth: columnWidth,
+            viewport: viewport
+        )
     }
 
     private var battleFocusCard: some View {
@@ -645,5 +653,25 @@ struct HomeView: View {
             return home.listSeriesDates.count - 1
         }
         return HomeDashboardMetrics.trendHighlightedIndex(period: battlePeriod)
+    }
+}
+
+/// 切り抜き後の領域がスクロール表示領域と交わるときだけアバターを動かす。
+private struct HomeAvatarFigure: View {
+    var gender: Gender
+    var stage: AvatarStage
+    var columnWidth: CGFloat
+    var viewport: CGRect
+    @State private var isVisible = true
+
+    var body: some View {
+        let canvas = HomePairLayout.figureCanvasSide(columnWidth: columnWidth)
+        let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
+        AvatarStillView(gender: gender, stage: stage, isVisible: isVisible)
+            .frame(width: canvas, height: canvas)
+            .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
+            .frame(width: columnWidth, height: visibleHeight, alignment: .top)
+            .clipped()
+            .avatarCroppedVisibility(viewport: viewport, isVisible: $isVisible)
     }
 }
