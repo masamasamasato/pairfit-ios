@@ -186,7 +186,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    static func isInviteApiUnreachable(_ error: Error) -> Bool {
+    static func isInviteApiUnreachable(_ error: Swift.Error) -> Bool {
         if error is URLError { return true }
         if let fault = error as? ApiFault, fault == .emptyURL { return true }
         return false
