@@ -91,7 +91,7 @@ extension AppModel {
             let pair = try await api.joinPair(body: PairJoinInput(invite_code: trimmed))
             pairFetchID += 1
             ApiScreenMapper.applyPair(pair, to: &snapshot)
-            applyPairStatus(pair.pair_status)
+            applyPairStatus(pair.pair_status, inviteCheckID: invitePairCheckID)
             await persist()
             Task { await refreshRest() }
             return true
@@ -108,7 +108,7 @@ extension AppModel {
                 let pair = try await api.deletePair()
                 pairFetchID += 1
                 ApiScreenMapper.applyPair(pair, to: &snapshot)
-                applyPairStatus(pair.pair_status)
+                applyPairStatus(pair.pair_status, inviteCheckID: invitePairCheckID)
                 snapshot.partner.journeyDistancesKm = [:]
                 snapshot.partner.weeklyDistanceKm = 0
                 snapshot.partner.monthlyDistanceKm = 0
@@ -205,6 +205,7 @@ extension AppModel {
         let startedWeightDays = weightDayGeneration
         let startedWeightPending = pendingWeightDays
         let pairID = pairFetchID
+        let inviteCheckID = invitePairCheckID
         do {
             let me = try await api.getMe()
             guard acceptsRemoteFetch(generation) else { return }
@@ -213,7 +214,8 @@ extension AppModel {
                 me,
                 startedWeightDays: startedWeightDays,
                 startedWeightPending: startedWeightPending,
-                startedPairFetchID: pairID
+                startedPairFetchID: pairID,
+                startedInviteCheckID: inviteCheckID
             )
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
@@ -225,12 +227,13 @@ extension AppModel {
         _ me: Me,
         startedWeightDays: [String: Int],
         startedWeightPending: [String: Int],
-        startedPairFetchID: Int
+        startedPairFetchID: Int,
+        startedInviteCheckID: Int
     ) {
         let localWeightKg = snapshot.profile.weightKg
         ApiScreenMapper.applyMe(me, to: &snapshot)
         if pairFetchID == startedPairFetchID {
-            applyPairStatus(me.pair_status)
+            applyPairStatus(me.pair_status, inviteCheckID: startedInviteCheckID)
         }
         if weightDayGeneration != startedWeightDays
             || pendingWeightDays != startedWeightPending
@@ -249,12 +252,13 @@ extension AppModel {
     private func loadPair() async -> Bool {
         let generation = resetGeneration
         let pairID = pairFetchID
+        let inviteCheckID = invitePairCheckID
         do {
             let pair = try await api.getPair()
             guard acceptsRemoteFetch(generation) else { return false }
             guard pairFetchID == pairID else { return false }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
-            applyPairStatus(pair.pair_status)
+            applyPairStatus(pair.pair_status, inviteCheckID: inviteCheckID)
             return true
         } catch {
             return false

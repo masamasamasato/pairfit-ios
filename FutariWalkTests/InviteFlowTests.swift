@@ -169,6 +169,30 @@ final class InviteFlowTests: XCTestCase {
         XCTAssertEqual(InviteConst.pairStatusCancelTitle, "キャンセル")
     }
 
+    func testケース14_招待受信前に始めた取得では今回の確認済みにしないことを確認する() {
+        XCTAssertFalse(
+            InvitePairStatusPresentation.confirmsInvite(
+                startedCheckID: 1,
+                currentCheckID: 2,
+                hasPendingCode: true
+            )
+        )
+        XCTAssertTrue(
+            InvitePairStatusPresentation.confirmsInvite(
+                startedCheckID: 2,
+                currentCheckID: 2,
+                hasPendingCode: true
+            )
+        )
+        XCTAssertFalse(
+            InvitePairStatusPresentation.confirmsInvite(
+                startedCheckID: 2,
+                currentCheckID: 2,
+                hasPendingCode: false
+            )
+        )
+    }
+
     func testケース8_有効期限の文言を作ったとき日付だけを小さく出すことを確認する() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!

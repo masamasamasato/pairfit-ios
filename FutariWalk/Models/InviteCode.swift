@@ -140,6 +140,14 @@ enum InvitePairStatusPresentation {
     ) -> Bool {
         hasPendingCode && isHome && !skipsApi && !inviteCheckConfirmed
     }
+
+    static func confirmsInvite(
+        startedCheckID: Int,
+        currentCheckID: Int,
+        hasPendingCode: Bool
+    ) -> Bool {
+        hasPendingCode && startedCheckID == currentCheckID
+    }
 }
 
 /// API が使えないときの端末内招待。有効なコードがあれば再利用する。
