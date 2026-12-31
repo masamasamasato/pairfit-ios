@@ -155,7 +155,7 @@ struct HomeView: View {
                 .accessibilityIdentifier("scroll_home")
             }
             .background(DS.ColorToken.canvas)
-            .navigationTitle(AppIdentity.displayName)
+            .japaneseNavigationTitle(AppIdentity.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)

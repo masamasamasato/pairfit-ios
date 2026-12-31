@@ -3,8 +3,10 @@ import SwiftUI
 import UIKit
 
 /// 端末が英語でも、漢字を日本語の字形で出す。
-/// システムの漢字は英語端末だと中国語字形になるので、本文はヒラギノを使う。
+/// 英語端末では漢字が中国語の字形になるので、日本語として組む。
 enum JapaneseGlyphFont {
+    static let typesettingLanguage = Locale.Language(identifier: "ja")
+    static let languageIdentifier = "ja"
     static func uiFont(
         size: CGFloat,
         weight: UIFont.Weight = .regular,
@@ -31,25 +33,35 @@ enum JapaneseGlyphFont {
         let tab = uiFont(size: 10, weight: .medium)
         let title = uiFont(size: 17, weight: .semibold)
         let large = uiFont(size: 34, weight: .bold)
+        let tabAttributes = titleAttributes(font: tab)
+        let titleAttributes = titleAttributes(font: title)
+        let largeAttributes = titleAttributes(font: large)
 
         let tabAppearance = UITabBarAppearance()
         tabAppearance.configureWithDefaultBackground()
-        tabAppearance.stackedLayoutAppearance.normal.titleTextAttributes = [.font: tab]
-        tabAppearance.stackedLayoutAppearance.selected.titleTextAttributes = [.font: tab]
-        tabAppearance.inlineLayoutAppearance.normal.titleTextAttributes = [.font: tab]
-        tabAppearance.inlineLayoutAppearance.selected.titleTextAttributes = [.font: tab]
-        tabAppearance.compactInlineLayoutAppearance.normal.titleTextAttributes = [.font: tab]
-        tabAppearance.compactInlineLayoutAppearance.selected.titleTextAttributes = [.font: tab]
+        tabAppearance.stackedLayoutAppearance.normal.titleTextAttributes = tabAttributes
+        tabAppearance.stackedLayoutAppearance.selected.titleTextAttributes = tabAttributes
+        tabAppearance.inlineLayoutAppearance.normal.titleTextAttributes = tabAttributes
+        tabAppearance.inlineLayoutAppearance.selected.titleTextAttributes = tabAttributes
+        tabAppearance.compactInlineLayoutAppearance.normal.titleTextAttributes = tabAttributes
+        tabAppearance.compactInlineLayoutAppearance.selected.titleTextAttributes = tabAttributes
         UITabBar.appearance().standardAppearance = tabAppearance
         UITabBar.appearance().scrollEdgeAppearance = tabAppearance
 
         let nav = UINavigationBarAppearance()
         nav.configureWithDefaultBackground()
-        nav.titleTextAttributes = [.font: title]
-        nav.largeTitleTextAttributes = [.font: large]
+        nav.titleTextAttributes = titleAttributes
+        nav.largeTitleTextAttributes = largeAttributes
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
+    }
+
+    private static func titleAttributes(font: UIFont) -> [NSAttributedString.Key: Any] {
+        [
+            .font: font,
+            NSAttributedString.Key(kCTLanguageAttributeName as String): languageIdentifier
+        ]
     }
 
     private static func systemFont(
@@ -120,5 +132,13 @@ extension Font {
         case .monospaced: return .monospaced
         default: return .default
         }
+    }
+}
+
+extension View {
+    /// ナビの見出しも、英語端末で漢字を日本語の字形にする。
+    func japaneseNavigationTitle(_ title: String) -> some View {
+        navigationTitle(Text(verbatim: title))
+            .typesettingLanguage(JapaneseGlyphFont.typesettingLanguage)
     }
 }

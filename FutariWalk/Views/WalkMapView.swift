@@ -66,7 +66,7 @@ struct WalkMapView: View {
                 }
             }
             .background(DS.ColorToken.canvas.ignoresSafeArea())
-            .navigationTitle("散歩")
+            .japaneseNavigationTitle("散歩")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
             .sheet(isPresented: Binding(

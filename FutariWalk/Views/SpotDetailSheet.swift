@@ -41,7 +41,7 @@ struct SpotDetailSheet: View {
                 .padding(.vertical, DS.Space.lg)
             }
             .dsScreenCanvas()
-            .navigationTitle("スポット")
+            .japaneseNavigationTitle("スポット")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

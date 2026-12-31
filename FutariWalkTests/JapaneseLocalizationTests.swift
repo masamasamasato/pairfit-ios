@@ -21,4 +21,9 @@ final class JapaneseLocalizationTests: XCTestCase {
         let bodyDrawn = JapaneseGlyphFont.postScriptName(drawing: "記", font: body)
         XCTAssertTrue(bodyDrawn.contains("Hiragino"), bodyDrawn)
     }
+
+    func testTypesettingLanguageIsJapanese() {
+        XCTAssertEqual(JapaneseGlyphFont.languageIdentifier, "ja")
+        XCTAssertEqual(JapaneseGlyphFont.typesettingLanguage.languageCode?.identifier, "ja")
+    }
 }

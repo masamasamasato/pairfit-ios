@@ -38,7 +38,7 @@ struct WalkHistoryView: View {
             }
         }
         .background(DS.ColorToken.canvas.ignoresSafeArea())
-        .navigationTitle("過去の散歩")
+        .japaneseNavigationTitle("過去の散歩")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
         .task {
@@ -134,7 +134,7 @@ struct WalkRouteDetailView: View {
             }
         }
         .dsScreenCanvas()
-        .navigationTitle(route?.name ?? "散歩")
+        .japaneseNavigationTitle(route?.name ?? "散歩")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: Binding(
             get: { selectedSpotID != nil },

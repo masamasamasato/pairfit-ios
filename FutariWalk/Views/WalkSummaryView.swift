@@ -27,7 +27,7 @@ struct WalkSummaryView: View {
                 .padding(.vertical, DS.Space.lg)
             }
             .dsScreenCanvas()
-            .navigationTitle("散歩の記録")
+            .japaneseNavigationTitle("散歩の記録")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: Binding(
                 get: { selectedSpotID != nil },

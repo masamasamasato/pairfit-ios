@@ -91,7 +91,7 @@ struct DataManagementView: View {
                 .padding(.vertical, DS.Space.lg)
             }
             .dsScreenCanvas()
-            .navigationTitle("データ管理")
+            .japaneseNavigationTitle("データ管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -254,7 +254,7 @@ struct GenderEditSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle("性別")
+            .japaneseNavigationTitle("性別")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

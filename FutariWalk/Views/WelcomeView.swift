@@ -139,7 +139,7 @@ struct InviteCodeSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle("招待コード")
+            .japaneseNavigationTitle("招待コード")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

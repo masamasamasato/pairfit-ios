@@ -13,6 +13,7 @@ struct FutariWalkApp: App {
             LaunchRootView()
                 .environmentObject(model)
                 .font(DS.FontToken.body)
+                .typesettingLanguage(JapaneseGlyphFont.typesettingLanguage)
                 .preferredColorScheme(.light)
         }
     }

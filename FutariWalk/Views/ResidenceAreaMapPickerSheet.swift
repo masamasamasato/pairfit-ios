@@ -49,7 +49,7 @@ struct ResidenceAreaMapPickerSheet: View {
                 .padding(.top, DS.Space.xs)
                 .padding(.bottom, DS.Space.lg)
             }
-            .navigationTitle("居住エリア")
+            .japaneseNavigationTitle("居住エリア")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
             .toolbar {
