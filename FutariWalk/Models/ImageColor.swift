@@ -46,6 +46,23 @@ enum ImageColor: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// 画面上のイメージカラー表示。色名の文字は出さず、読み上げだけ色名を残す。
+enum ImageColorPresentation {
+    static let heading = "イメージカラー"
+
+    static func visibleName(for color: ImageColor) -> String? {
+        nil
+    }
+
+    static func voiceOverLabel(for color: ImageColor) -> String {
+        color.title
+    }
+
+    static func isSelected(_ color: ImageColor, selected: ImageColor) -> Bool {
+        color == selected
+    }
+}
+
 protocol ImageColorOwning {
     var gender: Gender { get set }
     var imageColor: ImageColor { get set }

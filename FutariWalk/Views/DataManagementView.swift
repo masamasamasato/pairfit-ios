@@ -169,14 +169,15 @@ struct ImageColorPicker: View {
                     .frame(width: 28, height: 28)
                     .background(selected.color)
                     .clipShape(DS.continuousRect(DS.Radius.sm))
-                Text("イメージカラー")
+                Text(ImageColorPresentation.heading)
                     .font(DS.FontToken.cardTitle)
                     .foregroundStyle(DS.ColorToken.textPrimary)
                 Spacer()
-                Text(selected.title)
-                    .font(DS.FontToken.cardTitle)
-                    .foregroundStyle(DS.ColorToken.textSecondary)
-                    .accessibilityIdentifier("label_image_color_name")
+                if let name = ImageColorPresentation.visibleName(for: selected) {
+                    Text(name)
+                        .font(DS.FontToken.cardTitle)
+                        .foregroundStyle(DS.ColorToken.textSecondary)
+                }
             }
 
             HStack(spacing: DS.Space.sm) {
@@ -188,8 +189,10 @@ struct ImageColorPicker: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("swatch_image_color_\(color.rawValue)")
-                    .accessibilityLabel(color.title)
-                    .accessibilityAddTraits(color == selected ? .isSelected : [])
+                    .accessibilityLabel(ImageColorPresentation.voiceOverLabel(for: color))
+                    .accessibilityAddTraits(
+                        ImageColorPresentation.isSelected(color, selected: selected) ? .isSelected : []
+                    )
                 }
             }
             .frame(maxWidth: .infinity)
