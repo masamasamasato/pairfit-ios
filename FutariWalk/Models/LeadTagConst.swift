@@ -28,6 +28,8 @@ enum LeadTagConst {
     static let nanaBorderHex: UInt32 = 0xC25934
     /// ななの数字と単位。枠より一段濃い。
     static let nanaValueHex: UInt32 = 0xA64826
+    /// アンバーの数字と単位。白地の 12pt でも読める濃さ。
+    static let amberValueHex: UInt32 = 0x9C6C24
 
     static let leadSuffix = "リード"
     static let tieLabel = "同点"
@@ -42,6 +44,10 @@ enum LeadTagConst {
     static let backgroundLumaMax: Int = 40
 
     static func valueHex(forBorder borderHex: UInt32) -> UInt32 {
-        borderHex == nanaBorderHex ? nanaValueHex : borderHex
+        switch borderHex {
+        case nanaBorderHex: return nanaValueHex
+        case 0xC4882E: return amberValueHex
+        default: return borderHex
+        }
     }
 }

@@ -95,21 +95,7 @@ struct HomeLeadTag: View {
     }
 
     private func face(_ person: LeadTagPerson) -> some View {
-        ZStack {
-            Circle().fill(Color(hex: LeadTagConst.fillHex))
-            if let image = AvatarFaceCrop.faceImage(for: person.gender, stage: person.stage) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Circle().fill(Color(hex: person.colorHex))
-                Text(DashboardMetrics.initial(from: person.name))
-                    .font(.system(size: LeadTagConst.initialSize, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-        }
-        .frame(width: LeadTagConst.faceSide, height: LeadTagConst.faceSide)
-        .clipShape(Circle())
+        LeadTagFace(person: person)
     }
 
     private var leader: LeadTagPerson? {
@@ -129,5 +115,46 @@ struct HomeLeadTag: View {
 
     private var valueHex: UInt32 {
         LeadTagConst.valueHex(forBorder: leader?.colorHex ?? LeadTagConst.nanaBorderHex)
+    }
+}
+
+/// 顔の切り抜きは描画の外で行い、画像が無いときだけ頭文字の円を出す。
+private struct LeadTagFace: View {
+    var person: LeadTagPerson
+    @State private var image: UIImage?
+    @State private var didLoad = false
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(hex: LeadTagConst.fillHex))
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if didLoad {
+                Circle().fill(Color(hex: LeadTagConst.valueHex(forBorder: person.colorHex)))
+                Text(DashboardMetrics.initial(from: person.name))
+                    .font(.system(size: LeadTagConst.initialSize, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: LeadTagConst.faceSide, height: LeadTagConst.faceSide)
+        .clipShape(Circle())
+        .task(id: faceTaskID) {
+            didLoad = false
+            image = nil
+            let gender = person.gender
+            let stage = person.stage
+            let loaded = await Task.detached(priority: .userInitiated) {
+                AvatarFaceCrop.faceImage(for: gender, stage: stage)
+            }.value
+            guard !Task.isCancelled else { return }
+            image = loaded
+            didLoad = true
+        }
+    }
+
+    private var faceTaskID: String {
+        "\(person.gender.rawValue)-\(person.stage.rawValue)"
     }
 }

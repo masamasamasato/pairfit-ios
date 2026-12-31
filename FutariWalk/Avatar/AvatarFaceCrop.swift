@@ -71,8 +71,7 @@ private struct Bitmap {
             ) else {
                 return false
             }
-            context.translateBy(x: 0, y: CGFloat(height))
-            context.scaleBy(x: 1, y: -1)
+            // このビットマップの先頭行が画像の上端になる。Y を反転すると足側を顔として切ってしまう。
             context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }

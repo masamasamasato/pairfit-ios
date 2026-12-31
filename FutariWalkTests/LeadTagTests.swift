@@ -100,6 +100,7 @@ final class LeadTagTests: XCTestCase {
         XCTAssertEqual(LeadTagConst.suffixHex, 0x5C5C66)
         XCTAssertEqual(LeadTagConst.valueHex(forBorder: 0x3A668C), 0x3A668C)
         XCTAssertEqual(LeadTagConst.valueHex(forBorder: 0xC25934), 0xA64826)
+        XCTAssertEqual(LeadTagConst.valueHex(forBorder: 0xC4882E), 0x9C6C24)
     }
 
     func testFaceCropTakesTheHeadFromCurrentStageArt() throws {
@@ -115,6 +116,11 @@ final class LeadTagTests: XCTestCase {
         XCTAssertEqual(face.cgImage?.width, face.cgImage?.height)
         XCTAssertLessThan(face.cgImage?.width ?? 1024, 400)
         XCTAssertGreaterThan(opaquePixelCount(face), 200)
+        XCTAssertGreaterThan(
+            darkPixelCount(face, topFraction: 0.4),
+            darkPixelCount(face, topFraction: 0.4, fromBottom: true),
+            "顔の切り抜きが上下逆だと、上側より下側に暗い画素が集まります"
+        )
     }
 
     private func opaquePixelCount(_ image: UIImage) -> Int {
@@ -141,6 +147,43 @@ final class LeadTagTests: XCTestCase {
         var count = 0
         for index in stride(from: 3, to: pixels.count, by: 4) where pixels[index] > 20 {
             count += 1
+        }
+        return count
+    }
+
+    private func darkPixelCount(_ image: UIImage, topFraction: CGFloat, fromBottom: Bool = false) -> Int {
+        guard let cgImage = image.cgImage else { return 0 }
+        let width = cgImage.width
+        let height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return false
+            }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return 0 }
+        let band = max(1, Int(CGFloat(height) * topFraction))
+        let startY = fromBottom ? height - band : 0
+        var count = 0
+        for y in startY..<(startY + band) {
+            for x in 0..<width {
+                let index = (y * width + x) * 4
+                let alpha = pixels[index + 3]
+                let luma = Int(pixels[index]) + Int(pixels[index + 1]) + Int(pixels[index + 2])
+                if alpha > 20 && luma < 220 {
+                    count += 1
+                }
+            }
         }
         return count
     }
