@@ -5,11 +5,12 @@ struct HomeView: View {
     @State private var battleMode: HomeBattleMode = .weight
     @State private var battlePeriod: HomeBattlePeriod = .week
 
-    private var myAvatarStage: AvatarVideoStage {
-        if let stage = model.homeScreen?.myStage, let mapped = AvatarVideoStage(rawValue: stage) {
-            return mapped
-        }
-        return AvatarVideoStage.stage(forBMI: model.snapshot.profile.bmi)
+    private var myAvatarStage: AvatarStage {
+        AvatarStage.homeSelfStage(
+            period: battlePeriod,
+            summaryStage: model.homeScreen?.myStage,
+            bmi: model.snapshot.profile.bmi
+        )
     }
 
     private var partnerAvatarGender: Gender {
@@ -31,11 +32,11 @@ struct HomeView: View {
         model.homeScreen?.myGender ?? model.snapshot.profile.gender
     }
 
-    private var partnerAvatarStage: AvatarVideoStage {
-        if let stage = model.homeScreen?.partnerStage, let mapped = AvatarVideoStage(rawValue: stage) {
+    private var partnerAvatarStage: AvatarStage {
+        if let stage = model.homeScreen?.partnerStage, let mapped = AvatarStage(rawValue: stage) {
             return mapped
         }
-        return AvatarVideoStage.stage(forBMI: model.snapshot.partner.bmi)
+        return AvatarStage.stage(forBMI: model.snapshot.partner.bmi)
     }
 
     private var periodChange: WeeklyWeightComparison {
@@ -122,21 +123,33 @@ struct HomeView: View {
         model.homeScreen?.partnerColor ?? model.snapshot.partner.imageColor.color
     }
 
+    private var myColorHex: UInt32 {
+        model.homeScreen?.myColorHex ?? model.snapshot.profile.imageColor.hex
+    }
+
+    private var partnerColorHex: UInt32 {
+        model.homeScreen?.partnerColorHex ?? model.snapshot.partner.imageColor.hex
+    }
+
     private var myDisplayName: String {
-        model.homeScreen?.myName ?? model.snapshot.profile.resolvedDisplayName
+        ProfileIdentity.preferredSelfDisplayName(
+            profileName: model.snapshot.profile.displayName,
+            summaryName: model.homeScreen?.myName
+        )
     }
 
     private var partnerDisplayName: String {
-        model.homeScreen?.partnerName ?? model.snapshot.partner.displayName
+        ProfileIdentity.resolvedPartnerName(model.homeScreen?.partnerName ?? model.snapshot.partner.displayName)
     }
 
     var body: some View {
         NavigationStack {
             GeometryReader { geo in
                 let avatarSide = HomePairLayout.avatarSide(availableWidth: geo.size.width)
+                let scrollViewport = geo.frame(in: .global)
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Space.sm) {
-                        pairAvatars(side: avatarSide)
+                        pairAvatars(side: avatarSide, viewport: scrollViewport)
                         battleFocusCard
                         if showsJourneyCard {
                             journeyPairSection
@@ -165,7 +178,7 @@ struct HomeView: View {
         }
     }
 
-    private func pairAvatars(side: CGFloat) -> some View {
+    private func pairAvatars(side: CGFloat, viewport: CGRect) -> some View {
         HStack(alignment: .bottom, spacing: HomePairLayout.pairSpacing) {
             avatarColumn(
                 gender: myAvatarGender,
@@ -173,6 +186,7 @@ struct HomeView: View {
                 name: myDisplayName,
                 color: myColor,
                 side: side,
+                viewport: viewport,
                 avatarID: "home_avatar_me",
                 stageID: "label_home_stage_me",
                 colorID: "dot_home_color_me"
@@ -184,6 +198,7 @@ struct HomeView: View {
                     name: partnerDisplayName,
                     color: partnerColor,
                     side: side,
+                    viewport: viewport,
                     avatarID: "home_avatar_partner",
                     stageID: "label_home_stage_partner",
                     colorID: "dot_home_color_partner"
@@ -197,16 +212,17 @@ struct HomeView: View {
 
     private func avatarColumn(
         gender: Gender,
-        stage: AvatarVideoStage,
+        stage: AvatarStage,
         name: String,
         color: Color,
         side: CGFloat,
+        viewport: CGRect,
         avatarID: String,
         stageID: String,
         colorID: String
     ) -> some View {
         VStack(spacing: DS.Space.xxs) {
-            homeAvatarFigure(gender: gender, stage: stage, columnWidth: side)
+            homeAvatarFigure(gender: gender, stage: stage, columnWidth: side, viewport: viewport)
                 .accessibilityIdentifier(avatarID)
             HStack(spacing: 6) {
                 Circle()
@@ -217,6 +233,7 @@ struct HomeView: View {
                     .font(DS.FontToken.cardTitle)
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
             Text(stage.pairStageLabel)
                 .font(DS.FontToken.caption)
@@ -236,37 +253,28 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func homeAvatarFigure(gender: Gender, stage: AvatarVideoStage, columnWidth: CGFloat) -> some View {
-        let canvas = HomePairLayout.figureCanvasSide(columnWidth: columnWidth)
-        let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
-        return AvatarLoopView(gender: gender, stage: stage)
-            .frame(width: canvas, height: canvas)
-            .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
-            .frame(width: columnWidth, height: visibleHeight, alignment: .top)
-            .clipped()
+    private func homeAvatarFigure(
+        gender: Gender,
+        stage: AvatarStage,
+        columnWidth: CGFloat,
+        viewport: CGRect
+    ) -> some View {
+        HomeAvatarFigure(
+            gender: gender,
+            stage: stage,
+            columnWidth: columnWidth,
+            viewport: viewport
+        )
     }
 
     private var battleFocusCard: some View {
         VStack(alignment: .leading, spacing: DS.Space.md) {
-            HStack(alignment: .center, spacing: DS.Space.sm) {
+            HStack(alignment: .center, spacing: DS.Space.xs) {
                 battleSegment
-                Spacer(minLength: DS.Space.xs)
-                if showsPartner {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(leadTint)
-                            .frame(width: 7, height: 7)
-                        Text(leadText)
-                            .font(DS.FontToken.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(DS.ColorToken.homeInk)
-                            .accessibilityIdentifier(battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead")
-                    }
-                    .padding(.horizontal, DS.Space.xs)
-                    .padding(.vertical, 4)
-                    .background(DS.ColorToken.groupedFill)
-                    .clipShape(Capsule())
-                }
+                    .fixedSize(horizontal: true, vertical: false)
+                // 幅が足りないときは、タグ側で名前と「リード」を省く。行は分けない。
+                leadTag
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             HStack(alignment: .top, spacing: DS.Space.sm) {
@@ -305,6 +313,28 @@ struct HomeView: View {
         .padding(DS.Space.md)
         .dsHairlineCard()
         .accessibilityIdentifier("card_home_battle")
+    }
+
+    @ViewBuilder
+    private var leadTag: some View {
+        if showsPartner {
+            HomeLeadTag(
+                presentation: leadPresentation,
+                me: LeadTagPerson(
+                    name: myDisplayName,
+                    gender: myAvatarGender,
+                    stage: myAvatarStage,
+                    colorHex: myColorHex
+                ),
+                partner: LeadTagPerson(
+                    name: partnerDisplayName,
+                    gender: partnerAvatarGender,
+                    stage: partnerAvatarStage,
+                    colorHex: partnerColorHex
+                ),
+                identifier: battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead"
+            )
+        }
     }
 
     private var battleSegment: some View {
@@ -405,15 +435,20 @@ struct HomeView: View {
                     .font(DS.FontToken.cardTitle)
                     .foregroundStyle(DS.ColorToken.homeInk)
                     .lineLimit(1)
+                    .layoutPriority(1)
                 courseMenu
-                Spacer(minLength: DS.Space.xs)
+                    .layoutPriority(1)
                 if showsPartner {
-                    Text(pairJourney.gapText)
-                        .font(DS.FontToken.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(DS.ColorToken.homeMuted)
-                        .lineLimit(1)
-                        .accessibilityIdentifier("label_home_journey_gap")
+                    NamePreservingPhrase(
+                        name: pairJourney.partnerGapParts(partnerName: partnerDisplayName).name,
+                        suffix: pairJourney.partnerGapParts(partnerName: partnerDisplayName).suffix,
+                        font: DS.FontToken.caption,
+                        tint: DS.ColorToken.homeMuted,
+                        identifier: "label_home_journey_gap"
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                } else {
+                    Spacer(minLength: DS.Space.xs)
                 }
             }
 
@@ -421,6 +456,7 @@ struct HomeView: View {
                 course: activeJourneyCourse,
                 myDistanceKm: pairJourney.myDistanceKm,
                 partnerDistanceKm: pairJourney.partnerDistanceKm,
+                myName: myDisplayName,
                 partnerName: partnerDisplayName,
                 myColor: myColor,
                 partnerColor: partnerColor,
@@ -440,7 +476,9 @@ struct HomeView: View {
                 model.openJourneyChallenge()
             } label: {
                 HStack(spacing: DS.Space.xs) {
-                    Text(HomeJourneyPreviewLayout.linkTitle)
+                    Text(journeyLinkTitle)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .font(DS.FontToken.caption)
                         .foregroundStyle(DS.ColorToken.homeInk)
                     Spacer(minLength: DS.Space.xs)
@@ -456,7 +494,7 @@ struct HomeView: View {
         .padding(DS.Space.md)
         .dsHairlineCard(radius: HomeJourneyPreviewLayout.cardCornerRadius)
         .accessibilityIdentifier("card_home_journey")
-        .accessibilityLabel("\(HomeJourneyPreviewLayout.cardTitle)、\(pairJourney.courseTitle)、\(pairJourney.gapText)、\(HomeJourneyPreviewLayout.linkTitle)")
+        .accessibilityLabel("\(HomeJourneyPreviewLayout.cardTitle)、\(pairJourney.courseTitle)、\(pairJourney.partnerGapSummary(partnerName: partnerDisplayName))、\(journeyLinkTitle)")
     }
 
     private var courseMenu: some View {
@@ -568,33 +606,30 @@ struct HomeView: View {
         battleMode == .weight ? "kg" : "km"
     }
 
-    private var leadText: String {
-        switch battleMode {
-        case .weight:
-            return periodChange.leadBadgeText
-        case .distance:
-            return DashboardMetrics.leadBadgeText(
-                mine: myDistanceKm,
-                partner: partnerDistanceKm
-            )
-        }
+    private var journeyLinkTitle: String {
+        HomeJourneyPreviewLayout.linkTitle(
+            myName: myDisplayName,
+            partnerName: partnerDisplayName,
+            showsPartner: showsPartner
+        )
     }
 
-    private var leadTint: Color {
+    private var leadPresentation: LeadTagPresentation {
         switch battleMode {
         case .weight:
-            guard let lead = periodChange.leadKg else { return DS.ColorToken.homeMuted }
-            if lead > 0 { return myColor }
-            if lead < 0 { return partnerColor }
-            return DS.ColorToken.homeMuted
-        case .distance:
-            let lead = DashboardMetrics.leadDeltaKm(
-                mine: myDistanceKm,
-                partner: partnerDistanceKm
+            return LeadTagModel.weight(
+                myDelta: periodChange.myDeltaKg,
+                partnerDelta: periodChange.partnerDeltaKg,
+                myName: myDisplayName,
+                partnerName: partnerDisplayName
             )
-            if lead > 0 { return myColor }
-            if lead < 0 { return partnerColor }
-            return DS.ColorToken.homeMuted
+        case .distance:
+            return LeadTagModel.distance(
+                mine: myDistanceKm,
+                partner: partnerDistanceKm,
+                myName: myDisplayName,
+                partnerName: partnerDisplayName
+            )
         }
     }
 
@@ -645,5 +680,30 @@ struct HomeView: View {
             return home.listSeriesDates.count - 1
         }
         return HomeDashboardMetrics.trendHighlightedIndex(period: battlePeriod)
+    }
+}
+
+/// 切り抜き後の領域がスクロール表示領域と交わるときだけアバターを動かす。
+private struct HomeAvatarFigure: View {
+    var gender: Gender
+    var stage: AvatarStage
+    var columnWidth: CGFloat
+    var viewport: CGRect
+    @State private var isVisible = true
+
+    var body: some View {
+        let canvas = HomePairLayout.figureCanvasSide(columnWidth: columnWidth)
+        let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: columnWidth)
+        AvatarStillView(
+            gender: gender,
+            stage: stage,
+            isVisible: isVisible,
+            fadeBackground: DS.ColorToken.canvas
+        )
+            .frame(width: canvas, height: canvas)
+            .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
+            .frame(width: columnWidth, height: visibleHeight, alignment: .top)
+            .clipped()
+            .avatarCroppedVisibility(viewport: viewport, isVisible: $isVisible)
     }
 }

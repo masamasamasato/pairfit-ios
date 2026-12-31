@@ -45,15 +45,15 @@ struct UserProfile: Codable, Equatable, ImageColorOwning {
 
     static let demo = UserProfile(
         displayName: "",
-        partnerName: "パートナー",
+        partnerName: "",
         gender: .female,
         imageColor: .terracotta,
         imageColorManuallySet: false,
         heightCm: 165,
-        weightKg: 62.0,
+        weightKg: 77.3,
         targetWeightKg: 58.0,
         privacyLevel: .deltaOnly,
-        monthStartWeightKg: 63.4,
+        monthStartWeightKg: 78.7,
         residence: .unset
     )
 
@@ -431,7 +431,7 @@ struct PartnerSnapshot: Codable, Equatable, ImageColorOwning {
     }
 
     static let demo = PartnerSnapshot(
-        displayName: "パートナー",
+        displayName: "",
         weeklyDistanceKm: 14.2,
         monthWeightDeltaKg: -0.9,
         monthStartWeightKg: 70.4,
@@ -634,16 +634,16 @@ struct CoupleSnapshot: Codable, Equatable {
             partner: partner,
             weightLogs: HomeDashboardMetrics.demoHistoryWeightLogs(
                 now: now,
-                startKg: 66.2,
-                monthKg: 63.9,
-                weekKg: 62.6,
+                startKg: 81.5,
+                monthKg: 79.2,
+                weekKg: 77.9,
                 calendar: calendar
             ) + [
-                WeightLog(date: calendar.date(byAdding: .day, value: -20, to: now) ?? now, weightKg: 63.4)
+                WeightLog(date: calendar.date(byAdding: .day, value: -20, to: now) ?? now, weightKg: 78.7)
             ] + HomeDashboardMetrics.demoWeekWeightLogs(
                 now: now,
-                baselineKg: 62.6,
-                currentKg: 62.0,
+                baselineKg: 77.9,
+                currentKg: 77.3,
                 calendar: calendar
             ),
             stamps: [

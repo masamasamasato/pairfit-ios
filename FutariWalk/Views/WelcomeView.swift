@@ -4,7 +4,7 @@ struct WelcomeView: View {
     var onStart: () -> Void
     var onInvite: () -> Void
 
-    private let welcomeStage = AvatarVideoStage.stage7
+    private let welcomeStage = AvatarStage.stage7
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,7 +18,7 @@ struct WelcomeView: View {
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .tracking(-0.5)
-                Text("ふたりで歩いて、楽しく続ける。")
+                Text("二人で続けて、二人で変わる。")
                     .font(DS.FontToken.body)
                     .foregroundStyle(DS.ColorToken.textSecondary)
             }
@@ -80,7 +80,11 @@ struct WelcomeView: View {
     private func welcomeAvatar(gender: Gender, side: CGFloat, id: String) -> some View {
         let canvas = HomePairLayout.figureCanvasSide(columnWidth: side)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: side)
-        return AvatarLoopView(gender: gender, stage: welcomeStage)
+        return AvatarStillView(
+            gender: gender,
+            stage: welcomeStage,
+            fadeBackground: DS.ColorToken.canvas
+        )
             .frame(width: canvas, height: canvas)
             .offset(y: -canvas * HomePairLayout.figureTopCropRatio)
             .frame(width: side, height: visibleHeight, alignment: .top)
@@ -90,6 +94,7 @@ struct WelcomeView: View {
 }
 
 struct InviteCodeSheet: View {
+    var initialCode: String = ""
     var onContinue: () -> Void
 
     @EnvironmentObject private var model: AppModel
@@ -143,11 +148,25 @@ struct InviteCodeSheet: View {
                         .accessibilityIdentifier("button_invite_close")
                 }
             }
-            .onAppear { isFocused = true }
+            .onAppear {
+                applyInitialCode(initialCode)
+                isFocused = true
+            }
+            .onChange(of: initialCode) { _, newValue in
+                applyInitialCode(newValue)
+            }
+            .onChange(of: model.pendingInviteCode) { _, newValue in
+                applyInitialCode(newValue ?? "")
+            }
         }
         .presentationDetents([.medium])
         .presentationBackground(DS.ColorToken.canvas)
         .statusToast()
         .accessibilityIdentifier("sheet_invite_code")
+    }
+
+    private func applyInitialCode(_ raw: String) {
+        guard let valid = InviteCode.validated(raw) else { return }
+        code = valid
     }
 }

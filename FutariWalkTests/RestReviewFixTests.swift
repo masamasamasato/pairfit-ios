@@ -9,8 +9,10 @@ final class RestReviewFixTests: XCTestCase {
         inputData50.partner.displayName = "あかり"
         let pair = Pair(pair_status: .none, partner: nil)
         ApiScreenMapper.applyPair(pair, to: &inputData50)
-        XCTAssertEqual(inputData50.profile.partnerName, "パートナー")
-        XCTAssertEqual(inputData50.partner.displayName, "パートナー")
+        XCTAssertEqual(inputData50.profile.partnerName, "")
+        XCTAssertEqual(inputData50.partner.displayName, "")
+        XCTAssertEqual(inputData50.profile.resolvedPartnerName, "相手")
+        XCTAssertEqual(inputData50.partner.resolvedDisplayName, "相手")
     }
 
     func testケース51_体重履歴の変化量を反映したとき月初体重が最新から戻ることを確認する() {
@@ -1461,7 +1463,10 @@ final class RestReviewFixTests: XCTestCase {
         inputData150.applyMeKeepingWeight(
             Me(user_id: "usr_1", profile_registered: true, current_weight_kg: 60, pair_status: .none),
             startedWeightDays: startedDays,
-            startedWeightPending: startedPending
+            startedWeightPending: startedPending,
+            startedPairFetchID: inputData150.pairFetchID,
+            startedInviteCheckID: inputData150.invitePairCheckID,
+            startedPairStatusSeq: inputData150.pairStatusFetchSeq
         )
         XCTAssertEqual(inputData150.snapshot.profile.weightKg, 61)
     }
@@ -1480,7 +1485,10 @@ final class RestReviewFixTests: XCTestCase {
         inputData151.applyMeKeepingWeight(
             Me(user_id: "usr_1", profile_registered: true, current_weight_kg: 62, pair_status: .none),
             startedWeightDays: startedDays,
-            startedWeightPending: startedPending
+            startedWeightPending: startedPending,
+            startedPairFetchID: inputData151.pairFetchID,
+            startedInviteCheckID: inputData151.invitePairCheckID,
+            startedPairStatusSeq: inputData151.pairStatusFetchSeq
         )
         XCTAssertEqual(inputData151.snapshot.profile.weightKg, 60)
     }
@@ -1492,7 +1500,10 @@ final class RestReviewFixTests: XCTestCase {
         inputData152.applyMeKeepingWeight(
             Me(user_id: "usr_1", profile_registered: true, current_weight_kg: 58, pair_status: .none),
             startedWeightDays: inputData152.weightDayGeneration,
-            startedWeightPending: inputData152.pendingWeightDays
+            startedWeightPending: inputData152.pendingWeightDays,
+            startedPairFetchID: inputData152.pairFetchID,
+            startedInviteCheckID: inputData152.invitePairCheckID,
+            startedPairStatusSeq: inputData152.pairStatusFetchSeq
         )
         XCTAssertEqual(inputData152.snapshot.profile.weightKg, 58)
     }

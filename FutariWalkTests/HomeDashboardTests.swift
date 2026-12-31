@@ -99,16 +99,16 @@ final class HomeDashboardTests: XCTestCase {
             width + 0.5
         )
 
-        XCTAssertGreaterThan(HomePairLayout.figureScale, 1.4)
-        XCTAssertLessThan(HomePairLayout.figureTopCropRatio, 0.086)
-        XCTAssertLessThan(HomePairLayout.figureBottomCropRatio, 0.074)
+        XCTAssertEqual(HomePairLayout.figureScale, 1.35, accuracy: 0.0001)
+        XCTAssertEqual(HomePairLayout.figureTopCropRatio, 0, accuracy: 0.0001)
+        XCTAssertEqual(AvatarPlaybackConst.figureVisibleHeightRatio, 0.975, accuracy: 0.0001)
 
         let canvas = HomePairLayout.figureCanvasSide(columnWidth: side)
         let visibleHeight = HomePairLayout.figureVisibleHeight(columnWidth: side)
         XCTAssertGreaterThan(canvas, side)
         XCTAssertGreaterThan(visibleHeight, 185)
         XCTAssertLessThan(visibleHeight, canvas)
-        XCTAssertEqual(AvatarVideoStage.stage7.pairStageLabel, "ステージ 7 / 10")
+        XCTAssertEqual(AvatarStage.stage7.pairStageLabel, "ステージ 7 / 10")
     }
 
     func testBattleSegmentTitlesAndLeadCopy() {
@@ -431,7 +431,18 @@ final class HomeDashboardTests: XCTestCase {
         XCTAssertLessThanOrEqual(HomeJourneyPreviewLayout.mapHeight, 170)
         XCTAssertEqual(HomeJourneyPreviewLayout.cardCornerRadius, 20)
         XCTAssertEqual(HomeJourneyPreviewLayout.cardTitle, "旅チャレンジ")
-        XCTAssertEqual(HomeJourneyPreviewLayout.linkTitle, "マップでふたりの現在地を見る")
+        XCTAssertEqual(
+            HomeJourneyPreviewLayout.linkTitle(myName: "みお", partnerName: "あかり", showsPartner: true),
+            "マップでみおとあかりの現在地を見る"
+        )
+        XCTAssertEqual(
+            HomeJourneyPreviewLayout.linkTitle(myName: "", partnerName: "", showsPartner: true),
+            "マップであなたと相手の現在地を見る"
+        )
+        XCTAssertEqual(
+            HomeJourneyPreviewLayout.linkTitle(myName: "みお", partnerName: "あかり", showsPartner: false),
+            "マップでみおの現在地を見る"
+        )
         XCTAssertEqual(HomeJourneyPreviewLayout.allCoursesTitle, "すべてのコースを見る")
         XCTAssertGreaterThanOrEqual(HomeJourneyPreviewLayout.scrollBottomInset, 48)
     }

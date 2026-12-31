@@ -52,8 +52,26 @@ struct PairJourneySnapshot: Equatable {
         String(format: "差 %.1f km", gapKm)
     }
 
-    var partnerGapSummary: String {
-        String(format: "パートナーと %.1f km 差", gapKm)
+    func partnerGapSummary(partnerName: String) -> String {
+        let parts = partnerGapParts(partnerName: partnerName)
+        return parts.name + parts.suffix
+    }
+
+    func partnerGapParts(partnerName: String) -> (name: String, suffix: String) {
+        (
+            ProfileIdentity.resolvedPartnerName(partnerName),
+            String(format: "と %.1f km 差", gapKm)
+        )
+    }
+
+    /// 旅画面の差分見出し。表示名が空なら「相手との差」。
+    func partnerGapTitle(partnerName: String) -> String {
+        let parts = partnerGapTitleParts(partnerName: partnerName)
+        return parts.name + parts.suffix
+    }
+
+    func partnerGapTitleParts(partnerName: String) -> (name: String, suffix: String) {
+        (ProfileIdentity.resolvedPartnerName(partnerName), "との差")
     }
 }
 
@@ -244,6 +262,39 @@ enum HomeDashboardMetrics {
             return String(format: "あと %.1f kg", abs(lead))
         }
         return "同点"
+    }
+
+    /// ホームの体重リード。先行している人の表示名を付ける。
+    static func namedWeightLeadBadgeText(
+        myDelta: Double?,
+        partnerDelta: Double?,
+        myName: String,
+        partnerName: String
+    ) -> String {
+        let parts = namedWeightLeadParts(
+            myDelta: myDelta,
+            partnerDelta: partnerDelta,
+            myName: myName,
+            partnerName: partnerName
+        )
+        return (parts.name ?? "") + parts.suffix
+    }
+
+    static func namedWeightLeadParts(
+        myDelta: Double?,
+        partnerDelta: Double?,
+        myName: String,
+        partnerName: String
+    ) -> (name: String?, suffix: String) {
+        guard let myDelta, let partnerDelta else { return (nil, "—") }
+        let lead = weightLeadKg(myDelta: myDelta, partnerDelta: partnerDelta)
+        if lead > 0 {
+            return (ProfileIdentity.resolvedDisplayName(myName), String(format: "が %.1f kg リード", lead))
+        }
+        if lead < 0 {
+            return (ProfileIdentity.resolvedPartnerName(partnerName), String(format: "が %.1f kg リード", abs(lead)))
+        }
+        return (nil, "同点")
     }
 
     /// ホームの旅チャレンジカードは、挑戦中コースの距離と現在地だけを見る。
@@ -665,7 +716,14 @@ enum HomeJourneyPreviewLayout {
     static let mapCornerRadius: CGFloat = 16
     static let cardCornerRadius: CGFloat = 20
     static let cardTitle = "旅チャレンジ"
-    static let linkTitle = "マップでふたりの現在地を見る"
+    static func linkTitle(myName: String, partnerName: String, showsPartner: Bool) -> String {
+        let me = ProfileIdentity.resolvedDisplayName(myName)
+        if showsPartner {
+            let partner = ProfileIdentity.resolvedPartnerName(partnerName)
+            return "マップで\(me)と\(partner)の現在地を見る"
+        }
+        return "マップで\(me)の現在地を見る"
+    }
     static let allCoursesTitle = "すべてのコースを見る"
     static let scrollBottomInset: CGFloat = 56
 }
@@ -676,14 +734,16 @@ enum HomePairLayout {
     static let labelBlockHeight: CGFloat = 56
     static let minimumAvatarSide: CGFloat = 148
     static let maximumAvatarSide: CGFloat = 210
-    /// 動画キャンバス内の人物を大きく見せる倍率。
-    static let figureScale: CGFloat = 1.62
-    /// 全ステージで頭が切れない範囲の上余白クロップ。実測の最小上余白は約 8.6%。
-    static let figureTopCropRatio: CGFloat = 0.07
-    /// 全ステージ共通の足元余白を詰める下クロップ。実測の下余白は約 7.4%。
-    static let figureBottomCropRatio: CGFloat = 0.055
+    /// アバターキャンバス内の人物を大きく見せる倍率。値は AvatarPlaybackConst。
+    static var figureScale: CGFloat { AvatarPlaybackConst.figureScale }
+    /// 上端クロップ。新しい静止画では 0。
+    static var figureTopCropRatio: CGFloat { AvatarPlaybackConst.figureTopCropRatio }
+    /// 下端クロップ。表示高さ 97.5% の残り。
+    static var figureBottomCropRatio: CGFloat {
+        1 - AvatarPlaybackConst.figureVisibleHeightRatio - figureTopCropRatio
+    }
 
-    /// 正方形のアバター動画を、2人並びで画面幅いっぱいに近い大きさにする。
+    /// 正方形のアバターを、2人並びで画面幅いっぱいに近い大きさにする。
     static func avatarSide(availableWidth: CGFloat) -> CGFloat {
         let content = max(availableWidth - horizontalInset * 2, 0)
         let side = (content - pairSpacing) / 2
@@ -696,6 +756,6 @@ enum HomePairLayout {
 
     static func figureVisibleHeight(columnWidth: CGFloat) -> CGFloat {
         let canvas = figureCanvasSide(columnWidth: columnWidth)
-        return canvas * (1 - figureTopCropRatio - figureBottomCropRatio)
+        return canvas * AvatarPlaybackConst.figureVisibleHeightRatio
     }
 }

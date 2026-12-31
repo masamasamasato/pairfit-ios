@@ -34,10 +34,10 @@ targets:
         excludes:
           - Info.plist
           - FutariWalk.entitlements
-          - Resources/Avatars
+          - Resources/AvatarVariants
           - Resources/Journeys
           - Resources/DemoSpots
-      - path: FutariWalk/Resources/Avatars
+      - path: FutariWalk/Resources/AvatarVariants
         buildPhase: resources
         type: group
       - path: FutariWalk/Resources/Journeys
@@ -74,8 +74,11 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSRequiresIPhoneOS: true
-        UILaunchScreen:
-          UIColorName: ""
+        CFBundleURLTypes:
+          - CFBundleURLName: app.futariwalk.invite
+            CFBundleURLSchemes:
+              - pairfit
+        UILaunchStoryboardName: LaunchScreen
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UIRequiresFullScreen: true

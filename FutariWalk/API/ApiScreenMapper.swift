@@ -106,8 +106,8 @@ enum ApiScreenMapper {
 
     static func applyPair(_ pair: Pair, to snapshot: inout CoupleSnapshot) {
         guard let partner = pair.partner else {
-            snapshot.profile.partnerName = "パートナー"
-            snapshot.partner.displayName = "パートナー"
+            snapshot.profile.partnerName = ""
+            snapshot.partner.displayName = ""
             return
         }
         snapshot.profile.partnerName = partner.name

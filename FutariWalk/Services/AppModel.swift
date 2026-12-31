@@ -8,6 +8,19 @@ final class AppModel: ObservableObject {
     @Published var snapshot: CoupleSnapshot = .demo
     @Published var isLoaded = false
     @Published var shareURL: URL?
+    @Published var inviteCode: String?
+    @Published var inviteExpiresAt: Date?
+    @Published var pendingInviteCode: String?
+    @Published var shouldOpenPartnerLink = false
+    @Published var pairStatus: PairStatus = .none
+    @Published var pairStatusReady = false
+    @Published var pairStatusFetchFailed = false
+    @Published var invitePairStatusConfirmed = false
+    var invitePairCheckID = 0
+    var invitePairCheckInFlight: [Int: Int] = [:]
+    var pairStatusFetchSeq = 0
+    @Published var inviteIssueFailed = false
+    var inviteIssueID = 0
     @Published var statusMessage: String?
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
@@ -130,6 +143,117 @@ final class AppModel: ObservableObject {
 
     var skipsApi: Bool {
         ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil
+    }
+
+    var isPaired: Bool {
+        if pairStatusReady {
+            return PartnerLinkPresentation.isPaired(status: pairStatus)
+        }
+        return PartnerLinkPresentation.isPaired(
+            partnerName: snapshot.profile.partnerName,
+            partnerDisplayName: snapshot.partner.displayName
+        )
+    }
+
+    func openInviteURL(_ url: URL) {
+        guard let code = InviteCode.parse(url) else { return }
+        pendingInviteCode = code
+        pairStatusFetchFailed = false
+        invitePairCheckID += 1
+        invitePairStatusConfirmed = skipsApi
+    }
+
+    func clearPendingInviteCode() {
+        pendingInviteCode = nil
+        pairStatusFetchFailed = false
+        invitePairStatusConfirmed = false
+        shouldOpenPartnerLink = false
+    }
+
+    func applyPairStatus(_ status: PairStatus, inviteCheckID: Int) {
+        guard InvitePairStatusPresentation.acceptsPairStatus(
+            startedCheckID: inviteCheckID,
+            currentCheckID: invitePairCheckID
+        ) else { return }
+        pairStatus = status
+        pairStatusReady = true
+        pairStatusFetchFailed = false
+        guard InvitePairStatusPresentation.confirmsInvite(
+            startedCheckID: inviteCheckID,
+            currentCheckID: invitePairCheckID,
+            hasPendingCode: pendingInviteCode != nil
+        ) else { return }
+        invitePairStatusConfirmed = true
+    }
+
+    func markPairStatusFetchFailed(startedCheckID: Int) {
+        guard InvitePairStatusPresentation.marksFetchFailed(
+            startedCheckID: startedCheckID,
+            currentCheckID: invitePairCheckID,
+            hasPendingCode: pendingInviteCode != nil,
+            inviteCheckConfirmed: invitePairStatusConfirmed,
+            inFlightCount: invitePairCheckInFlight[startedCheckID, default: 0]
+        ) else { return }
+        pairStatusFetchFailed = true
+    }
+
+    func issueInvite() async {
+        inviteIssueID += 1
+        let issueID = inviteIssueID
+        clearInviteShareState()
+        inviteIssueFailed = false
+        if skipsApi {
+            applyLocalInvite()
+            return
+        }
+        do {
+            let invite = try await api.createPairInvite()
+            guard issueID == inviteIssueID else { return }
+            guard let code = InviteCode.validated(invite.invite_code) else {
+                inviteIssueFailed = true
+                statusMessage = InviteConst.issueFailedToast
+                return
+            }
+            inviteCode = code
+            inviteExpiresAt = InviteCode.parseExpiry(invite.expires_at)
+            shareURL = InviteCode.inviteURL(code: code)
+        } catch {
+            guard issueID == inviteIssueID else { return }
+            if Self.isInviteRequestCancelled(error) { return }
+            if Self.isInviteApiUnreachable(error) {
+                applyLocalInvite()
+                return
+            }
+            inviteIssueFailed = true
+            statusMessage = InviteConst.issueFailedToast
+        }
+    }
+
+    static func isInviteRequestCancelled(_ error: Swift.Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return false
+    }
+
+    static func isInviteApiUnreachable(_ error: Swift.Error) -> Bool {
+        if isInviteRequestCancelled(error) { return false }
+        if error is URLError { return true }
+        if let fault = error as? ApiFault, fault == .emptyURL { return true }
+        return false
+    }
+
+    private func clearInviteShareState() {
+        inviteCode = nil
+        inviteExpiresAt = nil
+        shareURL = nil
+    }
+
+    private func applyLocalInvite() {
+        inviteIssueFailed = false
+        let issued = LocalInviteStore.issue()
+        inviteCode = issued.code
+        inviteExpiresAt = issued.expiresAt
+        shareURL = InviteCode.inviteURL(code: issued.code)
     }
 
     func loadHomeSummary(period: HomeBattlePeriod) async {
@@ -1012,15 +1136,6 @@ final class AppModel: ObservableObject {
     }
 
     func prepareShare() async {
-        if skipsApi {
-            shareURL = try? await sync.makeShareURL()
-            return
-        }
-        do {
-            let invite = try await api.createPairInvite()
-            shareURL = URL(string: invite.invite_code)
-        } catch {
-            statusMessage = ApiConst.saveFailed
-        }
+        await issueInvite()
     }
 }

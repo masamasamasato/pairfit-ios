@@ -82,14 +82,19 @@ extension AppModel {
     }
 
     func joinPair(code: String) async -> Bool {
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
+        guard let trimmed = InviteCode.validated(code) else {
+            statusMessage = InviteConst.invalidCodeToast
+            return false
+        }
         if skipsApi { return true }
         do {
             let pair = try await api.joinPair(body: PairJoinInput(invite_code: trimmed))
             pairFetchID += 1
+            pairStatusFetchSeq += 1
             ApiScreenMapper.applyPair(pair, to: &snapshot)
+            applyPairStatus(pair.pair_status, inviteCheckID: invitePairCheckID)
             await persist()
+            Task { await refreshRest() }
             return true
         } catch {
             statusMessage = ApiConst.saveFailed
@@ -103,14 +108,16 @@ extension AppModel {
             do {
                 let pair = try await api.deletePair()
                 pairFetchID += 1
+                pairStatusFetchSeq += 1
                 ApiScreenMapper.applyPair(pair, to: &snapshot)
+                applyPairStatus(pair.pair_status, inviteCheckID: invitePairCheckID)
                 snapshot.partner.journeyDistancesKm = [:]
                 snapshot.partner.weeklyDistanceKm = 0
                 snapshot.partner.monthlyDistanceKm = 0
                 snapshot.partner.lifetimeDistanceKm = 0
                 if var home = homeScreen {
                     home.hasPartner = false
-                    home.partnerName = "パートナー"
+                    home.partnerName = ProfileIdentity.fallbackPartnerName
                     home.listPartnerWeightSeries = []
                     home.listPartnerDistanceSeries = []
                     home.partnerDistanceKm = 0
@@ -199,6 +206,18 @@ extension AppModel {
         let editID = profileEditID
         let startedWeightDays = weightDayGeneration
         let startedWeightPending = pendingWeightDays
+        let pairID = pairFetchID
+        let inviteCheckID = invitePairCheckID
+        pairStatusFetchSeq += 1
+        let fetchSeq = pairStatusFetchSeq
+        beginInvitePairCheck(inviteCheckID)
+        var pairCheckFailed = false
+        defer {
+            endInvitePairCheck(inviteCheckID)
+            if pairCheckFailed {
+                markPairStatusFetchFailed(startedCheckID: inviteCheckID)
+            }
+        }
         do {
             let me = try await api.getMe()
             guard acceptsRemoteFetch(generation) else { return }
@@ -206,21 +225,35 @@ extension AppModel {
             applyMeKeepingWeight(
                 me,
                 startedWeightDays: startedWeightDays,
-                startedWeightPending: startedWeightPending
+                startedWeightPending: startedWeightPending,
+                startedPairFetchID: pairID,
+                startedInviteCheckID: inviteCheckID,
+                startedPairStatusSeq: fetchSeq
             )
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
             handleMeFailure(error)
+            pairCheckFailed = true
         }
     }
 
     func applyMeKeepingWeight(
         _ me: Me,
         startedWeightDays: [String: Int],
-        startedWeightPending: [String: Int]
+        startedWeightPending: [String: Int],
+        startedPairFetchID: Int,
+        startedInviteCheckID: Int,
+        startedPairStatusSeq: Int
     ) {
         let localWeightKg = snapshot.profile.weightKg
         ApiScreenMapper.applyMe(me, to: &snapshot)
+        if pairFetchID == startedPairFetchID,
+           InvitePairStatusPresentation.acceptsPairFetch(
+            startedSeq: startedPairStatusSeq,
+            currentSeq: pairStatusFetchSeq
+           ) {
+            applyPairStatus(me.pair_status, inviteCheckID: startedInviteCheckID)
+        }
         if weightDayGeneration != startedWeightDays
             || pendingWeightDays != startedWeightPending
             || !pendingWeightDays.isEmpty {
@@ -234,17 +267,61 @@ extension AppModel {
         }
     }
 
-    private func loadPair() async {
+    @discardableResult
+    private func loadPair() async -> Bool {
         let generation = resetGeneration
         let pairID = pairFetchID
+        let inviteCheckID = invitePairCheckID
+        pairStatusFetchSeq += 1
+        let fetchSeq = pairStatusFetchSeq
+        beginInvitePairCheck(inviteCheckID)
+        var pairCheckFailed = false
+        defer {
+            endInvitePairCheck(inviteCheckID)
+            if pairCheckFailed {
+                markPairStatusFetchFailed(startedCheckID: inviteCheckID)
+            }
+        }
         do {
             let pair = try await api.getPair()
-            guard acceptsRemoteFetch(generation) else { return }
-            guard pairFetchID == pairID else { return }
+            guard acceptsRemoteFetch(generation) else { return false }
+            guard pairFetchID == pairID else { return false }
+            guard InvitePairStatusPresentation.acceptsPairFetch(
+                startedSeq: fetchSeq,
+                currentSeq: pairStatusFetchSeq
+            ) else { return false }
+            guard InvitePairStatusPresentation.acceptsPairStatus(
+                startedCheckID: inviteCheckID,
+                currentCheckID: invitePairCheckID
+            ) else { return false }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
+            applyPairStatus(pair.pair_status, inviteCheckID: inviteCheckID)
+            return true
         } catch {
-            return
+            pairCheckFailed = true
+            return false
         }
+    }
+
+    @discardableResult
+    func refreshPairStatus() async -> Bool {
+        if skipsApi {
+            pairStatusReady = true
+            pairStatusFetchFailed = false
+            if pendingInviteCode != nil {
+                invitePairStatusConfirmed = true
+            }
+            return true
+        }
+        return await loadPair()
+    }
+
+    private func beginInvitePairCheck(_ checkID: Int) {
+        invitePairCheckInFlight[checkID, default: 0] += 1
+    }
+
+    private func endInvitePairCheck(_ checkID: Int) {
+        invitePairCheckInFlight[checkID, default: 0] -= 1
     }
 
     func loadWeights() async {

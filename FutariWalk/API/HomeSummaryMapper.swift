@@ -13,7 +13,7 @@ enum HomeSummaryMapper {
         let challenge = summary.travel_challenge?.displayed == false ? nil : summary.travel_challenge
         return HomeScreenData(
             myName: displayName(summary.me.name, fallback: ProfileIdentity.fallbackDisplayName),
-            partnerName: displayName(partner?.name, fallback: "パートナー"),
+            partnerName: displayName(partner?.name, fallback: ProfileIdentity.fallbackPartnerName),
             myGender: gender(summary.me.gender, fallback: .male),
             partnerGender: gender(partner?.gender, fallback: .female),
             myStage: stage(summary.me.body_stage),

@@ -145,4 +145,29 @@ final class ImageColorTests: XCTestCase {
         XCTAssertTrue(loaded.profile.imageColorManuallySet)
         XCTAssertEqual(loaded.partner.imageColor, .slateBlue)
     }
+
+    func testCase1OnboardingHidesImageColorName() {
+        // ケース1：初回登録のイメージカラーを見るとき、色名が文字で表示されないことを確認する
+        XCTAssertEqual(ImageColorPresentation.heading, "イメージカラー")
+        for color in ImageColor.allCases {
+            XCTAssertNil(ImageColorPresentation.visibleName(for: color))
+        }
+        XCTAssertNil(ImageColorPresentation.visibleName(for: OnboardingDraft.initial.imageColor))
+    }
+
+    func testCase2DataManagementHidesImageColorName() {
+        // ケース2：データ管理のイメージカラーを見るとき、色名が文字で表示されないことを確認する
+        XCTAssertEqual(ImageColorPresentation.heading, "イメージカラー")
+        XCTAssertNil(ImageColorPresentation.visibleName(for: .rose))
+        XCTAssertNil(ImageColorPresentation.visibleName(for: .amber))
+    }
+
+    func testCase3SwatchesKeepVoiceOverNameAndSelection() {
+        // ケース3：色の丸を読むとき、VoiceOver の色名と選択状態が残ることを確認する
+        for color in ImageColor.allCases {
+            XCTAssertEqual(ImageColorPresentation.voiceOverLabel(for: color), color.title)
+            XCTAssertEqual(ImageColorPresentation.isSelected(color, selected: .amber), color == .amber)
+            XCTAssertNil(ImageColorPresentation.visibleName(for: color))
+        }
+    }
 }
