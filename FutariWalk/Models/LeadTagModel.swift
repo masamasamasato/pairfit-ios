@@ -17,7 +17,7 @@ struct LeadTagPresentation: Equatable {
 
 enum LeadTagModel {
     static func deltaText(_ value: Double) -> String {
-        String(format: "+%.1f", abs(PrivacySharing.roundedTenth(value)))
+        String(format: "%.1f", abs(PrivacySharing.roundedTenth(value)))
     }
 
     static func weight(

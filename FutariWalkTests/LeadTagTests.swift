@@ -12,7 +12,10 @@ final class LeadTagTests: XCTestCase {
         )
         XCTAssertEqual(tag.side, .me)
         XCTAssertEqual(tag.name, "まさと")
-        XCTAssertEqual(tag.deltaText, "+0.2")
+        XCTAssertEqual(tag.deltaText, "0.2")
+        XCTAssertFalse(tag.deltaText.contains("+"))
+        XCTAssertFalse(tag.deltaText.contains("-"))
+        XCTAssertFalse(tag.deltaText.contains("−"))
         XCTAssertEqual(tag.unit, "kg")
         XCTAssertEqual(tag.accessibilityLabel, "まさとが 0.2 kg リード")
     }
@@ -38,7 +41,7 @@ final class LeadTagTests: XCTestCase {
         )
         XCTAssertEqual(tag.side, .partner)
         XCTAssertEqual(tag.name, "なな")
-        XCTAssertEqual(tag.deltaText, "+0.2")
+        XCTAssertEqual(tag.deltaText, "0.2")
         XCTAssertEqual(tag.accessibilityLabel, "ななが 0.2 kg リード")
     }
 
@@ -51,7 +54,18 @@ final class LeadTagTests: XCTestCase {
         )
         XCTAssertEqual(tag.side, .tie)
         XCTAssertNil(tag.name)
+        XCTAssertEqual(tag.deltaText, "")
         XCTAssertEqual(tag.accessibilityLabel, "同点")
+
+        let zero = LeadTagModel.weight(
+            myDelta: 0.0,
+            partnerDelta: 0.0,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(zero.side, .tie)
+        XCTAssertEqual(zero.deltaText, "")
+        XCTAssertEqual(zero.accessibilityLabel, "同点")
     }
 
     func testDistanceLeadFormatsTwoPointSix() {
@@ -62,7 +76,7 @@ final class LeadTagTests: XCTestCase {
             partnerName: "なな"
         )
         XCTAssertEqual(mine.side, .me)
-        XCTAssertEqual(mine.deltaText, "+2.6")
+        XCTAssertEqual(mine.deltaText, "2.6")
         XCTAssertEqual(mine.unit, "km")
         XCTAssertEqual(mine.accessibilityLabel, "まさとが 2.6 km リード")
 
@@ -74,7 +88,7 @@ final class LeadTagTests: XCTestCase {
         )
         XCTAssertEqual(partner.side, .partner)
         XCTAssertEqual(partner.name, "なな")
-        XCTAssertEqual(partner.deltaText, "+2.6")
+        XCTAssertEqual(partner.deltaText, "2.6")
         XCTAssertEqual(partner.accessibilityLabel, "ななが 2.6 km リード")
     }
 
@@ -86,13 +100,40 @@ final class LeadTagTests: XCTestCase {
             partnerName: "なな"
         )
         XCTAssertEqual(tag.side, .tie)
+        XCTAssertEqual(tag.deltaText, "")
         XCTAssertEqual(tag.accessibilityLabel, "同点")
     }
 
-    func testDeltaTextKeepsOneDecimal() {
-        XCTAssertEqual(LeadTagModel.deltaText(0.2), "+0.2")
-        XCTAssertEqual(LeadTagModel.deltaText(2.6), "+2.6")
-        XCTAssertEqual(LeadTagModel.deltaText(-0.2), "+0.2")
+    func testDeltaTextKeepsOneDecimalWithoutSign() {
+        XCTAssertEqual(LeadTagModel.deltaText(0.2), "0.2")
+        XCTAssertEqual(LeadTagModel.deltaText(2.6), "2.6")
+        XCTAssertEqual(LeadTagModel.deltaText(-0.2), "0.2")
+        XCTAssertEqual(LeadTagModel.deltaText(0.0), "0.0")
+        XCTAssertEqual(LeadTagModel.deltaText(-0.0), "0.0")
+        XCTAssertFalse(LeadTagModel.deltaText(-2.6).contains("+"))
+        XCTAssertFalse(LeadTagModel.deltaText(-2.6).contains("-"))
+        XCTAssertFalse(LeadTagModel.deltaText(-2.6).contains("−"))
+        XCTAssertEqual(LeadTagModel.deltaText(-2.6), "2.6")
+    }
+
+    func testNegativeLeadStillShowsAbsoluteDelta() {
+        let weight = LeadTagModel.weight(
+            myDelta: -0.3,
+            partnerDelta: -0.5,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(weight.side, .partner)
+        XCTAssertEqual(weight.deltaText, "0.2")
+
+        let distance = LeadTagModel.distance(
+            mine: 9.8,
+            partner: 12.4,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(distance.side, .partner)
+        XCTAssertEqual(distance.deltaText, "2.6")
     }
 
     func testLeadTagConstantsMatchCompactBalance() {
