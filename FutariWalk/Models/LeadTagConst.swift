@@ -3,17 +3,17 @@ import Foundation
 
 /// ホームのリード表示タグ。色と寸法はここだけで持つ。
 enum LeadTagConst {
-    /// 体重｜距離の切替と同じ高さ。13pt 文字の上下 6pt と、外側の 3pt。
-    static let height: CGFloat = 34
-    static let faceSide: CGFloat = 23
-    static let leadingPadding: CGFloat = 4
-    static let trailingPadding: CGFloat = 7
+    /// 体重｜距離の切替より低い。切替とは上下中央を揃える。
+    static let height: CGFloat = 28
+    static let faceSide: CGFloat = 20
+    static let leadingPadding: CGFloat = 3
+    static let trailingPadding: CGFloat = 10
     static let itemSpacing: CGFloat = 4
     static let tieOverlap: CGFloat = 6
     static let borderWidth: CGFloat = 1
 
-    static let nameSize: CGFloat = 12
-    static let valueSize: CGFloat = 15
+    static let nameSize: CGFloat = 11
+    static let valueSize: CGFloat = 13
     static let unitSize: CGFloat = 11
     static let suffixSize: CGFloat = 11
     static let tieSize: CGFloat = 12
