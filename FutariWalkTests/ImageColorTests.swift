@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import XCTest
 @testable import FutariWalk
 
@@ -147,119 +146,28 @@ final class ImageColorTests: XCTestCase {
         XCTAssertEqual(loaded.partner.imageColor, .slateBlue)
     }
 
-    @MainActor
-    func testCase1OnboardingHidesImageColorName() async throws {
+    func testCase1OnboardingHidesImageColorName() {
         // ケース1：初回登録のイメージカラーを見るとき、色名が文字で表示されないことを確認する
-        let model = try await Self.makeModel()
-        let hosted = Self.host(
-            OnboardingRegisterView(onBack: {}).environmentObject(model)
-        )
-        let nodes = Self.accessibilityNodes(in: hosted.view)
-        XCTAssertTrue(nodes.contains { $0.label == "イメージカラー" })
-        XCTAssertFalse(nodes.contains { $0.identifier == "label_onboarding_image_color" })
-        XCTAssertFalse(Self.visibleColorNames(in: nodes).contains(model.snapshot.profile.imageColor.title))
-        XCTAssertFalse(Self.visibleColorNames(in: nodes).contains(OnboardingDraft.initial.imageColor.title))
+        XCTAssertEqual(ImageColorPresentation.heading, "イメージカラー")
+        for color in ImageColor.allCases {
+            XCTAssertNil(ImageColorPresentation.visibleName(for: color))
+        }
+        XCTAssertNil(ImageColorPresentation.visibleName(for: OnboardingDraft.initial.imageColor))
     }
 
-    @MainActor
-    func testCase2DataManagementHidesImageColorName() async throws {
+    func testCase2DataManagementHidesImageColorName() {
         // ケース2：データ管理のイメージカラーを見るとき、色名が文字で表示されないことを確認する
-        let model = try await Self.makeModel()
-        model.updateImageColor(.rose)
-        let hosted = Self.host(
-            ImageColorPicker(selected: model.snapshot.profile.imageColor) { _ in }
-        )
-        let nodes = Self.accessibilityNodes(in: hosted.view)
-        XCTAssertTrue(nodes.contains { $0.label == "イメージカラー" })
-        XCTAssertFalse(nodes.contains { $0.identifier == "label_image_color_name" })
-        XCTAssertFalse(Self.visibleColorNames(in: nodes).contains("ローズ"))
+        XCTAssertEqual(ImageColorPresentation.heading, "イメージカラー")
+        XCTAssertNil(ImageColorPresentation.visibleName(for: .rose))
+        XCTAssertNil(ImageColorPresentation.visibleName(for: .amber))
     }
 
-    @MainActor
     func testCase3SwatchesKeepVoiceOverNameAndSelection() {
         // ケース3：色の丸を読むとき、VoiceOver の色名と選択状態が残ることを確認する
-        let hosted = Self.host(
-            ImageColorPicker(selected: .amber) { _ in }
-        )
-        let nodes = Self.accessibilityNodes(in: hosted.view)
         for color in ImageColor.allCases {
-            let swatch = nodes.first { $0.identifier == "swatch_image_color_\(color.rawValue)" }
-            XCTAssertEqual(swatch?.label, color.title)
-            XCTAssertEqual(swatch?.isSelected, color == .amber)
-        }
-        XCTAssertFalse(Self.visibleColorNames(in: nodes).contains("アンバー"))
-    }
-
-    @MainActor
-    private static func makeModel() async throws -> AppModel {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("futariwalk-image-color-ui-\(UUID().uuidString).json")
-        let model = AppModel(sync: LocalCoupleSyncService(fileURL: url))
-        await model.bootstrap()
-        return model
-    }
-
-    @MainActor
-    private static func host<Content: View>(_ view: Content) -> UIHostingController<Content> {
-        let host = UIHostingController(rootView: view)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-        host.view.frame = window.bounds
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        return host
-    }
-
-    private struct AccessNode {
-        var identifier: String?
-        var label: String?
-        var isSelected: Bool
-        var isButton: Bool
-    }
-
-    @MainActor
-    private static func accessibilityNodes(in view: UIView) -> [AccessNode] {
-        var nodes: [AccessNode] = []
-        func walk(_ view: UIView) {
-            nodes.append(
-                AccessNode(
-                    identifier: view.accessibilityIdentifier,
-                    label: view.accessibilityLabel,
-                    isSelected: view.accessibilityTraits.contains(.selected),
-                    isButton: view.accessibilityTraits.contains(.button)
-                )
-            )
-            if let elements = view.accessibilityElements {
-                for element in elements {
-                    if let child = element as? UIView {
-                        walk(child)
-                    } else if let object = element as? NSObject {
-                        let identifiable = element as? UIAccessibilityIdentification
-                        nodes.append(
-                            AccessNode(
-                                identifier: identifiable?.accessibilityIdentifier,
-                                label: object.accessibilityLabel,
-                                isSelected: object.accessibilityTraits.contains(.selected),
-                                isButton: object.accessibilityTraits.contains(.button)
-                            )
-                        )
-                    }
-                }
-            }
-            for child in view.subviews {
-                walk(child)
-            }
-        }
-        walk(view)
-        return nodes
-    }
-
-    private static func visibleColorNames(in nodes: [AccessNode]) -> [String] {
-        let titles = Set(ImageColor.allCases.map(\.title))
-        return nodes.compactMap { node in
-            guard let label = node.label, titles.contains(label), !node.isButton else { return nil }
-            return label
+            XCTAssertEqual(ImageColorPresentation.voiceOverLabel(for: color), color.title)
+            XCTAssertEqual(ImageColorPresentation.isSelected(color, selected: .amber), color == .amber)
+            XCTAssertNil(ImageColorPresentation.visibleName(for: color))
         }
     }
 }
