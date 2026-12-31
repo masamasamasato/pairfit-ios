@@ -8,6 +8,10 @@ final class AppModel: ObservableObject {
     @Published var snapshot: CoupleSnapshot = .demo
     @Published var isLoaded = false
     @Published var shareURL: URL?
+    @Published var inviteCode: String?
+    @Published var inviteExpiresAt: Date?
+    @Published var pendingInviteCode: String?
+    @Published var shouldOpenPartnerLink = false
     @Published var statusMessage: String?
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
@@ -130,6 +134,45 @@ final class AppModel: ObservableObject {
 
     var skipsApi: Bool {
         ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil
+    }
+
+    var isPaired: Bool {
+        PartnerLinkPresentation.isPaired(
+            partnerName: snapshot.profile.partnerName,
+            partnerDisplayName: snapshot.partner.displayName
+        )
+    }
+
+    func openInviteURL(_ url: URL) {
+        guard let code = InviteCode.parse(url) else { return }
+        pendingInviteCode = code
+    }
+
+    func issueInvite() async {
+        if !skipsApi {
+            do {
+                let invite = try await api.createPairInvite()
+                guard let code = InviteCode.validated(invite.invite_code) else {
+                    statusMessage = InviteConst.issueFailedToast
+                    return
+                }
+                inviteCode = code
+                inviteExpiresAt = InviteCode.parseExpiry(invite.expires_at) ?? InviteCode.localExpiry(from: Date())
+                shareURL = InviteCode.inviteURL(code: code)
+                return
+            } catch {
+                applyLocalInvite()
+                return
+            }
+        }
+        applyLocalInvite()
+    }
+
+    private func applyLocalInvite() {
+        let issued = LocalInviteStore.issue()
+        inviteCode = issued.code
+        inviteExpiresAt = issued.expiresAt
+        shareURL = InviteCode.inviteURL(code: issued.code)
     }
 
     func loadHomeSummary(period: HomeBattlePeriod) async {
@@ -1012,15 +1055,6 @@ final class AppModel: ObservableObject {
     }
 
     func prepareShare() async {
-        if skipsApi {
-            shareURL = try? await sync.makeShareURL()
-            return
-        }
-        do {
-            let invite = try await api.createPairInvite()
-            shareURL = URL(string: invite.invite_code)
-        } catch {
-            statusMessage = ApiConst.saveFailed
-        }
+        await issueInvite()
     }
 }

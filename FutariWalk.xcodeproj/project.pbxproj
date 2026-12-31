@@ -15,6 +15,10 @@
 		C0FFEE525A00000000000002 /* SplashMarkConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE525A00000000000001 /* SplashMarkConst.swift */; };
 		C0FFEE525A00000000000004 /* SplashMarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE525A00000000000003 /* SplashMarkTests.swift */; };
 		C0FFEE525A00000000000006 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE525A00000000000005 /* LaunchScreen.storyboard */; };
+		A11CE525A000000000000002 /* InviteConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000001 /* InviteConst.swift */; };
+		A11CE525A000000000000004 /* InviteCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000003 /* InviteCode.swift */; };
+		A11CE525A000000000000006 /* PartnerLinkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000005 /* PartnerLinkViews.swift */; };
+		A11CE525A000000000000008 /* InviteFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000007 /* InviteFlowTests.swift */; };
 		00394318B9C0781B5EEC595A /* OnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */; };
 		03619BED24AD663AC86A4CEB /* ProfileSheetLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B6DE1FFD69A41EE6620BF5B /* ProfileSheetLayout.swift */; };
 		041A58BA444BE7BE78A3C073 /* DataManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 658CFCE5D4F7BFD26B5FB410 /* DataManagementView.swift */; };
@@ -366,6 +370,10 @@
 		B1EAD7A60000000000000007 /* HomeLeadTag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeLeadTag.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000009 /* LeadTagTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagTests.swift; sourceTree = "<group>"; };
 		C0FFEE525A00000000000001 /* SplashMarkConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashMarkConst.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000001 /* InviteConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteConst.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000003 /* InviteCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteCode.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000005 /* PartnerLinkViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerLinkViews.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000007 /* InviteFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteFlowTests.swift; sourceTree = "<group>"; };
 		C0FFEE525A00000000000003 /* SplashMarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashMarkTests.swift; sourceTree = "<group>"; };
 		C0FFEE525A00000000000005 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		02A5911F77C38731F89B253A /* WalkMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkMapView.swift; sourceTree = "<group>"; };
@@ -767,6 +775,7 @@
 				733CF48F6B626CBD7533DE69 /* HomeDashboardTests.swift */,
 				F941E23AACA11F1635E4EF35 /* HomeReviewFixTests.swift */,
 				938D51F90EFE89577D45812F /* ImageColorTests.swift */,
+				A11CE525A000000000000007 /* InviteFlowTests.swift */,
 				FCB43CBCEC47B33A07EE458A /* JourneyTests.swift */,
 				CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */,
 				C26B60780E7117573D92A4D2 /* PairFitAPIOperationTests.swift */,
@@ -806,6 +815,8 @@
 				D15A1A7E0C0FFEE000000001 /* DisplayNameConst.swift */,
 				B1EAD7A60000000000000001 /* LeadTagConst.swift */,
 				C0FFEE525A00000000000001 /* SplashMarkConst.swift */,
+				A11CE525A000000000000001 /* InviteConst.swift */,
+				A11CE525A000000000000003 /* InviteCode.swift */,
 				B1EAD7A60000000000000003 /* LeadTagModel.swift */,
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
 			);
@@ -1146,6 +1157,7 @@
 				53679F5F8A24B37A390B864A /* ProfileIdentityEditSheets.swift */,
 				EFA8E1A08A3C660507B7A437 /* ProfileSettingsRow.swift */,
 				EBB80F6E3AEAA4787FAAFB32 /* ProfileView.swift */,
+				A11CE525A000000000000005 /* PartnerLinkViews.swift */,
 				60C4AF7CC96883356D9B9FA0 /* RecordView.swift */,
 				3FAC7721DCC93189BF8D57CE /* ResidenceAreaMapPickerSheet.swift */,
 				B73D0D8C62343DEC15AA8063 /* RootTabView.swift */,
@@ -1575,6 +1587,9 @@
 				D15A1A7E0C0FFEE000000003 /* DisplayNameConst.swift in Sources */,
 				B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */,
 				C0FFEE525A00000000000002 /* SplashMarkConst.swift in Sources */,
+				A11CE525A000000000000002 /* InviteConst.swift in Sources */,
+				A11CE525A000000000000004 /* InviteCode.swift in Sources */,
+				A11CE525A000000000000006 /* PartnerLinkViews.swift in Sources */,
 				B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */,
 				65B447040A735796688ECBCE /* ResidenceArea.swift in Sources */,
 				29FA8FF5DA3BF33695CC4952 /* ResidenceAreaMapPickerSheet.swift in Sources */,
@@ -1606,6 +1621,7 @@
 				7A1395A24ED92994994D9E34 /* HomeDashboardTests.swift in Sources */,
 				81754C4C9427A2E42A0E6051 /* HomeReviewFixTests.swift in Sources */,
 				3D3FCAD890923ACC7EFEDBE9 /* ImageColorTests.swift in Sources */,
+				A11CE525A000000000000008 /* InviteFlowTests.swift in Sources */,
 				7C1E3F7591E67390546308D3 /* JourneyTests.swift in Sources */,
 				00394318B9C0781B5EEC595A /* OnboardingTests.swift in Sources */,
 				E39C39AE2721AE489E5A0CE2 /* PairFitAPIOperationTests.swift in Sources */,

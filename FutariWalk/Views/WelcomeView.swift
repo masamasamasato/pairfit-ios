@@ -94,6 +94,7 @@ struct WelcomeView: View {
 }
 
 struct InviteCodeSheet: View {
+    var initialCode: String = ""
     var onContinue: () -> Void
 
     @EnvironmentObject private var model: AppModel
@@ -147,7 +148,12 @@ struct InviteCodeSheet: View {
                         .accessibilityIdentifier("button_invite_close")
                 }
             }
-            .onAppear { isFocused = true }
+            .onAppear {
+                if let valid = InviteCode.validated(initialCode) {
+                    code = valid
+                }
+                isFocused = true
+            }
         }
         .presentationDetents([.medium])
         .presentationBackground(DS.ColorToken.canvas)

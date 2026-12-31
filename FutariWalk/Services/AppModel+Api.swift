@@ -82,8 +82,10 @@ extension AppModel {
     }
 
     func joinPair(code: String) async -> Bool {
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
+        guard let trimmed = InviteCode.validated(code) else {
+            statusMessage = InviteConst.invalidCodeToast
+            return false
+        }
         if skipsApi { return true }
         do {
             let pair = try await api.joinPair(body: PairJoinInput(invite_code: trimmed))

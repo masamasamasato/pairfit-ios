@@ -1,0 +1,90 @@
+import XCTest
+@testable import FutariWalk
+
+final class InviteFlowTests: XCTestCase {
+    func testケース1_招待コードがPFと英数字6文字のとき有効であることを確認する() {
+        XCTAssertEqual(InviteCode.validated("PF-7K2M9Q"), "PF-7K2M9Q")
+        XCTAssertEqual(InviteCode.validated("  pf-7k2m9q  "), "PF-7K2M9Q")
+        XCTAssertTrue(InviteCode.isValid("PF-ABCDEF"))
+        XCTAssertTrue(InviteCode.isValid("PF-000000"))
+    }
+
+    func testケース2_招待コードの桁や文字が境界から外れたとき無効であることを確認する() {
+        XCTAssertNil(InviteCode.validated(""))
+        XCTAssertNil(InviteCode.validated("PF-"))
+        XCTAssertNil(InviteCode.validated("PF-7K2M9"))
+        XCTAssertNil(InviteCode.validated("PF-7K2M9QX"))
+        XCTAssertNil(InviteCode.validated("PF-7K2M9!"))
+        XCTAssertNil(InviteCode.validated("XX-7K2M9Q"))
+        XCTAssertNil(InviteCode.validated("PF7K2M9Q"))
+        XCTAssertNil(InviteCode.validated("PF-7K2M9 Q"))
+    }
+
+    func testケース3_招待リンクを解析したとき正しいコードだけ取り出せることを確認する() {
+        let valid = URL(string: "pairfit://invite?code=PF-7K2M9Q")!
+        XCTAssertEqual(InviteCode.parse(valid), "PF-7K2M9Q")
+        XCTAssertEqual(InviteCode.parse(URL(string: "pairfit://invite?code=pf-7k2m9q")!), "PF-7K2M9Q")
+
+        XCTAssertNil(InviteCode.parse(URL(string: "pairfit://invite?code=PF-7K2M9")!))
+        XCTAssertNil(InviteCode.parse(URL(string: "pairfit://invite?code=INVALID")!))
+        XCTAssertNil(InviteCode.parse(URL(string: "pairfit://invite")!))
+        XCTAssertNil(InviteCode.parse(URL(string: "https://invite?code=PF-7K2M9Q")!))
+        XCTAssertNil(InviteCode.parse(URL(string: "pairfit://other?code=PF-7K2M9Q")!))
+        XCTAssertNil(InviteCode.parse(URL(string: "pairfit://invite?code=PF-7K2M9Q%0AJOIN")!))
+    }
+
+    func testケース4_共有本文を作ったとき名前とコードとリンクが入ることを確認する() {
+        let text = InviteCode.shareText(inviterName: "まさと", code: "PF-7K2M9Q")
+        XCTAssertEqual(
+            text,
+            "まさとさんから PairFit の招待です。招待コード：PF-7K2M9Q\npairfit://invite?code=PF-7K2M9Q"
+        )
+        XCTAssertEqual(
+            InviteCode.shareText(inviterName: "", code: "PF-7K2M9Q"),
+            "あなたさんから PairFit の招待です。招待コード：PF-7K2M9Q\npairfit://invite?code=PF-7K2M9Q"
+        )
+        XCTAssertNil(InviteCode.shareText(inviterName: "まさと", code: "bad"))
+    }
+
+    func testケース5_連携済みのとき招待を出さず解除だけ出すことを確認する() {
+        XCTAssertTrue(PartnerLinkPresentation.isPaired(partnerName: "なな", partnerDisplayName: "なな"))
+        XCTAssertFalse(PartnerLinkPresentation.showsInvite(isPaired: true))
+        XCTAssertFalse(PartnerLinkPresentation.showsJoinField(isPaired: true))
+        XCTAssertTrue(PartnerLinkPresentation.showsUnlink(isPaired: true))
+    }
+
+    func testケース6_未連携のとき招待と入力を出し解除を出さないことを確認する() {
+        XCTAssertFalse(PartnerLinkPresentation.isPaired(partnerName: "", partnerDisplayName: ""))
+        XCTAssertTrue(PartnerLinkPresentation.showsInvite(isPaired: false))
+        XCTAssertTrue(PartnerLinkPresentation.showsJoinField(isPaired: false))
+        XCTAssertFalse(PartnerLinkPresentation.showsUnlink(isPaired: false))
+    }
+
+    func testケース7_招待リンクを開いたとき登録状態に応じた入力先になることを確認する() {
+        XCTAssertEqual(
+            InviteOpenRouter.route(code: "PF-7K2M9Q", hasCompletedOnboarding: false, isPaired: false),
+            .welcomeEntry
+        )
+        XCTAssertEqual(
+            InviteOpenRouter.route(code: "PF-7K2M9Q", hasCompletedOnboarding: true, isPaired: false),
+            .partnerEntry
+        )
+        XCTAssertEqual(
+            InviteOpenRouter.route(code: "PF-7K2M9Q", hasCompletedOnboarding: true, isPaired: true),
+            .alreadyPaired
+        )
+        XCTAssertEqual(
+            InviteOpenRouter.route(code: nil, hasCompletedOnboarding: false, isPaired: false),
+            .ignore
+        )
+    }
+
+    func testケース8_有効期限の文言を作ったとき日付だけを小さく出すことを確認する() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let date = calendar.date(from: DateComponents(year: 2027, month: 1, day: 7))!
+        XCTAssertTrue(InviteCode.expiryCaption(expiresAt: date).hasSuffix(InviteConst.expirySuffix))
+        XCTAssertEqual(InviteConst.expiresDays, 7)
+        XCTAssertEqual(InviteConst.prefix + String(repeating: "A", count: InviteConst.bodyLength), "PF-AAAAAA")
+    }
+}
