@@ -9,11 +9,16 @@ final class JapaneseLocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "ja"))
     }
 
-    func testJapaneseFallbackFontIsHiragino() {
+    func testKanjiIsDrawnWithHiragino() {
         XCTAssertNotNil(UIFont(name: "HiraginoSans-W3", size: 12))
         XCTAssertNotNil(UIFont(name: "HiraginoSans-W6", size: 12))
-        let font = JapaneseGlyphFont.uiFont(size: 17, weight: .bold)
-        let cascade = font.fontDescriptor.fontAttributes[.cascadeList] as? [UIFontDescriptor]
-        XCTAssertEqual(cascade?.first?.postscriptName, "HiraginoSans-W6")
+
+        let title = JapaneseGlyphFont.uiFont(size: 34, weight: .bold)
+        let drawn = JapaneseGlyphFont.postScriptName(drawing: "記", font: title)
+        XCTAssertTrue(drawn.contains("Hiragino"), drawn)
+
+        let body = JapaneseGlyphFont.uiFont(size: 15, weight: .regular)
+        let bodyDrawn = JapaneseGlyphFont.postScriptName(drawing: "記", font: body)
+        XCTAssertTrue(bodyDrawn.contains("Hiragino"), bodyDrawn)
     }
 }

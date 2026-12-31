@@ -1,22 +1,30 @@
+import CoreText
 import SwiftUI
 import UIKit
 
 /// 端末が英語でも、漢字を日本語の字形で出す。
-/// 欧文はシステムフォントのまま、足りない漢字だけヒラギノへ回す。
+/// システムの漢字は英語端末だと中国語字形になるので、本文はヒラギノを使う。
 enum JapaneseGlyphFont {
     static func uiFont(
         size: CGFloat,
         weight: UIFont.Weight = .regular,
         design: UIFontDescriptor.SystemDesign = .default
     ) -> UIFont {
-        let base = systemFont(size: size, weight: weight, design: design)
-        guard let hiragino = UIFont(name: hiraginoName(for: weight), size: size) else {
-            return base
+        if design == .default, let hiragino = hiraginoFont(size: size, weight: weight) {
+            return hiragino
         }
+        let base = systemFont(size: size, weight: weight, design: design)
+        guard let hiragino = hiraginoFont(size: size, weight: weight) else { return base }
         let descriptor = base.fontDescriptor.addingAttributes([
             .cascadeList: [hiragino.fontDescriptor]
         ])
         return UIFont(descriptor: descriptor, size: size)
+    }
+
+    /// その文字を実際に描くフォント名。漢字ならヒラギノになる。
+    static func postScriptName(drawing text: String, font: UIFont) -> String {
+        let drawn = CTFontCreateForString(font as CTFont, text as CFString, CFRange(location: 0, length: text.utf16.count))
+        return CTFontCopyPostScriptName(drawn) as String
     }
 
     static func applyChrome() {
@@ -57,14 +65,23 @@ enum JapaneseGlyphFont {
         return UIFont(descriptor: descriptor, size: size)
     }
 
-    private static func hiraginoName(for weight: UIFont.Weight) -> String {
+    private static func hiraginoFont(size: CGFloat, weight: UIFont.Weight) -> UIFont? {
+        for name in hiraginoNames(for: weight) {
+            if let font = UIFont(name: name, size: size) {
+                return font
+            }
+        }
+        return nil
+    }
+
+    private static func hiraginoNames(for weight: UIFont.Weight) -> [String] {
         switch weight {
         case .ultraLight, .thin, .light, .regular:
-            return "HiraginoSans-W3"
+            return ["HiraginoSans-W3", "HiraginoSans-W4"]
         case .medium:
-            return "HiraginoSans-W5"
+            return ["HiraginoSans-W5", "HiraginoSans-W6", "HiraginoSans-W3"]
         default:
-            return "HiraginoSans-W6"
+            return ["HiraginoSans-W6", "HiraginoSans-W7", "HiraginoSans-W5"]
         }
     }
 }
