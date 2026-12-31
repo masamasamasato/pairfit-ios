@@ -43,6 +43,14 @@
 	<string>散歩ルートの記録とお気に入りスポットのピン留めに位置情報を使います。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>スポットに散歩の写真を添付するため、写真ライブラリへアクセスします。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>同じWi-Fi上のMacで動くローカルモックAPIへ接続するために、ローカルネットワークを使います。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_http._tcp</string>
+	</array>
+	<key>PairFitMockHost</key>
+	<string>$(PAIRFIT_MOCK_HOST)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

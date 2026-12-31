@@ -1,0 +1,7 @@
+// 署名と Bundle ID の既定値。個人の値は Local.xcconfig で上書きする。
+PAIRFIT_BUNDLE_ID_PREFIX = app.futariwalk
+DEVELOPMENT_TEAM =
+PAIRFIT_MOCK_HOST =
+CODE_SIGN_STYLE = Automatic
+
+#include? "Local.xcconfig"

@@ -20,6 +20,11 @@ settings:
     SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     SDKROOT: iphoneos
+configFiles:
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+fileGroups:
+  - Config
 targets:
   FutariWalk:
     type: application
@@ -45,7 +50,7 @@ targets:
       - package: PairFitAPI
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.futariwalk.mvp
+        PRODUCT_BUNDLE_IDENTIFIER: $(PAIRFIT_BUNDLE_ID_PREFIX).mvp
         PRODUCT_NAME: FutariWalk
         INFOPLIST_FILE: FutariWalk/Info.plist
         CODE_SIGN_ENTITLEMENTS: FutariWalk/FutariWalk.entitlements
@@ -53,7 +58,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: ""
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: 0.1.0
         GENERATE_INFOPLIST_FILE: NO
@@ -83,6 +87,10 @@ targets:
         NSLocationWhenInUseUsageDescription: 散歩ルートの記録とお気に入りスポットのピン留めに位置情報を使います。
         NSPhotoLibraryUsageDescription: スポットに散歩の写真を添付するため、写真ライブラリへアクセスします。
         NSCameraUsageDescription: スポットに散歩の写真を残すため、カメラを使います。
+        NSLocalNetworkUsageDescription: 同じWi-Fi上のMacで動くローカルモックAPIへ接続するために、ローカルネットワークを使います。
+        NSBonjourServices:
+          - _http._tcp
+        PairFitMockHost: $(PAIRFIT_MOCK_HOST)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIApplicationSceneManifest:
@@ -97,7 +105,7 @@ targets:
       - package: PairFitAPI
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.futariwalk.mvp.tests
+        PRODUCT_BUNDLE_IDENTIFIER: $(PAIRFIT_BUNDLE_ID_PREFIX).mvp.tests
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"
 schemes:

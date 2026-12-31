@@ -1,0 +1,7 @@
+// このファイルを Local.xcconfig にコピーして使う。Local.xcconfig はコミットしない。
+// チーム ID は Xcode の Signing & Capabilities に出る 10 文字。
+DEVELOPMENT_TEAM =
+// 無料チームで Bundle ID が重複するときは接頭辞を変える。
+PAIRFIT_BUNDLE_ID_PREFIX = app.futariwalk
+// 実機から Mac のモックへつなぐホスト。例: masato-mac.local または 192.168.x.x
+PAIRFIT_MOCK_HOST =

@@ -3,9 +3,9 @@ import XCTest
 import PairFitAPI
 
 final class PairFitAPITests: XCTestCase {
-    func testケース1_ローカルモックを選んだとき接続先がローカルURLであることを確認する() {
-        let inputData1 = ApiEnv.localMock
-        XCTAssertEqual(inputData1.baseURL, "http://localhost:4010")
+    func testケース1_ローカルモックを選んだとき接続先がローカルURLであることを検証する() {
+        let inputData1 = ApiConst.localMockURL(host: nil)
+        XCTAssertEqual(inputData1, "http://localhost:4010")
     }
 
     func testケース2_APIGatewayモックを選んだとき接続先URLが空であることを確認する() {
@@ -73,7 +73,38 @@ final class PairFitAPITests: XCTestCase {
     func testケース9_ローカルモックで週次ホーム集計URLを作ったときperiodが付くことを確認する() throws {
         let inputData9 = PairFitClient(env: .localMock, token: ApiConst.dummyToken)
         let url = try inputData9.homeSummaryURL(period: .week)
-        XCTAssertEqual(url.absoluteString, "http://localhost:4010/v1/home/summary?period=week")
+        XCTAssertEqual(url.absoluteString, "\(ApiConst.localMockURL)/v1/home/summary?period=week")
+    }
+
+    func testケース134_モックホストが未設定のとき接続先がlocalhostになることを検証する() {
+        XCTAssertEqual(ApiConst.localMockURL(host: nil), "http://localhost:4010")
+        XCTAssertEqual(ApiConst.localMockURL(host: ""), "http://localhost:4010")
+        XCTAssertEqual(ApiConst.localMockURL(host: "  "), "http://localhost:4010")
+        XCTAssertEqual(ApiConst.normalizedMockHost("$(PAIRFIT_MOCK_HOST)"), "localhost")
+        XCTAssertNil(ApiConst.resolvedMockHost(plistHost: "masato-mac.local", isDebugBuild: false))
+    }
+
+    func testケース135_モックホストを設定したときそのホストのURLになることを検証する() {
+        XCTAssertEqual(ApiConst.localMockURL(host: "masato-mac.local"), "http://masato-mac.local:4010")
+        XCTAssertEqual(ApiConst.localMockURL(host: "192.168.1.10"), "http://192.168.1.10:4010")
+        XCTAssertEqual(
+            ApiConst.resolvedMockHost(plistHost: "masato-mac.local", isDebugBuild: true),
+            "masato-mac.local"
+        )
+    }
+
+    func testケース136_Releaseビルドの既定接続先が本番になることを検証する() {
+        let defaults = UserDefaults(suiteName: "pairfit.api.test.case136")!
+        defaults.removePersistentDomain(forName: "pairfit.api.test.case136")
+        XCTAssertEqual(
+            ApiEnv.current(arguments: ["PairFit"], defaults: defaults, isDebugBuild: false),
+            .production
+        )
+        XCTAssertEqual(ApiEnv.production.baseURL, ApiConst.productionURL)
+        XCTAssertEqual(
+            ApiEnv.current(arguments: ["PairFit"], defaults: defaults, isDebugBuild: true),
+            .localMock
+        )
     }
 
     func testケース10_接続先URLが空のときホーム集計URLを作れないことを確認する() {

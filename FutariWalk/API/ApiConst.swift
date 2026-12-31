@@ -2,9 +2,39 @@ import Foundation
 
 /// API 接続の定数。URL と認証はここだけで持つ。
 enum ApiConst {
-    static let localMockURL = "http://localhost:4010"
+    static let localMockPort = 4010
+    static let localMockDefaultHost = "localhost"
+    static let localMockHostPlistKey = "PairFitMockHost"
     static let apiGatewayMockURL = ""
     static let productionURL = ""
+
+    /// 未設定時のローカルモック URL。
+    static var localMockURL: String {
+        localMockURL(host: resolvedMockHost())
+    }
+
+    /// ホストからローカルモック URL を作る。空なら localhost。
+    static func localMockURL(host: String?) -> String {
+        "http://\(normalizedMockHost(host)):\(localMockPort)"
+    }
+
+    /// 空、空白、未展開のビルド変数は localhost にする。
+    static func normalizedMockHost(_ host: String?) -> String {
+        let trimmed = (host ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.hasPrefix("$(") {
+            return localMockDefaultHost
+        }
+        return trimmed
+    }
+
+    /// Debug だけ Info.plist のホストを読む。Release では使わない。
+    static func resolvedMockHost(
+        plistHost: String? = Bundle.main.object(forInfoDictionaryKey: localMockHostPlistKey) as? String,
+        isDebugBuild: Bool = ApiEnv.isDebugBuild
+    ) -> String? {
+        guard isDebugBuild else { return nil }
+        return plistHost
+    }
 
     static let dummyToken = "mock-token"
     static let authHeader = "Authorization"

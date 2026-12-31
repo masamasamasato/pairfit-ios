@@ -39,7 +39,7 @@ open FutariWalk.xcodeproj
 
 | 接続先 | URL |
 | --- | --- |
-| ローカルモック | `http://localhost:4010` |
+| ローカルモック | `http://localhost:4010`。実機は `Config/Local.xcconfig` の `PAIRFIT_MOCK_HOST` を使う |
 | API Gateway モック | 未デプロイのため空 |
 | 本番 | 未デプロイのため空 |
 
@@ -52,6 +52,32 @@ Debug ビルドの既定はローカルモック、Release ビルドの既定は
 ```bash
 npm run mock
 ```
+
+## 実機で試す
+
+1. Xcode に Apple ID を追加する。
+2. `Config/Local.xcconfig.example` を `Config/Local.xcconfig` にコピーし、チーム ID、Bundle ID の接頭辞、Mac のホスト名を書く。
+3. pairfit-swagger で `npm run mock -- --host 0.0.0.0` を実行する。
+4. iPhone をケーブル接続し、開発者モードをオンにする。
+5. 実行先に実機を選んで Run する。
+6. iPhone の設定でデベロッパ App を信頼する。
+7. 初回起動でローカルネットワークを許可する。
+
+<details>
+<summary>補足</summary>
+
+無料チームの署名は 7 日で切れます。切れたら同じ手順で入れ直します。
+
+つながらないときは次を検証します。
+
+- iPhone と Mac が同じ Wi-Fi にある
+- Mac のファイアウォールが 4010 番を許可している
+- iPhone の設定で PairFit のローカルネットワークが許可されている
+- `PAIRFIT_MOCK_HOST` が Mac の Bonjour 名（`<Mac名>.local`）か LAN の IP になっている
+
+HealthKit は無料チームでも使えます。Push、iCloud はこのアプリの署名に含めていません。
+
+</details>
 
 コマンドラインで Simulator 向けビルドと単体テスト:
 
