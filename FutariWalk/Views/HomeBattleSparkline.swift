@@ -47,7 +47,7 @@ struct HomeBattleSparkline: View {
             Spacer(minLength: 0)
             Text(bottomLabel)
         }
-        .font(.system(size: 10, weight: .medium))
+        .font(.japanese(size: 10, weight: .medium))
         .monospacedDigit()
         .foregroundStyle(DS.ColorToken.homeMuted)
         .accessibilityIdentifier("label_home_chart_axis")
@@ -57,7 +57,7 @@ struct HomeBattleSparkline: View {
         HStack(spacing: 0) {
             ForEach(Array(xAxisLabels.enumerated()), id: \.offset) { index, label in
                 Text(label)
-                    .font(.system(size: 11, weight: index == highlightedIndex ? .semibold : .medium))
+                    .font(.japanese(size: 11, weight: index == highlightedIndex ? .semibold : .medium))
                     .foregroundStyle(index == highlightedIndex ? DS.ColorToken.homeInk : DS.ColorToken.homeMuted)
                     .frame(maxWidth: .infinity)
             }

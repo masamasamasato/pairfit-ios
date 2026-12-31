@@ -95,7 +95,7 @@ private struct WalkHistoryRow: View {
             ZStack {
                 DS.ColorToken.canvas
                 Image(systemName: "figure.walk")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.japanese(size: 18, weight: .semibold))
                     .foregroundStyle(DS.ColorToken.accent)
             }
             .frame(width: 56, height: 56)
@@ -217,7 +217,7 @@ struct WalkRouteDetailView: View {
                                 .foregroundStyle(DS.ColorToken.textPrimary)
                             Spacer()
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.japanese(size: 12, weight: .semibold))
                                 .foregroundStyle(DS.ColorToken.textTertiary)
                         }
                         .padding(DS.Space.md)

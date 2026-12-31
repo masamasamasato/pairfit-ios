@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE000000000000000000A /* JapaneseGlyphFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000009 /* JapaneseGlyphFont.swift */; };
 		A11CE0000000000000000005 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000003 /* InfoPlist.strings */; };
 		A11CE0000000000000000006 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000004 /* Localizable.strings */; };
 		00394318B9C0781B5EEC595A /* OnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */; };
@@ -355,6 +356,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A11CE0000000000000000009 /* JapaneseGlyphFont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseGlyphFont.swift; sourceTree = "<group>"; };
 		02A5911F77C38731F89B253A /* WalkMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkMapView.swift; sourceTree = "<group>"; };
 		02D811B3C2C02EDC40B66824 /* DomainModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainModels.swift; sourceTree = "<group>"; };
 		03E387F871DE1899CD62100D /* LocalCoupleSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCoupleSyncService.swift; sourceTree = "<group>"; };
@@ -1104,6 +1106,7 @@
 				465D3C6A8F595711B3D6F79E /* AppIdentity.swift */,
 				2214DA7B179E724B5A96EC7B /* AppTheme.swift */,
 				D1E1B9FBBD8697EC3E10371D /* DesignSystem.swift */,
+				A11CE0000000000000000009 /* JapaneseGlyphFont.swift */,
 			);
 			path = Theme;
 			sourceTree = "<group>";
@@ -1551,6 +1554,7 @@
 				B32B4DD1D3B67C899C39E59C /* DashboardMetrics.swift in Sources */,
 				041A58BA444BE7BE78A3C073 /* DataManagementView.swift in Sources */,
 				C0D09DA3A26FE28781EDD9ED /* DesignSystem.swift in Sources */,
+				A11CE000000000000000000A /* JapaneseGlyphFont.swift in Sources */,
 				A6EFC8A86F0269F2A0007F44 /* DomainModels.swift in Sources */,
 				14C39FB3B0301D599C279D0A /* FutariWalkApp.swift in Sources */,
 				4DD0CAE43619620CCDB7B24C /* HealthKitService.swift in Sources */,

@@ -11,7 +11,7 @@ struct SplashView: View {
             VStack(spacing: DS.Space.md) {
                 PairFitMark()
                 Text(AppIdentity.displayName)
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.japanese(size: 34, weight: .bold))
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .tracking(-0.6)
             }
