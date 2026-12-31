@@ -17,7 +17,7 @@ final class AppModel: ObservableObject {
     @Published var pairStatusFetchFailed = false
     @Published var invitePairStatusConfirmed = false
     var invitePairCheckID = 0
-    var invitePairCheckInFlight = 0
+    var invitePairCheckInFlight: [Int: Int] = [:]
     var inviteIssueID = 0
     @Published var statusMessage: String?
     @Published var selectedTab: RootTab = .home
@@ -170,8 +170,7 @@ final class AppModel: ObservableObject {
     func applyPairStatus(_ status: PairStatus, inviteCheckID: Int) {
         guard InvitePairStatusPresentation.acceptsPairStatus(
             startedCheckID: inviteCheckID,
-            currentCheckID: invitePairCheckID,
-            hasPendingCode: pendingInviteCode != nil
+            currentCheckID: invitePairCheckID
         ) else { return }
         pairStatus = status
         pairStatusReady = true
@@ -190,7 +189,7 @@ final class AppModel: ObservableObject {
             currentCheckID: invitePairCheckID,
             hasPendingCode: pendingInviteCode != nil,
             inviteCheckConfirmed: invitePairStatusConfirmed,
-            inFlightCount: invitePairCheckInFlight
+            inFlightCount: invitePairCheckInFlight[startedCheckID, default: 0]
         ) else { return }
         pairStatusFetchFailed = true
     }

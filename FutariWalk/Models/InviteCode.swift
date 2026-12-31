@@ -151,11 +151,9 @@ enum InvitePairStatusPresentation {
 
     static func acceptsPairStatus(
         startedCheckID: Int,
-        currentCheckID: Int,
-        hasPendingCode: Bool
+        currentCheckID: Int
     ) -> Bool {
-        if !hasPendingCode { return true }
-        return startedCheckID == currentCheckID
+        startedCheckID == currentCheckID
     }
 
     static func marksFetchFailed(

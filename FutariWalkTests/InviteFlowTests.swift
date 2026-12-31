@@ -173,22 +173,34 @@ final class InviteFlowTests: XCTestCase {
         XCTAssertFalse(
             InvitePairStatusPresentation.acceptsPairStatus(
                 startedCheckID: 1,
-                currentCheckID: 2,
-                hasPendingCode: true
+                currentCheckID: 2
             )
         )
         XCTAssertTrue(
             InvitePairStatusPresentation.acceptsPairStatus(
                 startedCheckID: 2,
-                currentCheckID: 2,
-                hasPendingCode: true
+                currentCheckID: 2
             )
         )
-        XCTAssertTrue(
+    }
+
+    func testケース17_保留コードを捨てた後でも古い取得結果は受理しないことを確認する() {
+        XCTAssertFalse(
             InvitePairStatusPresentation.acceptsPairStatus(
                 startedCheckID: 1,
+                currentCheckID: 2
+            )
+        )
+    }
+
+    func testケース18_古い世代の取得が残っていても今の取得が尽きたら失敗にすることを確認する() {
+        XCTAssertTrue(
+            InvitePairStatusPresentation.marksFetchFailed(
+                startedCheckID: 2,
                 currentCheckID: 2,
-                hasPendingCode: false
+                hasPendingCode: true,
+                inviteCheckConfirmed: false,
+                inFlightCount: 0
             )
         )
     }

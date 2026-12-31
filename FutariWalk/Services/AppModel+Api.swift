@@ -259,8 +259,7 @@ extension AppModel {
             guard pairFetchID == pairID else { return false }
             guard InvitePairStatusPresentation.acceptsPairStatus(
                 startedCheckID: inviteCheckID,
-                currentCheckID: invitePairCheckID,
-                hasPendingCode: pendingInviteCode != nil
+                currentCheckID: invitePairCheckID
             ) else { return false }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
             applyPairStatus(pair.pair_status, inviteCheckID: inviteCheckID)
@@ -273,7 +272,7 @@ extension AppModel {
     @discardableResult
     func refreshPairStatus() async -> Bool {
         let checkID = invitePairCheckID
-        invitePairCheckInFlight += 1
+        invitePairCheckInFlight[checkID, default: 0] += 1
         let loaded: Bool
         if skipsApi {
             pairStatusReady = true
@@ -285,7 +284,7 @@ extension AppModel {
         } else {
             loaded = await loadPair()
         }
-        invitePairCheckInFlight -= 1
+        invitePairCheckInFlight[checkID, default: 0] -= 1
         if loaded { return true }
         markPairStatusFetchFailed(startedCheckID: checkID)
         return false
