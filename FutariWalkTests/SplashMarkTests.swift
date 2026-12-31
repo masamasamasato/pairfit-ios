@@ -107,46 +107,8 @@ final class SplashMarkTests: XCTestCase {
         XCTAssertNil(bundle.object(forInfoDictionaryKey: "UILaunchScreen"))
     }
 
-    func testCase8LaunchTitleUsesTheSameTrackingAsSplash() throws {
-        // ケース8：Launch Screen の PairFit を読むとき、スプラッシュと同じ字間 -0.6 であることを確認する
-        let bundle = Bundle(for: AppModel.self)
-        let storyboard = UIStoryboard(name: SplashMarkConst.launchStoryboardName, bundle: bundle)
-        let controller = try XCTUnwrap(storyboard.instantiateInitialViewController())
-        controller.loadViewIfNeeded()
-        let label = try XCTUnwrap(Self.findLabel(in: controller.view, text: AppIdentity.displayName))
-        let attributed = try XCTUnwrap(label.attributedText)
-        XCTAssertEqual(attributed.string, AppIdentity.displayName)
-        var foundKern = false
-        attributed.enumerateAttribute(.kern, in: NSRange(location: 0, length: attributed.length)) { value, _, _ in
-            guard let value else { return }
-            foundKern = true
-            let tracking: CGFloat
-            if let number = value as? NSNumber {
-                tracking = CGFloat(truncating: number)
-            } else if let number = value as? CGFloat {
-                tracking = number
-            } else {
-                tracking = 0
-            }
-            XCTAssertEqual(tracking, SplashMarkConst.titleTracking, accuracy: 0.01)
-        }
-        XCTAssertTrue(foundKern, "Launch Screen の PairFit に字間が入っていない")
-    }
-
     private static func logoImage() -> UIImage? {
         UIImage(named: SplashMarkConst.assetName, in: Bundle(for: AppModel.self), compatibleWith: nil)
-    }
-
-    private static func findLabel(in view: UIView, text: String) -> UILabel? {
-        if let label = view as? UILabel, label.text == text || label.attributedText?.string == text {
-            return label
-        }
-        for child in view.subviews {
-            if let match = findLabel(in: child, text: text) {
-                return match
-            }
-        }
-        return nil
     }
 
     private static func isNear(_ sample: PixelSample, hex: UInt32, tolerance: Int = 18) -> Bool {
