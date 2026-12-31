@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000001 /* LeadTagConst.swift */; };
+		B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000003 /* LeadTagModel.swift */; };
+		B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */; };
+		B1EAD7A60000000000000008 /* HomeLeadTag.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000007 /* HomeLeadTag.swift */; };
+		B1EAD7A6000000000000000A /* LeadTagTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000009 /* LeadTagTests.swift */; };
 		00394318B9C0781B5EEC595A /* OnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */; };
 		03619BED24AD663AC86A4CEB /* ProfileSheetLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B6DE1FFD69A41EE6620BF5B /* ProfileSheetLayout.swift */; };
 		041A58BA444BE7BE78A3C073 /* DataManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 658CFCE5D4F7BFD26B5FB410 /* DataManagementView.swift */; };
@@ -352,6 +357,11 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		B1EAD7A60000000000000001 /* LeadTagConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagConst.swift; sourceTree = "<group>"; };
+		B1EAD7A60000000000000003 /* LeadTagModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagModel.swift; sourceTree = "<group>"; };
+		B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarFaceCrop.swift; sourceTree = "<group>"; };
+		B1EAD7A60000000000000007 /* HomeLeadTag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeLeadTag.swift; sourceTree = "<group>"; };
+		B1EAD7A60000000000000009 /* LeadTagTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagTests.swift; sourceTree = "<group>"; };
 		02A5911F77C38731F89B253A /* WalkMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkMapView.swift; sourceTree = "<group>"; };
 		02D811B3C2C02EDC40B66824 /* DomainModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainModels.swift; sourceTree = "<group>"; };
 		03E387F871DE1899CD62100D /* LocalCoupleSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCoupleSyncService.swift; sourceTree = "<group>"; };
@@ -761,6 +771,7 @@
 				CA7BA96A0D9113E4958DF6C6 /* RecordDisplayModeTests.swift */,
 				D15A1A7E0C0FFEE000000002 /* DisplayNameTests.swift */,
 				D15A1A7E0C0FFEE000000005 /* BodyStageConsistencyTests.swift */,
+				B1EAD7A60000000000000009 /* LeadTagTests.swift */,
 				0691456A73C5B4A72436F805 /* ResidenceAreaTests.swift */,
 				F97C7A6E2B7682A641D3062A /* RestReviewFixTests.swift */,
 				94D72D497A150552F7835C61 /* SpotPersistenceTests.swift */,
@@ -786,6 +797,8 @@
 				65432625B58DF37A7EC802C8 /* ProfileMenu.swift */,
 				1B6DE1FFD69A41EE6620BF5B /* ProfileSheetLayout.swift */,
 				D15A1A7E0C0FFEE000000001 /* DisplayNameConst.swift */,
+				B1EAD7A60000000000000001 /* LeadTagConst.swift */,
+				B1EAD7A60000000000000003 /* LeadTagModel.swift */,
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
 			);
 			path = Models;
@@ -1117,6 +1130,7 @@
 				A852557B7F66233B06EB243B /* HomeBattleSparkline.swift */,
 				768EA564ACF3B8F436E3B61E /* HomeJourneyMiniMap.swift */,
 				639983F1525398BC5A687E1D /* HomeView.swift */,
+				B1EAD7A60000000000000007 /* HomeLeadTag.swift */,
 				70A47135E165FDD5305635FE /* JourneyView.swift */,
 				EAD949EF6EEEFB65BB5AFCDC /* LaunchRootView.swift */,
 				0DFB49FA6AAA7A5B8B75F476 /* OnboardingRegisterView.swift */,
@@ -1145,6 +1159,7 @@
 				76CA92CEF23D441DCBFA1C8E /* AvatarStillView.swift */,
 				F60BA910B44EC526489A9EED /* AvatarCatalog.swift */,
 				A1B2C3D4E5F60718293A4B5C /* AvatarPlaybackConst.swift */,
+				B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */,
 			);
 			path = Avatar;
 			sourceTree = "<group>";
@@ -1512,6 +1527,7 @@
 				C919BB30DDA892FE0F1ACC50 /* AvatarStillView.swift in Sources */,
 				E75201FBAA71A76AF20B71BE /* AvatarCatalog.swift in Sources */,
 				B2C3D4E5F60718293A4B5C6D /* AvatarPlaybackConst.swift in Sources */,
+				B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */,
 				88820FDB78153A189F9BBD21 /* BMICalculator.swift in Sources */,
 				E7593C677C922CC0107DDABA /* BodyMetricEditSheets.swift in Sources */,
 				7942424462F0F0856BC6BDC1 /* BodyMetrics.swift in Sources */,
@@ -1530,6 +1546,7 @@
 				494A9D5D1C6386070A967233 /* HomeScreenData.swift in Sources */,
 				7E8610A337BA09B7D0609DA7 /* HomeSummaryMapper.swift in Sources */,
 				1825DE0B5282AC8B52516FFA /* HomeView.swift in Sources */,
+				B1EAD7A60000000000000008 /* HomeLeadTag.swift in Sources */,
 				7AF63995566385238E360E62 /* ImageColor.swift in Sources */,
 				3DAC05264BFE50DC1B160943 /* JourneyModels.swift in Sources */,
 				CAFE6FDD818A3DE966A26C9F /* JourneyView.swift in Sources */,
@@ -1546,6 +1563,8 @@
 				29C979B3F547E00393B4D5FB /* ProfileView.swift in Sources */,
 				59D9A657832715CBFFC20829 /* RecordView.swift in Sources */,
 				D15A1A7E0C0FFEE000000003 /* DisplayNameConst.swift in Sources */,
+				B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */,
+				B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */,
 				65B447040A735796688ECBCE /* ResidenceArea.swift in Sources */,
 				29FA8FF5DA3BF33695CC4952 /* ResidenceAreaMapPickerSheet.swift in Sources */,
 				126E1913332482455C243FD8 /* RootTabView.swift in Sources */,
@@ -1586,6 +1605,7 @@
 				52EC4774BE22DF387E2810FD /* RecordDisplayModeTests.swift in Sources */,
 				D15A1A7E0C0FFEE000000004 /* DisplayNameTests.swift in Sources */,
 				D15A1A7E0C0FFEE000000006 /* BodyStageConsistencyTests.swift in Sources */,
+				B1EAD7A6000000000000000A /* LeadTagTests.swift in Sources */,
 				E6E4FEE30DC64CE271D29D57 /* ResidenceAreaTests.swift in Sources */,
 				3F70D567442F9CDCA43C8C06 /* RestReviewFixTests.swift in Sources */,
 				36B64CFDCA61C70C7D62B14E /* SpotPersistenceTests.swift in Sources */,
