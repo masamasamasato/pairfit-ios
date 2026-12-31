@@ -33,9 +33,9 @@ enum JapaneseGlyphFont {
         let tab = uiFont(size: 10, weight: .medium)
         let title = uiFont(size: 17, weight: .semibold)
         let large = uiFont(size: 34, weight: .bold)
-        let tabAttributes = titleAttributes(font: tab)
-        let titleAttributes = titleAttributes(font: title)
-        let largeAttributes = titleAttributes(font: large)
+        let tabAttributes = chromeAttributes(font: tab)
+        let navTitleAttributes = chromeAttributes(font: title)
+        let largeAttributes = chromeAttributes(font: large)
 
         let tabAppearance = UITabBarAppearance()
         tabAppearance.configureWithDefaultBackground()
@@ -50,14 +50,14 @@ enum JapaneseGlyphFont {
 
         let nav = UINavigationBarAppearance()
         nav.configureWithDefaultBackground()
-        nav.titleTextAttributes = titleAttributes
+        nav.titleTextAttributes = navTitleAttributes
         nav.largeTitleTextAttributes = largeAttributes
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
     }
 
-    private static func titleAttributes(font: UIFont) -> [NSAttributedString.Key: Any] {
+    private static func chromeAttributes(font: UIFont) -> [NSAttributedString.Key: Any] {
         [
             .font: font,
             NSAttributedString.Key(kCTLanguageAttributeName as String): languageIdentifier
