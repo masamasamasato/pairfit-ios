@@ -178,8 +178,18 @@ final class AppModel: ObservableObject {
             inviteExpiresAt = InviteCode.parseExpiry(invite.expires_at)
             shareURL = InviteCode.inviteURL(code: code)
         } catch {
+            if Self.isInviteApiUnreachable(error) {
+                applyLocalInvite()
+                return
+            }
             statusMessage = InviteConst.issueFailedToast
         }
+    }
+
+    static func isInviteApiUnreachable(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        if let fault = error as? ApiFault, fault == .emptyURL { return true }
+        return false
     }
 
     private func clearInviteShareState() {
