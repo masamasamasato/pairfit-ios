@@ -75,6 +75,13 @@ struct ProfileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.avatarSurface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .onChange(of: model.shouldOpenPartnerLink, initial: true) { _, shouldOpen in
+                openPartnerLinkIfNeeded(shouldOpen)
+            }
+            .onChange(of: editor) { _, newValue in
+                guard newValue == nil else { return }
+                openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
+            }
             .sheet(item: $editor) { item in
                 switch item {
                 case .weight:
@@ -89,7 +96,9 @@ struct ProfileView: View {
                     PartnerLinkSheet()
                 }
             }
-            .sheet(isPresented: $showDataManagement) {
+            .sheet(isPresented: $showDataManagement, onDismiss: {
+                openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
+            }) {
                 DataManagementView()
             }
         }
@@ -97,6 +106,14 @@ struct ProfileView: View {
             await model.refreshRemote()
         }
         .accessibilityIdentifier("screen_profile")
+    }
+
+    private func openPartnerLinkIfNeeded(_ shouldOpen: Bool) {
+        guard shouldOpen else { return }
+        if editor != nil, editor != .partner { return }
+        if showDataManagement { return }
+        editor = .partner
+        model.shouldOpenPartnerLink = false
     }
 
     private func avatarStageView(side: CGFloat, stageWidth: CGFloat, progress: CGFloat) -> some View {
@@ -300,60 +317,5 @@ struct ProfileView: View {
             sheetDetent = .peek
             dragTranslation = 0
         }
-    }
-}
-
-private struct PartnerLinkSheet: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: DS.Space.lg) {
-                HStack {
-                    Text(model.snapshot.profile.resolvedPartnerName)
-                        .font(DS.FontToken.sectionTitle)
-                        .foregroundStyle(DS.ColorToken.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer()
-                }
-
-                Button("招待リンクを作成") {
-                    Task { await model.prepareShare() }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .accessibilityIdentifier("button_partner_share")
-
-                if let shareURL = model.shareURL {
-                    Text(shareURL.absoluteString)
-                        .font(DS.FontToken.caption)
-                        .foregroundStyle(DS.ColorToken.textSecondary)
-                        .textSelection(.enabled)
-                }
-
-                Button("連携を解除") {
-                    model.unlinkPair()
-                    dismiss()
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .accessibilityIdentifier("button_partner_unlink")
-
-                Spacer()
-            }
-            .padding(.horizontal, DS.Space.screen)
-            .padding(.vertical, DS.Space.lg)
-            .dsScreenCanvas()
-            .navigationTitle("パートナー連携")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium])
-        .presentationBackground(DS.ColorToken.canvas)
-        .statusToast()
     }
 }

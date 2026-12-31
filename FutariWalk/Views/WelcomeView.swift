@@ -94,6 +94,7 @@ struct WelcomeView: View {
 }
 
 struct InviteCodeSheet: View {
+    var initialCode: String = ""
     var onContinue: () -> Void
 
     @EnvironmentObject private var model: AppModel
@@ -147,11 +148,25 @@ struct InviteCodeSheet: View {
                         .accessibilityIdentifier("button_invite_close")
                 }
             }
-            .onAppear { isFocused = true }
+            .onAppear {
+                applyInitialCode(initialCode)
+                isFocused = true
+            }
+            .onChange(of: initialCode) { _, newValue in
+                applyInitialCode(newValue)
+            }
+            .onChange(of: model.pendingInviteCode) { _, newValue in
+                applyInitialCode(newValue ?? "")
+            }
         }
         .presentationDetents([.medium])
         .presentationBackground(DS.ColorToken.canvas)
         .statusToast()
         .accessibilityIdentifier("sheet_invite_code")
+    }
+
+    private func applyInitialCode(_ raw: String) {
+        guard let valid = InviteCode.validated(raw) else { return }
+        code = valid
     }
 }

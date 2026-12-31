@@ -41,6 +41,7 @@ struct LaunchRootView: View {
                 }
             case .home:
                 RootTabView()
+                    .accessibilityHidden(showsPairStatusRetry)
                     .task {
                         await model.refreshHealthDistance()
                     }
@@ -49,11 +50,33 @@ struct LaunchRootView: View {
         }
         .animation(.easeInOut(duration: 0.28), value: destination)
         .animation(.easeInOut(duration: 0.22), value: showRegister)
-        .sheet(isPresented: $showInvite) {
-            InviteCodeSheet {
+        .fullScreenCover(isPresented: pairStatusRetryPresented) {
+            pairStatusRetry
+        }
+        .sheet(isPresented: $showInvite, onDismiss: {
+            model.clearPendingInviteCode()
+        }) {
+            InviteCodeSheet(initialCode: model.pendingInviteCode ?? "") {
                 showInvite = false
                 showRegister = true
+                model.clearPendingInviteCode()
             }
+        }
+        .onOpenURL { url in
+            model.openInviteURL(url)
+            Task {
+                await model.refreshPairStatus()
+                presentPendingInviteIfNeeded()
+            }
+        }
+        .onChange(of: destination) { _, _ in
+            presentPendingInviteIfNeeded()
+        }
+        .onChange(of: model.pendingInviteCode) { _, _ in
+            presentPendingInviteIfNeeded()
+        }
+        .onChange(of: model.invitePairStatusConfirmed) { _, _ in
+            presentPendingInviteIfNeeded()
         }
         .task {
             withAnimation(.easeOut(duration: 0.36)) {
@@ -66,6 +89,91 @@ struct LaunchRootView: View {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
             }
             splashFinished = true
+            await model.refreshPairStatus()
+            presentPendingInviteIfNeeded()
+        }
+    }
+
+    private var showsPairStatusRetry: Bool {
+        InvitePairStatusPresentation.showsRetry(
+            hasPendingCode: model.pendingInviteCode != nil,
+            isHome: destination == .home,
+            inviteCheckConfirmed: model.invitePairStatusConfirmed,
+            fetchFailed: model.pairStatusFetchFailed
+        )
+    }
+
+    private var pairStatusRetryPresented: Binding<Bool> {
+        Binding(
+            get: { showsPairStatusRetry },
+            set: { presented in
+                if !presented {
+                    model.clearPendingInviteCode()
+                }
+            }
+        )
+    }
+
+    private var pairStatusRetry: some View {
+        VStack(spacing: DS.Space.md) {
+            Text(InviteConst.pairStatusFailedMessage)
+                .font(DS.FontToken.sectionTitle)
+                .foregroundStyle(DS.ColorToken.textPrimary)
+            Button(InviteConst.pairStatusRetryTitle) {
+                model.pairStatusFetchFailed = false
+                Task {
+                    await model.refreshPairStatus()
+                    presentPendingInviteIfNeeded()
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .accessibilityIdentifier("button_invite_pair_status_retry")
+
+            Button(InviteConst.pairStatusCancelTitle) {
+                model.clearPendingInviteCode()
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .accessibilityIdentifier("button_invite_pair_status_cancel")
+        }
+        .padding(.horizontal, DS.Space.screen)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .dsScreenCanvas()
+        .accessibilityAddTraits(.isModal)
+        .accessibilityIdentifier("view_invite_pair_status_retry")
+    }
+
+    private func presentPendingInviteIfNeeded() {
+        if InvitePairStatusPresentation.shouldWaitForFreshStatus(
+            hasPendingCode: model.pendingInviteCode != nil,
+            isHome: destination == .home,
+            skipsApi: model.skipsApi,
+            inviteCheckConfirmed: model.invitePairStatusConfirmed
+        ) {
+            guard !model.pairStatusFetchFailed else { return }
+            Task {
+                let refreshed = await model.refreshPairStatus()
+                guard refreshed else { return }
+                presentPendingInviteIfNeeded()
+            }
+            return
+        }
+        let route = InviteOpenRouter.route(
+            code: model.pendingInviteCode,
+            hasCompletedOnboarding: model.snapshot.hasCompletedOnboarding,
+            isPaired: model.isPaired
+        )
+        switch route {
+        case .ignore:
+            return
+        case .welcomeEntry:
+            guard destination == .welcome else { return }
+            showInvite = true
+        case .partnerEntry:
+            guard destination == .home else { return }
+            model.selectedTab = .profile
+            model.shouldOpenPartnerLink = true
+        case .alreadyPaired:
+            model.clearPendingInviteCode()
         }
     }
 }
