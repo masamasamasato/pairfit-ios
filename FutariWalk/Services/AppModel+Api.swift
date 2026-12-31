@@ -265,9 +265,15 @@ extension AppModel {
     func refreshPairStatus() async -> Bool {
         if skipsApi {
             pairStatusReady = true
+            pairStatusFetchFailed = false
             return true
         }
-        return await loadPair()
+        let loaded = await loadPair()
+        if loaded || pairStatusReady {
+            pairStatusFetchFailed = false
+            return true
+        }
+        return false
     }
 
     func loadWeights() async {

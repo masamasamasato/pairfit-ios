@@ -82,6 +82,54 @@ final class InviteFlowTests: XCTestCase {
         )
     }
 
+    func testケース9_ペア状態の取得に失敗して招待コードが残っているとき再試行を出すことを確認する() {
+        XCTAssertTrue(
+            InvitePairStatusPresentation.showsRetry(
+                hasPendingCode: true,
+                isHome: true,
+                pairStatusReady: false,
+                fetchFailed: true
+            )
+        )
+        XCTAssertFalse(
+            InvitePairStatusPresentation.showsRetry(
+                hasPendingCode: true,
+                isHome: true,
+                pairStatusReady: false,
+                fetchFailed: false
+            )
+        )
+        XCTAssertFalse(
+            InvitePairStatusPresentation.showsRetry(
+                hasPendingCode: false,
+                isHome: true,
+                pairStatusReady: false,
+                fetchFailed: true
+            )
+        )
+        XCTAssertFalse(
+            InvitePairStatusPresentation.showsRetry(
+                hasPendingCode: true,
+                isHome: false,
+                pairStatusReady: false,
+                fetchFailed: true
+            )
+        )
+    }
+
+    func testケース10_ペア状態が取れたとき再試行を出さないことを確認する() {
+        XCTAssertFalse(
+            InvitePairStatusPresentation.showsRetry(
+                hasPendingCode: true,
+                isHome: true,
+                pairStatusReady: true,
+                fetchFailed: true
+            )
+        )
+        XCTAssertEqual(InviteConst.pairStatusRetryTitle, "再試行")
+        XCTAssertEqual(InviteConst.pairStatusFailedMessage, "連携状態を確認できませんでした")
+    }
+
     func testケース8_有効期限の文言を作ったとき日付だけを小さく出すことを確認する() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
