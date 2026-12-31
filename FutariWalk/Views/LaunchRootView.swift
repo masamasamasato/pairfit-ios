@@ -67,7 +67,7 @@ struct LaunchRootView: View {
             model.openInviteURL(url)
             Task {
                 let refreshed = await model.refreshPairStatus()
-                if !refreshed, !model.pairStatusReady {
+                if !refreshed {
                     model.markPairStatusFetchFailed()
                 }
                 presentPendingInviteIfNeeded()
@@ -77,6 +77,9 @@ struct LaunchRootView: View {
             presentPendingInviteIfNeeded()
         }
         .onChange(of: model.pendingInviteCode) { _, _ in
+            presentPendingInviteIfNeeded()
+        }
+        .onChange(of: model.invitePairStatusConfirmed) { _, _ in
             presentPendingInviteIfNeeded()
         }
         .task {
@@ -91,7 +94,7 @@ struct LaunchRootView: View {
             }
             splashFinished = true
             let refreshed = await model.refreshPairStatus()
-            if !refreshed, !model.pairStatusReady {
+            if !refreshed {
                 model.markPairStatusFetchFailed()
             }
             presentPendingInviteIfNeeded()
@@ -102,7 +105,7 @@ struct LaunchRootView: View {
         InvitePairStatusPresentation.showsRetry(
             hasPendingCode: model.pendingInviteCode != nil,
             isHome: destination == .home,
-            pairStatusReady: model.pairStatusReady,
+            inviteCheckConfirmed: model.invitePairStatusConfirmed,
             fetchFailed: model.pairStatusFetchFailed
         )
     }
@@ -115,8 +118,8 @@ struct LaunchRootView: View {
             Button(InviteConst.pairStatusRetryTitle) {
                 model.pairStatusFetchFailed = false
                 Task {
-                    await model.refreshPairStatus()
-                    if !model.pairStatusReady {
+                    let refreshed = await model.refreshPairStatus()
+                    if !refreshed {
                         model.markPairStatusFetchFailed()
                     }
                     presentPendingInviteIfNeeded()
@@ -124,6 +127,12 @@ struct LaunchRootView: View {
             }
             .buttonStyle(PrimaryButtonStyle())
             .accessibilityIdentifier("button_invite_pair_status_retry")
+
+            Button(InviteConst.pairStatusCancelTitle) {
+                model.clearPendingInviteCode()
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .accessibilityIdentifier("button_invite_pair_status_cancel")
         }
         .padding(.horizontal, DS.Space.screen)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -132,12 +141,16 @@ struct LaunchRootView: View {
     }
 
     private func presentPendingInviteIfNeeded() {
-        if destination == .home, !model.skipsApi, !model.pairStatusReady {
-            guard model.pendingInviteCode != nil else { return }
+        if InvitePairStatusPresentation.shouldWaitForFreshStatus(
+            hasPendingCode: model.pendingInviteCode != nil,
+            isHome: destination == .home,
+            skipsApi: model.skipsApi,
+            inviteCheckConfirmed: model.invitePairStatusConfirmed
+        ) {
             guard !model.pairStatusFetchFailed else { return }
             Task {
                 let refreshed = await model.refreshPairStatus()
-                guard refreshed || model.pairStatusReady else {
+                guard refreshed else {
                     model.markPairStatusFetchFailed()
                     return
                 }

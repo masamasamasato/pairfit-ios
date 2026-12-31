@@ -28,6 +28,7 @@ enum InviteConst {
     static let issueFailedToast = "招待コードを発行できませんでした"
     static let pairStatusFailedMessage = "連携状態を確認できませんでした"
     static let pairStatusRetryTitle = "再試行"
+    static let pairStatusCancelTitle = "キャンセル"
     static let shareLead = "さんから PairFit の招待です。招待コード："
     static let localCodeDefaultsKey = "pairfit.invite.local.code"
     static let localExpiryDefaultsKey = "pairfit.invite.local.expiresAt"

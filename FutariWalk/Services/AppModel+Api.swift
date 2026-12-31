@@ -266,14 +266,12 @@ extension AppModel {
         if skipsApi {
             pairStatusReady = true
             pairStatusFetchFailed = false
+            if pendingInviteCode != nil {
+                invitePairStatusConfirmed = true
+            }
             return true
         }
-        let loaded = await loadPair()
-        if loaded || pairStatusReady {
-            pairStatusFetchFailed = false
-            return true
-        }
-        return false
+        return await loadPair()
     }
 
     func loadWeights() async {

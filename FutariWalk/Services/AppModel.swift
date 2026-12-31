@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
     @Published var pairStatus: PairStatus = .none
     @Published var pairStatusReady = false
     @Published var pairStatusFetchFailed = false
+    @Published var invitePairStatusConfirmed = false
     var inviteIssueID = 0
     @Published var statusMessage: String?
     @Published var selectedTab: RootTab = .home
@@ -154,22 +155,27 @@ final class AppModel: ObservableObject {
         guard let code = InviteCode.parse(url) else { return }
         pendingInviteCode = code
         pairStatusFetchFailed = false
+        invitePairStatusConfirmed = skipsApi
     }
 
     func clearPendingInviteCode() {
         pendingInviteCode = nil
         pairStatusFetchFailed = false
+        invitePairStatusConfirmed = false
     }
 
     func applyPairStatus(_ status: PairStatus) {
         pairStatus = status
         pairStatusReady = true
         pairStatusFetchFailed = false
+        if pendingInviteCode != nil {
+            invitePairStatusConfirmed = true
+        }
     }
 
     func markPairStatusFetchFailed() {
         guard pendingInviteCode != nil else { return }
-        guard !pairStatusReady else { return }
+        guard !invitePairStatusConfirmed else { return }
         pairStatusFetchFailed = true
     }
 

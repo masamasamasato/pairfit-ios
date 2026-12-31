@@ -121,15 +121,24 @@ enum InviteOpenRouter {
     }
 }
 
-/// 登録済みで招待リンクを開いたとき、ペア状態が取れるまで入力へ進まない。
+/// 登録済みで招待リンクを開いたとき、今回のペア状態が取れるまで入力へ進まない。
 enum InvitePairStatusPresentation {
     static func showsRetry(
         hasPendingCode: Bool,
         isHome: Bool,
-        pairStatusReady: Bool,
+        inviteCheckConfirmed: Bool,
         fetchFailed: Bool
     ) -> Bool {
-        hasPendingCode && isHome && !pairStatusReady && fetchFailed
+        hasPendingCode && isHome && !inviteCheckConfirmed && fetchFailed
+    }
+
+    static func shouldWaitForFreshStatus(
+        hasPendingCode: Bool,
+        isHome: Bool,
+        skipsApi: Bool,
+        inviteCheckConfirmed: Bool
+    ) -> Bool {
+        hasPendingCode && isHome && !skipsApi && !inviteCheckConfirmed
     }
 }
 

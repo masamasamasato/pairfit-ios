@@ -87,7 +87,7 @@ final class InviteFlowTests: XCTestCase {
             InvitePairStatusPresentation.showsRetry(
                 hasPendingCode: true,
                 isHome: true,
-                pairStatusReady: false,
+                inviteCheckConfirmed: false,
                 fetchFailed: true
             )
         )
@@ -95,7 +95,7 @@ final class InviteFlowTests: XCTestCase {
             InvitePairStatusPresentation.showsRetry(
                 hasPendingCode: true,
                 isHome: true,
-                pairStatusReady: false,
+                inviteCheckConfirmed: false,
                 fetchFailed: false
             )
         )
@@ -103,7 +103,7 @@ final class InviteFlowTests: XCTestCase {
             InvitePairStatusPresentation.showsRetry(
                 hasPendingCode: false,
                 isHome: true,
-                pairStatusReady: false,
+                inviteCheckConfirmed: false,
                 fetchFailed: true
             )
         )
@@ -111,23 +111,62 @@ final class InviteFlowTests: XCTestCase {
             InvitePairStatusPresentation.showsRetry(
                 hasPendingCode: true,
                 isHome: false,
-                pairStatusReady: false,
+                inviteCheckConfirmed: false,
                 fetchFailed: true
             )
         )
     }
 
-    func testケース10_ペア状態が取れたとき再試行を出さないことを確認する() {
+    func testケース10_今回のペア状態が取れたとき再試行を出さないことを確認する() {
         XCTAssertFalse(
             InvitePairStatusPresentation.showsRetry(
                 hasPendingCode: true,
                 isHome: true,
-                pairStatusReady: true,
+                inviteCheckConfirmed: true,
                 fetchFailed: true
             )
         )
         XCTAssertEqual(InviteConst.pairStatusRetryTitle, "再試行")
         XCTAssertEqual(InviteConst.pairStatusFailedMessage, "連携状態を確認できませんでした")
+        XCTAssertEqual(InviteConst.pairStatusCancelTitle, "キャンセル")
+    }
+
+    func testケース11_過去にペア状態を取れていても今回の確認前は招待を進めないことを確認する() {
+        XCTAssertTrue(
+            InvitePairStatusPresentation.shouldWaitForFreshStatus(
+                hasPendingCode: true,
+                isHome: true,
+                skipsApi: false,
+                inviteCheckConfirmed: false
+            )
+        )
+        XCTAssertTrue(
+            InvitePairStatusPresentation.showsRetry(
+                hasPendingCode: true,
+                isHome: true,
+                inviteCheckConfirmed: false,
+                fetchFailed: true
+            )
+        )
+    }
+
+    func testケース12_後から今回のペア状態が取れたとき保留中の招待を進められることを確認する() {
+        XCTAssertFalse(
+            InvitePairStatusPresentation.shouldWaitForFreshStatus(
+                hasPendingCode: true,
+                isHome: true,
+                skipsApi: false,
+                inviteCheckConfirmed: true
+            )
+        )
+        XCTAssertEqual(
+            InviteOpenRouter.route(code: "PF-7K2M9Q", hasCompletedOnboarding: true, isPaired: false),
+            .partnerEntry
+        )
+    }
+
+    func testケース13_再試行画面のキャンセル文言があることを確認する() {
+        XCTAssertEqual(InviteConst.pairStatusCancelTitle, "キャンセル")
     }
 
     func testケース8_有効期限の文言を作ったとき日付だけを小さく出すことを確認する() {
