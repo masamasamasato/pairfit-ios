@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE0000000000000000005 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000003 /* InfoPlist.strings */; };
+		A11CE0000000000000000006 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000004 /* Localizable.strings */; };
 		00394318B9C0781B5EEC595A /* OnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */; };
 		03619BED24AD663AC86A4CEB /* ProfileSheetLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B6DE1FFD69A41EE6620BF5B /* ProfileSheetLayout.swift */; };
 		041A58BA444BE7BE78A3C073 /* DataManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 658CFCE5D4F7BFD26B5FB410 /* DataManagementView.swift */; };
@@ -91,6 +93,7 @@
 		E6E4FEE30DC64CE271D29D57 /* ResidenceAreaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0691456A73C5B4A72436F805 /* ResidenceAreaTests.swift */; };
 		D15A1A7E0C0FFEE000000004 /* DisplayNameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A1A7E0C0FFEE000000002 /* DisplayNameTests.swift */; };
 		D15A1A7E0C0FFEE000000006 /* BodyStageConsistencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A1A7E0C0FFEE000000005 /* BodyStageConsistencyTests.swift */; };
+		A11CE0000000000000000008 /* JapaneseLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000007 /* JapaneseLocalizationTests.swift */; };
 		E75201FBAA71A76AF20B71BE /* AvatarCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60BA910B44EC526489A9EED /* AvatarCatalog.swift */; };
 		E7593C677C922CC0107DDABA /* BodyMetricEditSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C93427144E531371715C870 /* BodyMetricEditSheets.swift */; };
 		E91BF5CCFF89A8A51CA1A826 /* PrivacySharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0B852FC8E6F48A73B3005AE /* PrivacySharing.swift */; };
@@ -360,6 +363,9 @@
 		0691456A73C5B4A72436F805 /* ResidenceAreaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidenceAreaTests.swift; sourceTree = "<group>"; };
 		D15A1A7E0C0FFEE000000002 /* DisplayNameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayNameTests.swift; sourceTree = "<group>"; };
 		D15A1A7E0C0FFEE000000005 /* BodyStageConsistencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyStageConsistencyTests.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000007 /* JapaneseLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseLocalizationTests.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000001 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A11CE0000000000000000002 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		07BC3F3102C8C9C0294E4551 /* SpotDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailSheet.swift; sourceTree = "<group>"; };
 		0D3683ECB3F05F21D6E4295C /* CoupleSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoupleSyncService.swift; sourceTree = "<group>"; };
 		0DFB49FA6AAA7A5B8B75F476 /* OnboardingRegisterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingRegisterView.swift; sourceTree = "<group>"; };
@@ -687,6 +693,25 @@
 		E3A656865332EBF8DBF3DE15 /* 12_male_stage9_pajamas.webp */ = {isa = PBXFileReference; lastKnownFileType = image.webp; path = 12_male_stage9_pajamas.webp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXVariantGroup section */
+		A11CE0000000000000000003 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A11CE0000000000000000001 /* ja */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		A11CE0000000000000000004 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A11CE0000000000000000002 /* ja */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
 /* Begin PBXFrameworksBuildPhase section */
 		7EA6C2785BDA5827DE08AB81 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -761,6 +786,7 @@
 				CA7BA96A0D9113E4958DF6C6 /* RecordDisplayModeTests.swift */,
 				D15A1A7E0C0FFEE000000002 /* DisplayNameTests.swift */,
 				D15A1A7E0C0FFEE000000005 /* BodyStageConsistencyTests.swift */,
+				A11CE0000000000000000007 /* JapaneseLocalizationTests.swift */,
 				0691456A73C5B4A72436F805 /* ResidenceAreaTests.swift */,
 				F97C7A6E2B7682A641D3062A /* RestReviewFixTests.swift */,
 				94D72D497A150552F7835C61 /* SpotPersistenceTests.swift */,
@@ -1096,6 +1122,8 @@
 			isa = PBXGroup;
 			children = (
 				05824E63E35BA5C4CB684EDC /* Assets.xcassets */,
+				A11CE0000000000000000003 /* InfoPlist.strings */,
+				A11CE0000000000000000004 /* Localizable.strings */,
 				814003F791A241229E427689 /* FutariWalkApp.swift */,
 				48A21F458594BF9144A77997 /* API */,
 				C9B65BB10AE3DB928832E3E7 /* Avatar */,
@@ -1490,6 +1518,8 @@
 				93FBFFFE093DBCB172567304 /* journey_japan.json in Resources */,
 				5030F6C674BEFEF596F975D4 /* journey_kanto.json in Resources */,
 				36894EC703BECEB1F5AF9C68 /* journey_world.json in Resources */,
+				A11CE0000000000000000005 /* InfoPlist.strings in Resources */,
+				A11CE0000000000000000006 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1586,6 +1616,7 @@
 				52EC4774BE22DF387E2810FD /* RecordDisplayModeTests.swift in Sources */,
 				D15A1A7E0C0FFEE000000004 /* DisplayNameTests.swift in Sources */,
 				D15A1A7E0C0FFEE000000006 /* BodyStageConsistencyTests.swift in Sources */,
+				A11CE0000000000000000008 /* JapaneseLocalizationTests.swift in Sources */,
 				E6E4FEE30DC64CE271D29D57 /* ResidenceAreaTests.swift in Sources */,
 				3F70D567442F9CDCA43C8C06 /* RestReviewFixTests.swift in Sources */,
 				36B64CFDCA61C70C7D62B14E /* SpotPersistenceTests.swift in Sources */,
@@ -1614,6 +1645,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = ja;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FutariWalk/Info.plist;
@@ -1801,6 +1833,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = ja;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FutariWalk/Info.plist;

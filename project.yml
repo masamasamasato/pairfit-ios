@@ -57,6 +57,7 @@ targets:
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: 0.1.0
         GENERATE_INFOPLIST_FILE: NO
+        DEVELOPMENT_LANGUAGE: ja
     entitlements:
       path: FutariWalk/FutariWalk.entitlements
       properties:
@@ -65,6 +66,9 @@ targets:
     info:
       path: FutariWalk/Info.plist
       properties:
+        CFBundleDevelopmentRegion: ja
+        CFBundleLocalizations:
+          - ja
         CFBundleDisplayName: PairFit
         CFBundleName: PairFit
         CFBundleShortVersionString: "0.1.0"
