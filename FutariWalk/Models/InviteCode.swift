@@ -148,6 +148,28 @@ enum InvitePairStatusPresentation {
     ) -> Bool {
         hasPendingCode && startedCheckID == currentCheckID
     }
+
+    static func acceptsPairStatus(
+        startedCheckID: Int,
+        currentCheckID: Int,
+        hasPendingCode: Bool
+    ) -> Bool {
+        if !hasPendingCode { return true }
+        return startedCheckID == currentCheckID
+    }
+
+    static func marksFetchFailed(
+        startedCheckID: Int,
+        currentCheckID: Int,
+        hasPendingCode: Bool,
+        inviteCheckConfirmed: Bool,
+        inFlightCount: Int
+    ) -> Bool {
+        hasPendingCode
+            && startedCheckID == currentCheckID
+            && !inviteCheckConfirmed
+            && inFlightCount == 0
+    }
 }
 
 /// API が使えないときの端末内招待。有効なコードがあれば再利用する。

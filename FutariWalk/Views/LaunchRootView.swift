@@ -66,10 +66,7 @@ struct LaunchRootView: View {
         .onOpenURL { url in
             model.openInviteURL(url)
             Task {
-                let refreshed = await model.refreshPairStatus()
-                if !refreshed {
-                    model.markPairStatusFetchFailed()
-                }
+                await model.refreshPairStatus()
                 presentPendingInviteIfNeeded()
             }
         }
@@ -93,10 +90,7 @@ struct LaunchRootView: View {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
             }
             splashFinished = true
-            let refreshed = await model.refreshPairStatus()
-            if !refreshed {
-                model.markPairStatusFetchFailed()
-            }
+            await model.refreshPairStatus()
             presentPendingInviteIfNeeded()
         }
     }
@@ -118,10 +112,7 @@ struct LaunchRootView: View {
             Button(InviteConst.pairStatusRetryTitle) {
                 model.pairStatusFetchFailed = false
                 Task {
-                    let refreshed = await model.refreshPairStatus()
-                    if !refreshed {
-                        model.markPairStatusFetchFailed()
-                    }
+                    await model.refreshPairStatus()
                     presentPendingInviteIfNeeded()
                 }
             }
@@ -150,10 +141,7 @@ struct LaunchRootView: View {
             guard !model.pairStatusFetchFailed else { return }
             Task {
                 let refreshed = await model.refreshPairStatus()
-                guard refreshed else {
-                    model.markPairStatusFetchFailed()
-                    return
-                }
+                guard refreshed else { return }
                 presentPendingInviteIfNeeded()
             }
             return

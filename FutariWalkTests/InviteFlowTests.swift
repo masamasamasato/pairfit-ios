@@ -169,6 +169,60 @@ final class InviteFlowTests: XCTestCase {
         XCTAssertEqual(InviteConst.pairStatusCancelTitle, "キャンセル")
     }
 
+    func testケース15_招待受信前の取得結果ではペア状態を上書きしないことを確認する() {
+        XCTAssertFalse(
+            InvitePairStatusPresentation.acceptsPairStatus(
+                startedCheckID: 1,
+                currentCheckID: 2,
+                hasPendingCode: true
+            )
+        )
+        XCTAssertTrue(
+            InvitePairStatusPresentation.acceptsPairStatus(
+                startedCheckID: 2,
+                currentCheckID: 2,
+                hasPendingCode: true
+            )
+        )
+        XCTAssertTrue(
+            InvitePairStatusPresentation.acceptsPairStatus(
+                startedCheckID: 1,
+                currentCheckID: 2,
+                hasPendingCode: false
+            )
+        )
+    }
+
+    func testケース16_古い招待取得の失敗では今の招待を失敗にしないことを確認する() {
+        XCTAssertFalse(
+            InvitePairStatusPresentation.marksFetchFailed(
+                startedCheckID: 1,
+                currentCheckID: 2,
+                hasPendingCode: true,
+                inviteCheckConfirmed: false,
+                inFlightCount: 0
+            )
+        )
+        XCTAssertFalse(
+            InvitePairStatusPresentation.marksFetchFailed(
+                startedCheckID: 2,
+                currentCheckID: 2,
+                hasPendingCode: true,
+                inviteCheckConfirmed: false,
+                inFlightCount: 1
+            )
+        )
+        XCTAssertTrue(
+            InvitePairStatusPresentation.marksFetchFailed(
+                startedCheckID: 2,
+                currentCheckID: 2,
+                hasPendingCode: true,
+                inviteCheckConfirmed: false,
+                inFlightCount: 0
+            )
+        )
+    }
+
     func testケース14_招待受信前に始めた取得では今回の確認済みにしないことを確認する() {
         XCTAssertFalse(
             InvitePairStatusPresentation.confirmsInvite(

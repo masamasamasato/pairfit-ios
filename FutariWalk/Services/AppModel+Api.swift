@@ -257,6 +257,11 @@ extension AppModel {
             let pair = try await api.getPair()
             guard acceptsRemoteFetch(generation) else { return false }
             guard pairFetchID == pairID else { return false }
+            guard InvitePairStatusPresentation.acceptsPairStatus(
+                startedCheckID: inviteCheckID,
+                currentCheckID: invitePairCheckID,
+                hasPendingCode: pendingInviteCode != nil
+            ) else { return false }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
             applyPairStatus(pair.pair_status, inviteCheckID: inviteCheckID)
             return true
@@ -267,15 +272,23 @@ extension AppModel {
 
     @discardableResult
     func refreshPairStatus() async -> Bool {
+        let checkID = invitePairCheckID
+        invitePairCheckInFlight += 1
+        let loaded: Bool
         if skipsApi {
             pairStatusReady = true
             pairStatusFetchFailed = false
             if pendingInviteCode != nil {
                 invitePairStatusConfirmed = true
             }
-            return true
+            loaded = true
+        } else {
+            loaded = await loadPair()
         }
-        return await loadPair()
+        invitePairCheckInFlight -= 1
+        if loaded { return true }
+        markPairStatusFetchFailed(startedCheckID: checkID)
+        return false
     }
 
     func loadWeights() async {
