@@ -41,6 +41,7 @@ struct LaunchRootView: View {
                 }
             case .home:
                 RootTabView()
+                    .accessibilityHidden(showsPairStatusRetry)
                     .task {
                         await model.refreshHealthDistance()
                     }
@@ -49,10 +50,8 @@ struct LaunchRootView: View {
         }
         .animation(.easeInOut(duration: 0.28), value: destination)
         .animation(.easeInOut(duration: 0.22), value: showRegister)
-        .overlay {
-            if showsPairStatusRetry {
-                pairStatusRetry
-            }
+        .fullScreenCover(isPresented: pairStatusRetryPresented) {
+            pairStatusRetry
         }
         .sheet(isPresented: $showInvite, onDismiss: {
             model.clearPendingInviteCode()
@@ -104,6 +103,17 @@ struct LaunchRootView: View {
         )
     }
 
+    private var pairStatusRetryPresented: Binding<Bool> {
+        Binding(
+            get: { showsPairStatusRetry },
+            set: { presented in
+                if !presented {
+                    model.clearPendingInviteCode()
+                }
+            }
+        )
+    }
+
     private var pairStatusRetry: some View {
         VStack(spacing: DS.Space.md) {
             Text(InviteConst.pairStatusFailedMessage)
@@ -128,6 +138,7 @@ struct LaunchRootView: View {
         .padding(.horizontal, DS.Space.screen)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .dsScreenCanvas()
+        .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("view_invite_pair_status_retry")
     }
 

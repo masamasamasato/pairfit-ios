@@ -76,9 +76,11 @@ struct ProfileView: View {
             .toolbarBackground(DS.ColorToken.avatarSurface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .onChange(of: model.shouldOpenPartnerLink, initial: true) { _, shouldOpen in
-                guard shouldOpen else { return }
-                editor = .partner
-                model.shouldOpenPartnerLink = false
+                openPartnerLinkIfNeeded(shouldOpen)
+            }
+            .onChange(of: editor) { _, newValue in
+                guard newValue == nil else { return }
+                openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
             }
             .sheet(item: $editor) { item in
                 switch item {
@@ -94,7 +96,9 @@ struct ProfileView: View {
                     PartnerLinkSheet()
                 }
             }
-            .sheet(isPresented: $showDataManagement) {
+            .sheet(isPresented: $showDataManagement, onDismiss: {
+                openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
+            }) {
                 DataManagementView()
             }
         }
@@ -102,6 +106,14 @@ struct ProfileView: View {
             await model.refreshRemote()
         }
         .accessibilityIdentifier("screen_profile")
+    }
+
+    private func openPartnerLinkIfNeeded(_ shouldOpen: Bool) {
+        guard shouldOpen else { return }
+        if editor != nil, editor != .partner { return }
+        if showDataManagement { return }
+        editor = .partner
+        model.shouldOpenPartnerLink = false
     }
 
     private func avatarStageView(side: CGFloat, stageWidth: CGFloat, progress: CGFloat) -> some View {

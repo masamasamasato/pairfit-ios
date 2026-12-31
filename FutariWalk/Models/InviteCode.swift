@@ -156,6 +156,17 @@ enum InvitePairStatusPresentation {
         startedCheckID == currentCheckID
     }
 
+    static func acceptsPairFetch(startedSeq: Int, currentSeq: Int) -> Bool {
+        startedSeq == currentSeq
+    }
+
+    static func canFillPendingInvite(
+        inviteCheckConfirmed: Bool,
+        skipsApi: Bool
+    ) -> Bool {
+        skipsApi || inviteCheckConfirmed
+    }
+
     static func marksFetchFailed(
         startedCheckID: Int,
         currentCheckID: Int,

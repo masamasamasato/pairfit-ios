@@ -58,6 +58,9 @@ struct PartnerLinkSheet: View {
             .onChange(of: model.pendingInviteCode) { _, _ in
                 fillPendingCode()
             }
+            .onChange(of: model.invitePairStatusConfirmed) { _, _ in
+                fillPendingCode()
+            }
             .task {
                 await model.refreshPairStatus()
             }
@@ -97,6 +100,7 @@ struct PartnerLinkSheet: View {
 
             Button {
                 Task {
+                    guard canSubmitJoin else { return }
                     let joined = await model.joinPair(code: joinCode)
                     guard joined else { return }
                     model.pendingInviteCode = nil
@@ -112,11 +116,24 @@ struct PartnerLinkSheet: View {
                     .clipShape(DS.continuousRect(DS.Radius.md))
             }
             .buttonStyle(.plain)
+            .disabled(!canSubmitJoin)
             .accessibilityIdentifier("button_partner_invite_continue")
         }
     }
 
+    private var canSubmitJoin: Bool {
+        guard model.pendingInviteCode != nil else { return true }
+        return InvitePairStatusPresentation.canFillPendingInvite(
+            inviteCheckConfirmed: model.invitePairStatusConfirmed,
+            skipsApi: model.skipsApi
+        )
+    }
+
     private func fillPendingCode() {
+        guard InvitePairStatusPresentation.canFillPendingInvite(
+            inviteCheckConfirmed: model.invitePairStatusConfirmed,
+            skipsApi: model.skipsApi
+        ) else { return }
         guard let code = model.pendingInviteCode else { return }
         showInviteIssue = false
         joinCode = code
@@ -165,6 +182,18 @@ struct InviteIssueView: View {
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("button_invite_copy")
+            } else if model.inviteIssueFailed {
+                Text(InviteConst.issueFailedToast)
+                    .font(DS.FontToken.body)
+                    .foregroundStyle(DS.ColorToken.textPrimary)
+                Button(InviteConst.issueRetryTitle) {
+                    Task { await model.issueInvite() }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("button_invite_reissue")
+            } else {
+                ProgressView()
+                    .accessibilityIdentifier("progress_invite_issue")
             }
 
             Spacer()

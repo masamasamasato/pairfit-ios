@@ -259,6 +259,27 @@ final class InviteFlowTests: XCTestCase {
         )
     }
 
+    func testケース19_先に始めたペア取得の応答では新しい取得結果を上書きしないことを確認する() {
+        XCTAssertFalse(InvitePairStatusPresentation.acceptsPairFetch(startedSeq: 1, currentSeq: 2))
+        XCTAssertTrue(InvitePairStatusPresentation.acceptsPairFetch(startedSeq: 2, currentSeq: 2))
+    }
+
+    func testケース20_ペア状態の確認前は招待コードを入力欄へ入れないことを確認する() {
+        XCTAssertFalse(
+            InvitePairStatusPresentation.canFillPendingInvite(
+                inviteCheckConfirmed: false,
+                skipsApi: false
+            )
+        )
+        XCTAssertTrue(
+            InvitePairStatusPresentation.canFillPendingInvite(
+                inviteCheckConfirmed: true,
+                skipsApi: false
+            )
+        )
+        XCTAssertEqual(InviteConst.issueRetryTitle, "再発行")
+    }
+
     func testケース8_有効期限の文言を作ったとき日付だけを小さく出すことを確認する() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!

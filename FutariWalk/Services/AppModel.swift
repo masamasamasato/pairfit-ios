@@ -18,6 +18,8 @@ final class AppModel: ObservableObject {
     @Published var invitePairStatusConfirmed = false
     var invitePairCheckID = 0
     var invitePairCheckInFlight: [Int: Int] = [:]
+    var pairStatusFetchSeq = 0
+    @Published var inviteIssueFailed = false
     var inviteIssueID = 0
     @Published var statusMessage: String?
     @Published var selectedTab: RootTab = .home
@@ -198,6 +200,7 @@ final class AppModel: ObservableObject {
         inviteIssueID += 1
         let issueID = inviteIssueID
         clearInviteShareState()
+        inviteIssueFailed = false
         if skipsApi {
             applyLocalInvite()
             return
@@ -206,6 +209,7 @@ final class AppModel: ObservableObject {
             let invite = try await api.createPairInvite()
             guard issueID == inviteIssueID else { return }
             guard let code = InviteCode.validated(invite.invite_code) else {
+                inviteIssueFailed = true
                 statusMessage = InviteConst.issueFailedToast
                 return
             }
@@ -219,6 +223,7 @@ final class AppModel: ObservableObject {
                 applyLocalInvite()
                 return
             }
+            inviteIssueFailed = true
             statusMessage = InviteConst.issueFailedToast
         }
     }
@@ -243,6 +248,7 @@ final class AppModel: ObservableObject {
     }
 
     private func applyLocalInvite() {
+        inviteIssueFailed = false
         let issued = LocalInviteStore.issue()
         inviteCode = issued.code
         inviteExpiresAt = issued.expiresAt
