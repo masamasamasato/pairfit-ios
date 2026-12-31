@@ -98,14 +98,15 @@ struct OnboardingRegisterView: View {
 
             VStack(alignment: .leading, spacing: DS.Space.sm) {
                 HStack {
-                    Text("イメージカラー")
+                    Text(ImageColorPresentation.heading)
                         .font(DS.FontToken.caption)
                         .foregroundStyle(DS.ColorToken.textTertiary)
                     Spacer()
-                    Text(draft.imageColor.title)
-                        .font(DS.FontToken.caption)
-                        .foregroundStyle(DS.ColorToken.textSecondary)
-                        .accessibilityIdentifier("label_onboarding_image_color")
+                    if let name = ImageColorPresentation.visibleName(for: draft.imageColor) {
+                        Text(name)
+                            .font(DS.FontToken.caption)
+                            .foregroundStyle(DS.ColorToken.textSecondary)
+                    }
                 }
                 HStack(spacing: DS.Space.sm) {
                     ForEach(ImageColor.allCases) { color in
@@ -116,8 +117,10 @@ struct OnboardingRegisterView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("swatch_onboarding_color_\(color.rawValue)")
-                        .accessibilityLabel(color.title)
-                        .accessibilityAddTraits(color == draft.imageColor ? .isSelected : [])
+                        .accessibilityLabel(ImageColorPresentation.voiceOverLabel(for: color))
+                        .accessibilityAddTraits(
+                            ImageColorPresentation.isSelected(color, selected: draft.imageColor) ? .isSelected : []
+                        )
                     }
                 }
             }
