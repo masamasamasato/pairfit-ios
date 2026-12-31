@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
     @Published var inviteExpiresAt: Date?
     @Published var pendingInviteCode: String?
     @Published var shouldOpenPartnerLink = false
+    @Published var pairStatus: PairStatus = .none
+    @Published var pairStatusReady = false
     @Published var statusMessage: String?
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
@@ -137,7 +139,10 @@ final class AppModel: ObservableObject {
     }
 
     var isPaired: Bool {
-        PartnerLinkPresentation.isPaired(
+        if pairStatusReady {
+            return PartnerLinkPresentation.isPaired(status: pairStatus)
+        }
+        return PartnerLinkPresentation.isPaired(
             partnerName: snapshot.profile.partnerName,
             partnerDisplayName: snapshot.partner.displayName
         )
@@ -148,24 +153,39 @@ final class AppModel: ObservableObject {
         pendingInviteCode = code
     }
 
+    func clearPendingInviteCode() {
+        pendingInviteCode = nil
+    }
+
+    func applyPairStatus(_ status: PairStatus) {
+        pairStatus = status
+        pairStatusReady = true
+    }
+
     func issueInvite() async {
-        if !skipsApi {
-            do {
-                let invite = try await api.createPairInvite()
-                guard let code = InviteCode.validated(invite.invite_code) else {
-                    statusMessage = InviteConst.issueFailedToast
-                    return
-                }
-                inviteCode = code
-                inviteExpiresAt = InviteCode.parseExpiry(invite.expires_at) ?? InviteCode.localExpiry(from: Date())
-                shareURL = InviteCode.inviteURL(code: code)
-                return
-            } catch {
-                applyLocalInvite()
+        clearInviteShareState()
+        if skipsApi {
+            applyLocalInvite()
+            return
+        }
+        do {
+            let invite = try await api.createPairInvite()
+            guard let code = InviteCode.validated(invite.invite_code) else {
+                statusMessage = InviteConst.issueFailedToast
                 return
             }
+            inviteCode = code
+            inviteExpiresAt = InviteCode.parseExpiry(invite.expires_at)
+            shareURL = InviteCode.inviteURL(code: code)
+        } catch {
+            statusMessage = InviteConst.issueFailedToast
         }
-        applyLocalInvite()
+    }
+
+    private func clearInviteShareState() {
+        inviteCode = nil
+        inviteExpiresAt = nil
+        shareURL = nil
     }
 
     private func applyLocalInvite() {

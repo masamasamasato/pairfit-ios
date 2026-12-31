@@ -1,4 +1,5 @@
 import Foundation
+import PairFitAPI
 
 /// 招待コードの形式、招待リンク、共有本文。
 enum InviteCode {
@@ -11,7 +12,9 @@ enum InviteCode {
     }
 
     static func validated(_ raw: String) -> String? {
-        let code = normalized(raw)
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.allSatisfy(\.isASCII) else { return nil }
+        let code = trimmed.uppercased()
         guard code.hasPrefix(InviteConst.prefix) else { return nil }
         let body = String(code.dropFirst(InviteConst.prefix.count))
         guard body.count == InviteConst.bodyLength else { return nil }
@@ -76,6 +79,10 @@ enum InviteCode {
 
 /// パートナー連携シートの表示切替。
 enum PartnerLinkPresentation {
+    static func isPaired(status: PairStatus) -> Bool {
+        status == .paired
+    }
+
     static func isPaired(partnerName: String, partnerDisplayName: String) -> Bool {
         ProfileIdentity.isDisplayNameSet(partnerName) || ProfileIdentity.isDisplayNameSet(partnerDisplayName)
     }

@@ -149,15 +149,24 @@ struct InviteCodeSheet: View {
                 }
             }
             .onAppear {
-                if let valid = InviteCode.validated(initialCode) {
-                    code = valid
-                }
+                applyInitialCode(initialCode)
                 isFocused = true
+            }
+            .onChange(of: initialCode) { _, newValue in
+                applyInitialCode(newValue)
+            }
+            .onChange(of: model.pendingInviteCode) { _, newValue in
+                applyInitialCode(newValue ?? "")
             }
         }
         .presentationDetents([.medium])
         .presentationBackground(DS.ColorToken.canvas)
         .statusToast()
         .accessibilityIdentifier("sheet_invite_code")
+    }
+
+    private func applyInitialCode(_ raw: String) {
+        guard let valid = InviteCode.validated(raw) else { return }
+        code = valid
     }
 }

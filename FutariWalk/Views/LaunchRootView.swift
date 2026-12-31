@@ -49,11 +49,13 @@ struct LaunchRootView: View {
         }
         .animation(.easeInOut(duration: 0.28), value: destination)
         .animation(.easeInOut(duration: 0.22), value: showRegister)
-        .sheet(isPresented: $showInvite) {
+        .sheet(isPresented: $showInvite, onDismiss: {
+            model.clearPendingInviteCode()
+        }) {
             InviteCodeSheet(initialCode: model.pendingInviteCode ?? "") {
                 showInvite = false
                 showRegister = true
-                model.pendingInviteCode = nil
+                model.clearPendingInviteCode()
             }
         }
         .onOpenURL { url in
@@ -77,11 +79,19 @@ struct LaunchRootView: View {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
             }
             splashFinished = true
+            await model.refreshPairStatus()
             presentPendingInviteIfNeeded()
         }
     }
 
     private func presentPendingInviteIfNeeded() {
+        if destination == .home, !model.skipsApi, !model.pairStatusReady {
+            Task {
+                await model.refreshPairStatus()
+                presentPendingInviteIfNeeded()
+            }
+            return
+        }
         let route = InviteOpenRouter.route(
             code: model.pendingInviteCode,
             hasCompletedOnboarding: model.snapshot.hasCompletedOnboarding,
@@ -98,7 +108,7 @@ struct LaunchRootView: View {
             model.selectedTab = .profile
             model.shouldOpenPartnerLink = true
         case .alreadyPaired:
-            model.pendingInviteCode = nil
+            model.clearPendingInviteCode()
         }
     }
 }

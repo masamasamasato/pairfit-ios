@@ -18,6 +18,7 @@ final class InviteFlowTests: XCTestCase {
         XCTAssertNil(InviteCode.validated("XX-7K2M9Q"))
         XCTAssertNil(InviteCode.validated("PF7K2M9Q"))
         XCTAssertNil(InviteCode.validated("PF-7K2M9 Q"))
+        XCTAssertNil(InviteCode.validated("PF-12ß34"))
     }
 
     func testケース3_招待リンクを解析したとき正しいコードだけ取り出せることを確認する() {
@@ -47,14 +48,16 @@ final class InviteFlowTests: XCTestCase {
     }
 
     func testケース5_連携済みのとき招待を出さず解除だけ出すことを確認する() {
-        XCTAssertTrue(PartnerLinkPresentation.isPaired(partnerName: "なな", partnerDisplayName: "なな"))
+        XCTAssertTrue(PartnerLinkPresentation.isPaired(status: .paired))
+        XCTAssertFalse(PartnerLinkPresentation.isPaired(status: .none))
+        XCTAssertFalse(PartnerLinkPresentation.isPaired(status: .invited))
         XCTAssertFalse(PartnerLinkPresentation.showsInvite(isPaired: true))
         XCTAssertFalse(PartnerLinkPresentation.showsJoinField(isPaired: true))
         XCTAssertTrue(PartnerLinkPresentation.showsUnlink(isPaired: true))
     }
 
     func testケース6_未連携のとき招待と入力を出し解除を出さないことを確認する() {
-        XCTAssertFalse(PartnerLinkPresentation.isPaired(partnerName: "", partnerDisplayName: ""))
+        XCTAssertFalse(PartnerLinkPresentation.isPaired(status: .none))
         XCTAssertTrue(PartnerLinkPresentation.showsInvite(isPaired: false))
         XCTAssertTrue(PartnerLinkPresentation.showsJoinField(isPaired: false))
         XCTAssertFalse(PartnerLinkPresentation.showsUnlink(isPaired: false))

@@ -91,7 +91,9 @@ extension AppModel {
             let pair = try await api.joinPair(body: PairJoinInput(invite_code: trimmed))
             pairFetchID += 1
             ApiScreenMapper.applyPair(pair, to: &snapshot)
+            applyPairStatus(pair.pair_status)
             await persist()
+            await refreshRest()
             return true
         } catch {
             statusMessage = ApiConst.saveFailed
@@ -106,6 +108,7 @@ extension AppModel {
                 let pair = try await api.deletePair()
                 pairFetchID += 1
                 ApiScreenMapper.applyPair(pair, to: &snapshot)
+                applyPairStatus(pair.pair_status)
                 snapshot.partner.journeyDistancesKm = [:]
                 snapshot.partner.weeklyDistanceKm = 0
                 snapshot.partner.monthlyDistanceKm = 0
@@ -223,6 +226,7 @@ extension AppModel {
     ) {
         let localWeightKg = snapshot.profile.weightKg
         ApiScreenMapper.applyMe(me, to: &snapshot)
+        applyPairStatus(me.pair_status)
         if weightDayGeneration != startedWeightDays
             || pendingWeightDays != startedWeightPending
             || !pendingWeightDays.isEmpty {
@@ -244,8 +248,20 @@ extension AppModel {
             guard acceptsRemoteFetch(generation) else { return }
             guard pairFetchID == pairID else { return }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
+            applyPairStatus(pair.pair_status)
         } catch {
             return
+        }
+    }
+
+    func refreshPairStatus() async {
+        if skipsApi {
+            pairStatusReady = true
+            return
+        }
+        await loadPair()
+        if !pairStatusReady {
+            pairStatusReady = true
         }
     }
 

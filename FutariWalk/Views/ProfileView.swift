@@ -75,7 +75,7 @@ struct ProfileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.avatarSurface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .onChange(of: model.shouldOpenPartnerLink) { _, shouldOpen in
+            .onChange(of: model.shouldOpenPartnerLink, initial: true) { _, shouldOpen in
                 guard shouldOpen else { return }
                 editor = .partner
                 model.shouldOpenPartnerLink = false

@@ -8,10 +8,7 @@ struct PartnerLinkSheet: View {
     @State private var showInviteIssue = false
 
     private var isPaired: Bool {
-        PartnerLinkPresentation.isPaired(
-            partnerName: model.snapshot.profile.partnerName,
-            partnerDisplayName: model.snapshot.partner.displayName
-        )
+        model.isPaired
     }
 
     var body: some View {
@@ -61,10 +58,16 @@ struct PartnerLinkSheet: View {
             .onChange(of: model.pendingInviteCode) { _, _ in
                 fillPendingCode()
             }
+            .task {
+                await model.refreshPairStatus()
+            }
         }
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
         .statusToast()
+        .onDisappear {
+            model.clearPendingInviteCode()
+        }
         .accessibilityIdentifier("sheet_partner_link")
     }
 
@@ -115,6 +118,7 @@ struct PartnerLinkSheet: View {
 
     private func fillPendingCode() {
         guard let code = model.pendingInviteCode else { return }
+        showInviteIssue = false
         joinCode = code
     }
 }
