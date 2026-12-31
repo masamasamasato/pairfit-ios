@@ -97,6 +97,16 @@ final class SplashMarkTests: XCTestCase {
         XCTAssertEqual(SplashMarkConst.assetName, "SplashLogo")
     }
 
+    func testCase7BuiltInfoPlistKeepsLaunchStoryboard() {
+        // ケース7：ビルド済みの起動設定を読むとき、LaunchScreen が指定され UILaunchScreen が残っていないことを確認する
+        let bundle = Bundle(for: AppModel.self)
+        XCTAssertEqual(
+            bundle.object(forInfoDictionaryKey: "UILaunchStoryboardName") as? String,
+            SplashMarkConst.launchStoryboardName
+        )
+        XCTAssertNil(bundle.object(forInfoDictionaryKey: "UILaunchScreen"))
+    }
+
     private static func logoImage() -> UIImage? {
         UIImage(named: SplashMarkConst.assetName, in: Bundle(for: AppModel.self), compatibleWith: nil)
     }
