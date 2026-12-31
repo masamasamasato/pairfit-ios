@@ -123,6 +123,14 @@ struct HomeView: View {
         model.homeScreen?.partnerColor ?? model.snapshot.partner.imageColor.color
     }
 
+    private var myColorHex: UInt32 {
+        model.homeScreen?.myColorHex ?? model.snapshot.profile.imageColor.hex
+    }
+
+    private var partnerColorHex: UInt32 {
+        model.homeScreen?.partnerColorHex ?? model.snapshot.partner.imageColor.hex
+    }
+
     private var myDisplayName: String {
         ProfileIdentity.preferredSelfDisplayName(
             profileName: model.snapshot.profile.displayName,
@@ -266,22 +274,22 @@ struct HomeView: View {
                     .layoutPriority(1)
                 Spacer(minLength: DS.Space.xs)
                 if showsPartner {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(leadTint)
-                            .frame(width: 7, height: 7)
-                        NamePreservingPhrase(
-                            name: leadParts.name,
-                            suffix: leadParts.suffix,
-                            font: DS.FontToken.caption,
-                            tint: DS.ColorToken.homeInk,
-                            identifier: battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead"
-                        )
-                    }
-                    .padding(.horizontal, DS.Space.xs)
-                    .padding(.vertical, 4)
-                    .background(DS.ColorToken.groupedFill)
-                    .clipShape(Capsule())
+                    HomeLeadTag(
+                        presentation: leadPresentation,
+                        me: LeadTagPerson(
+                            name: myDisplayName,
+                            gender: myAvatarGender,
+                            stage: myAvatarStage,
+                            colorHex: myColorHex
+                        ),
+                        partner: LeadTagPerson(
+                            name: partnerDisplayName,
+                            gender: partnerAvatarGender,
+                            stage: partnerAvatarStage,
+                            colorHex: partnerColorHex
+                        ),
+                        identifier: battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead"
+                    )
                     .frame(minWidth: 0)
                 }
             }
@@ -601,40 +609,22 @@ struct HomeView: View {
         )
     }
 
-    private var leadParts: (name: String?, suffix: String) {
+    private var leadPresentation: LeadTagPresentation {
         switch battleMode {
         case .weight:
-            return HomeDashboardMetrics.namedWeightLeadParts(
+            return LeadTagModel.weight(
                 myDelta: periodChange.myDeltaKg,
                 partnerDelta: periodChange.partnerDeltaKg,
                 myName: myDisplayName,
                 partnerName: partnerDisplayName
             )
         case .distance:
-            return DashboardMetrics.namedLeadParts(
+            return LeadTagModel.distance(
                 mine: myDistanceKm,
                 partner: partnerDistanceKm,
                 myName: myDisplayName,
                 partnerName: partnerDisplayName
             )
-        }
-    }
-
-    private var leadTint: Color {
-        switch battleMode {
-        case .weight:
-            guard let lead = periodChange.leadKg else { return DS.ColorToken.homeMuted }
-            if lead > 0 { return myColor }
-            if lead < 0 { return partnerColor }
-            return DS.ColorToken.homeMuted
-        case .distance:
-            let lead = DashboardMetrics.leadDeltaKm(
-                mine: myDistanceKm,
-                partner: partnerDistanceKm
-            )
-            if lead > 0 { return myColor }
-            if lead < 0 { return partnerColor }
-            return DS.ColorToken.homeMuted
         }
     }
 

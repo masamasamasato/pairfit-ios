@@ -1,0 +1,147 @@
+import UIKit
+import XCTest
+@testable import FutariWalk
+
+final class LeadTagTests: XCTestCase {
+    func testWeightLeadPicksMasatoAndFormatsDelta() {
+        let tag = LeadTagModel.weight(
+            myDelta: -0.6,
+            partnerDelta: -0.4,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(tag.side, .me)
+        XCTAssertEqual(tag.name, "まさと")
+        XCTAssertEqual(tag.deltaText, "+0.2")
+        XCTAssertEqual(tag.unit, "kg")
+        XCTAssertEqual(tag.accessibilityLabel, "まさとが 0.2 kg リード")
+    }
+
+    func testWeightLeadPicksNana() {
+        let tag = LeadTagModel.weight(
+            myDelta: -0.3,
+            partnerDelta: -0.5,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(tag.side, .partner)
+        XCTAssertEqual(tag.name, "なな")
+        XCTAssertEqual(tag.deltaText, "+0.2")
+        XCTAssertEqual(tag.accessibilityLabel, "ななが 0.2 kg リード")
+    }
+
+    func testWeightTie() {
+        let tag = LeadTagModel.weight(
+            myDelta: -0.4,
+            partnerDelta: -0.4,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(tag.side, .tie)
+        XCTAssertNil(tag.name)
+        XCTAssertEqual(tag.accessibilityLabel, "同点")
+    }
+
+    func testDistanceLeadFormatsTwoPointSix() {
+        let mine = LeadTagModel.distance(
+            mine: 12.4,
+            partner: 9.8,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(mine.side, .me)
+        XCTAssertEqual(mine.deltaText, "+2.6")
+        XCTAssertEqual(mine.unit, "km")
+        XCTAssertEqual(mine.accessibilityLabel, "まさとが 2.6 km リード")
+
+        let partner = LeadTagModel.distance(
+            mine: 9.8,
+            partner: 12.4,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(partner.side, .partner)
+        XCTAssertEqual(partner.name, "なな")
+        XCTAssertEqual(partner.deltaText, "+2.6")
+        XCTAssertEqual(partner.accessibilityLabel, "ななが 2.6 km リード")
+    }
+
+    func testDistanceTie() {
+        let tag = LeadTagModel.distance(
+            mine: 10,
+            partner: 10,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        XCTAssertEqual(tag.side, .tie)
+        XCTAssertEqual(tag.accessibilityLabel, "同点")
+    }
+
+    func testDeltaTextKeepsOneDecimal() {
+        XCTAssertEqual(LeadTagModel.deltaText(0.2), "+0.2")
+        XCTAssertEqual(LeadTagModel.deltaText(2.6), "+2.6")
+        XCTAssertEqual(LeadTagModel.deltaText(-0.2), "+0.2")
+    }
+
+    func testLeadTagConstantsMatchPlanB() {
+        XCTAssertEqual(LeadTagConst.height, 32)
+        XCTAssertEqual(LeadTagConst.faceSide, 26)
+        XCTAssertEqual(LeadTagConst.leadingPadding, 2)
+        XCTAssertEqual(LeadTagConst.trailingPadding, 9)
+        XCTAssertEqual(LeadTagConst.itemSpacing, 5)
+        XCTAssertEqual(LeadTagConst.tieOverlap, 7)
+        XCTAssertEqual(LeadTagConst.borderWidth, 1)
+        XCTAssertEqual(LeadTagConst.nameSize, 12)
+        XCTAssertEqual(LeadTagConst.valueSize, 18)
+        XCTAssertEqual(LeadTagConst.masatoHex, 0x3A668C)
+        XCTAssertEqual(LeadTagConst.nanaBorderHex, 0xC25934)
+        XCTAssertEqual(LeadTagConst.nanaValueHex, 0xA64826)
+        XCTAssertEqual(LeadTagConst.nameHex, 0x1E1C1A)
+        XCTAssertEqual(LeadTagConst.suffixHex, 0x5C5C66)
+        XCTAssertEqual(LeadTagConst.valueHex(forBorder: 0x3A668C), 0x3A668C)
+        XCTAssertEqual(LeadTagConst.valueHex(forBorder: 0xC25934), 0xA64826)
+    }
+
+    func testFaceCropTakesTheHeadFromCurrentStageArt() throws {
+        let source = try XCTUnwrap(AvatarCatalog.image(for: .male, stage: .stage4, index: 0))
+        let rect = try XCTUnwrap(AvatarFaceCrop.faceRect(in: source))
+        XCTAssertLessThan(rect.minY, 220)
+        XCTAssertGreaterThan(rect.minY, 120)
+        XCTAssertGreaterThan(rect.width, 140)
+        XCTAssertLessThan(rect.width, 320)
+        XCTAssertEqual(rect.width, rect.height, accuracy: 1)
+
+        let face = try XCTUnwrap(AvatarFaceCrop.faceImage(from: source))
+        XCTAssertEqual(face.cgImage?.width, face.cgImage?.height)
+        XCTAssertLessThan(face.cgImage?.width ?? 1024, 400)
+        XCTAssertGreaterThan(opaquePixelCount(face), 200)
+    }
+
+    private func opaquePixelCount(_ image: UIImage) -> Int {
+        guard let cgImage = image.cgImage else { return 0 }
+        let width = cgImage.width
+        let height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return false
+            }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return 0 }
+        var count = 0
+        for index in stride(from: 3, to: pixels.count, by: 4) where pixels[index] > 20 {
+            count += 1
+        }
+        return count
+    }
+}
