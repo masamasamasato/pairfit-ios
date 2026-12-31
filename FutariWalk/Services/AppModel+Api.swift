@@ -211,7 +211,13 @@ extension AppModel {
         pairStatusFetchSeq += 1
         let fetchSeq = pairStatusFetchSeq
         beginInvitePairCheck(inviteCheckID)
-        defer { endInvitePairCheck(inviteCheckID) }
+        var pairCheckFailed = false
+        defer {
+            endInvitePairCheck(inviteCheckID)
+            if pairCheckFailed {
+                markPairStatusFetchFailed(startedCheckID: inviteCheckID)
+            }
+        }
         do {
             let me = try await api.getMe()
             guard acceptsRemoteFetch(generation) else { return }
@@ -227,7 +233,7 @@ extension AppModel {
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
             handleMeFailure(error)
-            markPairStatusFetchFailed(startedCheckID: inviteCheckID)
+            pairCheckFailed = true
         }
     }
 
@@ -269,7 +275,13 @@ extension AppModel {
         pairStatusFetchSeq += 1
         let fetchSeq = pairStatusFetchSeq
         beginInvitePairCheck(inviteCheckID)
-        defer { endInvitePairCheck(inviteCheckID) }
+        var pairCheckFailed = false
+        defer {
+            endInvitePairCheck(inviteCheckID)
+            if pairCheckFailed {
+                markPairStatusFetchFailed(startedCheckID: inviteCheckID)
+            }
+        }
         do {
             let pair = try await api.getPair()
             guard acceptsRemoteFetch(generation) else { return false }
@@ -286,13 +298,13 @@ extension AppModel {
             applyPairStatus(pair.pair_status, inviteCheckID: inviteCheckID)
             return true
         } catch {
+            pairCheckFailed = true
             return false
         }
     }
 
     @discardableResult
     func refreshPairStatus() async -> Bool {
-        let checkID = invitePairCheckID
         if skipsApi {
             pairStatusReady = true
             pairStatusFetchFailed = false
@@ -301,10 +313,7 @@ extension AppModel {
             }
             return true
         }
-        let loaded = await loadPair()
-        if loaded { return true }
-        markPairStatusFetchFailed(startedCheckID: checkID)
-        return false
+        return await loadPair()
     }
 
     private func beginInvitePairCheck(_ checkID: Int) {

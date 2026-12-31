@@ -167,6 +167,7 @@ final class AppModel: ObservableObject {
         pendingInviteCode = nil
         pairStatusFetchFailed = false
         invitePairStatusConfirmed = false
+        shouldOpenPartnerLink = false
     }
 
     func applyPairStatus(_ status: PairStatus, inviteCheckID: Int) {
