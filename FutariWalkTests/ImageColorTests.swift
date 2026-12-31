@@ -235,9 +235,10 @@ final class ImageColorTests: XCTestCase {
                     if let child = element as? UIView {
                         walk(child)
                     } else if let object = element as? NSObject {
+                        let identifiable = element as? UIAccessibilityIdentification
                         nodes.append(
                             AccessNode(
-                                identifier: object.accessibilityIdentifier,
+                                identifier: identifiable?.accessibilityIdentifier,
                                 label: object.accessibilityLabel,
                                 isSelected: object.accessibilityTraits.contains(.selected),
                                 isButton: object.accessibilityTraits.contains(.button)
