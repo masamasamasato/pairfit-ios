@@ -173,10 +173,6 @@ struct ImageColorPicker: View {
                     .font(DS.FontToken.cardTitle)
                     .foregroundStyle(DS.ColorToken.textPrimary)
                 Spacer()
-                Text(selected.title)
-                    .font(DS.FontToken.cardTitle)
-                    .foregroundStyle(DS.ColorToken.textSecondary)
-                    .accessibilityIdentifier("label_image_color_name")
             }
 
             HStack(spacing: DS.Space.sm) {

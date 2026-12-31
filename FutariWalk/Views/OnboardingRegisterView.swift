@@ -102,10 +102,6 @@ struct OnboardingRegisterView: View {
                         .font(DS.FontToken.caption)
                         .foregroundStyle(DS.ColorToken.textTertiary)
                     Spacer()
-                    Text(draft.imageColor.title)
-                        .font(DS.FontToken.caption)
-                        .foregroundStyle(DS.ColorToken.textSecondary)
-                        .accessibilityIdentifier("label_onboarding_image_color")
                 }
                 HStack(spacing: DS.Space.sm) {
                     ForEach(ImageColor.allCases) { color in
