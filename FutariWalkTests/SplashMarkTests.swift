@@ -115,17 +115,22 @@ final class SplashMarkTests: XCTestCase {
         controller.loadViewIfNeeded()
         let label = try XCTUnwrap(Self.findLabel(in: controller.view, text: AppIdentity.displayName))
         let attributed = try XCTUnwrap(label.attributedText)
-        let kern = attributed.attribute(.kern, at: 0, effectiveRange: nil)
-        let tracking: CGFloat
-        if let value = kern as? CGFloat {
-            tracking = value
-        } else if let value = kern as? NSNumber {
-            tracking = CGFloat(truncating: value)
-        } else {
-            tracking = 0
+        XCTAssertEqual(attributed.string, AppIdentity.displayName)
+        var foundKern = false
+        attributed.enumerateAttribute(.kern, in: NSRange(location: 0, length: attributed.length)) { value, _, _ in
+            guard let value else { return }
+            foundKern = true
+            let tracking: CGFloat
+            if let number = value as? NSNumber {
+                tracking = CGFloat(truncating: number)
+            } else if let number = value as? CGFloat {
+                tracking = number
+            } else {
+                tracking = 0
+            }
+            XCTAssertEqual(tracking, SplashMarkConst.titleTracking, accuracy: 0.01)
         }
-        XCTAssertEqual(tracking, SplashMarkConst.titleTracking, accuracy: 0.01)
-        XCTAssertEqual(label.text, AppIdentity.displayName)
+        XCTAssertTrue(foundKern, "Launch Screen の PairFit に字間が入っていない")
     }
 
     private static func logoImage() -> UIImage? {
