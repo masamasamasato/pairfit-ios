@@ -9,6 +9,7 @@ struct LeadTagPerson: Equatable {
 }
 
 /// 体重・距離タブ共通のリード表示。白カプセルに顔、名前、差、単位、リードを並べる。
+/// 幅が足りないときは名前、さらに狭いときは「リード」も省く。読み上げは常に全文。
 struct HomeLeadTag: View {
     var presentation: LeadTagPresentation
     var me: LeadTagPerson
@@ -27,8 +28,14 @@ struct HomeLeadTag: View {
                     .overlay(
                         Capsule().stroke(Color(hex: LeadTagConst.tieBorderHex), lineWidth: LeadTagConst.borderWidth)
                     )
+            } else if presentation.side == .tie {
+                tagBody(showsName: false, showsSuffix: false)
             } else {
-                tagBody
+                ViewThatFits(in: .horizontal) {
+                    tagBody(showsName: true, showsSuffix: true)
+                    tagBody(showsName: false, showsSuffix: true)
+                    tagBody(showsName: false, showsSuffix: false)
+                }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -36,7 +43,7 @@ struct HomeLeadTag: View {
         .accessibilityIdentifier(identifier)
     }
 
-    private var tagBody: some View {
+    private func tagBody(showsName: Bool, showsSuffix: Bool) -> some View {
         HStack(spacing: LeadTagConst.itemSpacing) {
             faces
             if presentation.side == .tie {
@@ -45,27 +52,28 @@ struct HomeLeadTag: View {
                     .foregroundStyle(Color(hex: LeadTagConst.suffixHex))
                     .fixedSize(horizontal: true, vertical: false)
             } else {
-                Text(presentation.name ?? "")
-                    .font(.system(size: LeadTagConst.nameSize, weight: .bold))
-                    .foregroundStyle(Color(hex: LeadTagConst.nameHex))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if showsName {
+                    Text(presentation.name ?? "")
+                        .font(.system(size: LeadTagConst.nameSize, weight: .bold))
+                        .foregroundStyle(Color(hex: LeadTagConst.nameHex))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
                 Text(presentation.deltaText)
                     .font(.system(size: LeadTagConst.valueSize, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color(hex: valueHex))
-                    .layoutPriority(1)
                     .fixedSize(horizontal: true, vertical: false)
                 Text(presentation.unit)
                     .font(.system(size: LeadTagConst.unitSize, weight: .bold))
                     .foregroundStyle(Color(hex: valueHex))
-                    .layoutPriority(1)
                     .fixedSize(horizontal: true, vertical: false)
-                Text(LeadTagConst.leadSuffix)
-                    .font(.system(size: LeadTagConst.suffixSize))
-                    .foregroundStyle(Color(hex: LeadTagConst.suffixHex))
-                    .layoutPriority(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                if showsSuffix {
+                    Text(LeadTagConst.leadSuffix)
+                        .font(.system(size: LeadTagConst.suffixSize))
+                        .foregroundStyle(Color(hex: LeadTagConst.suffixHex))
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
         }
         .padding(.leading, LeadTagConst.leadingPadding)

@@ -17,6 +17,18 @@ final class LeadTagTests: XCTestCase {
         XCTAssertEqual(tag.accessibilityLabel, "まさとが 0.2 kg リード")
     }
 
+    func testCompactDisplayStillReadsTheFullLead() {
+        let tag = LeadTagModel.weight(
+            myDelta: -0.6,
+            partnerDelta: -0.4,
+            myName: "まさと",
+            partnerName: "なな"
+        )
+        // 画面が名前や「リード」を省いても、読み上げは全文のまま。
+        XCTAssertEqual(tag.accessibilityLabel, "まさとが 0.2 kg リード")
+        XCTAssertEqual(LeadTagConst.leadSuffix, "リード")
+    }
+
     func testWeightLeadPicksNana() {
         let tag = LeadTagModel.weight(
             myDelta: -0.3,
@@ -83,16 +95,20 @@ final class LeadTagTests: XCTestCase {
         XCTAssertEqual(LeadTagModel.deltaText(-0.2), "+0.2")
     }
 
-    func testLeadTagConstantsMatchPlanB() {
-        XCTAssertEqual(LeadTagConst.height, 32)
-        XCTAssertEqual(LeadTagConst.faceSide, 26)
-        XCTAssertEqual(LeadTagConst.leadingPadding, 2)
-        XCTAssertEqual(LeadTagConst.trailingPadding, 9)
-        XCTAssertEqual(LeadTagConst.itemSpacing, 5)
-        XCTAssertEqual(LeadTagConst.tieOverlap, 7)
+    func testLeadTagConstantsMatchCompactBalance() {
+        XCTAssertEqual(LeadTagConst.height, 34)
+        XCTAssertEqual(LeadTagConst.faceSide, 23)
+        XCTAssertGreaterThanOrEqual(LeadTagConst.faceSide, 22)
+        XCTAssertLessThanOrEqual(LeadTagConst.faceSide, 24)
+        XCTAssertEqual(LeadTagConst.leadingPadding, 4)
+        XCTAssertEqual(LeadTagConst.trailingPadding, 7)
+        XCTAssertEqual(LeadTagConst.itemSpacing, 4)
+        XCTAssertEqual(LeadTagConst.tieOverlap, 6)
         XCTAssertEqual(LeadTagConst.borderWidth, 1)
         XCTAssertEqual(LeadTagConst.nameSize, 12)
-        XCTAssertEqual(LeadTagConst.valueSize, 18)
+        XCTAssertEqual(LeadTagConst.valueSize, 15)
+        XCTAssertEqual(LeadTagConst.unitSize, 11)
+        XCTAssertEqual(LeadTagConst.suffixSize, 11)
         XCTAssertEqual(LeadTagConst.masatoHex, 0x3A668C)
         XCTAssertEqual(LeadTagConst.nanaBorderHex, 0xC25934)
         XCTAssertEqual(LeadTagConst.nanaValueHex, 0xA64826)

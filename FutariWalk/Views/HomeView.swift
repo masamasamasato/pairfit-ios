@@ -269,22 +269,12 @@ struct HomeView: View {
 
     private var battleFocusCard: some View {
         VStack(alignment: .leading, spacing: DS.Space.md) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: DS.Space.sm) {
-                    battleSegment
-                        .layoutPriority(1)
-                    Spacer(minLength: DS.Space.xs)
-                    // 名前が欠けない幅があるときだけ、タブと同じ行に置く。
-                    leadTag
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                VStack(alignment: .trailing, spacing: DS.Space.xs) {
-                    HStack {
-                        battleSegment
-                        Spacer(minLength: 0)
-                    }
-                    leadTag
-                }
+            HStack(alignment: .center, spacing: DS.Space.xs) {
+                battleSegment
+                    .fixedSize(horizontal: true, vertical: false)
+                // 幅が足りないときは、タグ側で名前と「リード」を省く。行は分けない。
+                leadTag
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             HStack(alignment: .top, spacing: DS.Space.sm) {
