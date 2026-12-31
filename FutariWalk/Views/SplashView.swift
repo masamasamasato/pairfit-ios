@@ -8,12 +8,12 @@ struct SplashView: View {
             DS.ColorToken.canvas
                 .ignoresSafeArea()
 
-            VStack(spacing: DS.Space.md) {
+            VStack(spacing: SplashMarkConst.stackSpacing) {
                 PairFitMark()
                 Text(AppIdentity.displayName)
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.system(size: SplashMarkConst.titleSize, weight: .bold))
                     .foregroundStyle(DS.ColorToken.textPrimary)
-                    .tracking(-0.6)
+                    .tracking(SplashMarkConst.titleTracking)
             }
             .opacity(visible ? 1 : 0)
         }
@@ -24,17 +24,11 @@ struct SplashView: View {
 
 struct PairFitMark: View {
     var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(DS.ColorToken.imageTerracotta)
-                .frame(width: 8, height: 8)
-            Capsule()
-                .fill(DS.ColorToken.hairlineBorder)
-                .frame(width: 18, height: 1)
-            Circle()
-                .fill(DS.ColorToken.imageSlateBlue)
-                .frame(width: 8, height: 8)
-        }
-        .accessibilityHidden(true)
+        Image(SplashMarkConst.assetName)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: SplashMarkConst.width, height: SplashMarkConst.height)
+            .accessibilityHidden(SplashMarkConst.isDecorative)
     }
 }
