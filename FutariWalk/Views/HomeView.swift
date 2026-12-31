@@ -269,28 +269,21 @@ struct HomeView: View {
 
     private var battleFocusCard: some View {
         VStack(alignment: .leading, spacing: DS.Space.md) {
-            HStack(alignment: .center, spacing: DS.Space.sm) {
-                battleSegment
-                    .layoutPriority(1)
-                Spacer(minLength: DS.Space.xs)
-                if showsPartner {
-                    HomeLeadTag(
-                        presentation: leadPresentation,
-                        me: LeadTagPerson(
-                            name: myDisplayName,
-                            gender: myAvatarGender,
-                            stage: myAvatarStage,
-                            colorHex: myColorHex
-                        ),
-                        partner: LeadTagPerson(
-                            name: partnerDisplayName,
-                            gender: partnerAvatarGender,
-                            stage: partnerAvatarStage,
-                            colorHex: partnerColorHex
-                        ),
-                        identifier: battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead"
-                    )
-                    .frame(minWidth: 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: DS.Space.sm) {
+                    battleSegment
+                        .layoutPriority(1)
+                    Spacer(minLength: DS.Space.xs)
+                    // 名前が欠けない幅があるときだけ、タブと同じ行に置く。
+                    leadTag
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .trailing, spacing: DS.Space.xs) {
+                    HStack {
+                        battleSegment
+                        Spacer(minLength: 0)
+                    }
+                    leadTag
                 }
             }
 
@@ -330,6 +323,28 @@ struct HomeView: View {
         .padding(DS.Space.md)
         .dsHairlineCard()
         .accessibilityIdentifier("card_home_battle")
+    }
+
+    @ViewBuilder
+    private var leadTag: some View {
+        if showsPartner {
+            HomeLeadTag(
+                presentation: leadPresentation,
+                me: LeadTagPerson(
+                    name: myDisplayName,
+                    gender: myAvatarGender,
+                    stage: myAvatarStage,
+                    colorHex: myColorHex
+                ),
+                partner: LeadTagPerson(
+                    name: partnerDisplayName,
+                    gender: partnerAvatarGender,
+                    stage: partnerAvatarStage,
+                    colorHex: partnerColorHex
+                ),
+                identifier: battleMode == .weight ? "badge_home_weight_lead" : "badge_home_lead"
+            )
+        }
     }
 
     private var battleSegment: some View {
