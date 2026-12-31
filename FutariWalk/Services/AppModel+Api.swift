@@ -93,7 +93,7 @@ extension AppModel {
             ApiScreenMapper.applyPair(pair, to: &snapshot)
             applyPairStatus(pair.pair_status)
             await persist()
-            await refreshRest()
+            Task { await refreshRest() }
             return true
         } catch {
             statusMessage = ApiConst.saveFailed
@@ -204,6 +204,7 @@ extension AppModel {
         let editID = profileEditID
         let startedWeightDays = weightDayGeneration
         let startedWeightPending = pendingWeightDays
+        let pairID = pairFetchID
         do {
             let me = try await api.getMe()
             guard acceptsRemoteFetch(generation) else { return }
@@ -211,7 +212,8 @@ extension AppModel {
             applyMeKeepingWeight(
                 me,
                 startedWeightDays: startedWeightDays,
-                startedWeightPending: startedWeightPending
+                startedWeightPending: startedWeightPending,
+                startedPairFetchID: pairID
             )
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
@@ -222,11 +224,14 @@ extension AppModel {
     func applyMeKeepingWeight(
         _ me: Me,
         startedWeightDays: [String: Int],
-        startedWeightPending: [String: Int]
+        startedWeightPending: [String: Int],
+        startedPairFetchID: Int
     ) {
         let localWeightKg = snapshot.profile.weightKg
         ApiScreenMapper.applyMe(me, to: &snapshot)
-        applyPairStatus(me.pair_status)
+        if pairFetchID == startedPairFetchID {
+            applyPairStatus(me.pair_status)
+        }
         if weightDayGeneration != startedWeightDays
             || pendingWeightDays != startedWeightPending
             || !pendingWeightDays.isEmpty {
@@ -240,29 +245,29 @@ extension AppModel {
         }
     }
 
-    private func loadPair() async {
+    @discardableResult
+    private func loadPair() async -> Bool {
         let generation = resetGeneration
         let pairID = pairFetchID
         do {
             let pair = try await api.getPair()
-            guard acceptsRemoteFetch(generation) else { return }
-            guard pairFetchID == pairID else { return }
+            guard acceptsRemoteFetch(generation) else { return false }
+            guard pairFetchID == pairID else { return false }
             ApiScreenMapper.applyPair(pair, to: &snapshot)
             applyPairStatus(pair.pair_status)
+            return true
         } catch {
-            return
+            return false
         }
     }
 
-    func refreshPairStatus() async {
+    @discardableResult
+    func refreshPairStatus() async -> Bool {
         if skipsApi {
             pairStatusReady = true
-            return
+            return true
         }
-        await loadPair()
-        if !pairStatusReady {
-            pairStatusReady = true
-        }
+        return await loadPair()
     }
 
     func loadWeights() async {

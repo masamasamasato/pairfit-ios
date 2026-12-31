@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
     @Published var shouldOpenPartnerLink = false
     @Published var pairStatus: PairStatus = .none
     @Published var pairStatusReady = false
+    var inviteIssueID = 0
     @Published var statusMessage: String?
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
@@ -163,6 +164,8 @@ final class AppModel: ObservableObject {
     }
 
     func issueInvite() async {
+        inviteIssueID += 1
+        let issueID = inviteIssueID
         clearInviteShareState()
         if skipsApi {
             applyLocalInvite()
@@ -170,6 +173,7 @@ final class AppModel: ObservableObject {
         }
         do {
             let invite = try await api.createPairInvite()
+            guard issueID == inviteIssueID else { return }
             guard let code = InviteCode.validated(invite.invite_code) else {
                 statusMessage = InviteConst.issueFailedToast
                 return
@@ -178,6 +182,8 @@ final class AppModel: ObservableObject {
             inviteExpiresAt = InviteCode.parseExpiry(invite.expires_at)
             shareURL = InviteCode.inviteURL(code: code)
         } catch {
+            guard issueID == inviteIssueID else { return }
+            if Self.isInviteRequestCancelled(error) { return }
             if Self.isInviteApiUnreachable(error) {
                 applyLocalInvite()
                 return
@@ -186,7 +192,14 @@ final class AppModel: ObservableObject {
         }
     }
 
+    static func isInviteRequestCancelled(_ error: Swift.Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return false
+    }
+
     static func isInviteApiUnreachable(_ error: Swift.Error) -> Bool {
+        if isInviteRequestCancelled(error) { return false }
         if error is URLError { return true }
         if let fault = error as? ApiFault, fault == .emptyURL { return true }
         return false

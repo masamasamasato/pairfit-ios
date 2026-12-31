@@ -60,7 +60,10 @@ struct LaunchRootView: View {
         }
         .onOpenURL { url in
             model.openInviteURL(url)
-            presentPendingInviteIfNeeded()
+            Task {
+                await model.refreshPairStatus()
+                presentPendingInviteIfNeeded()
+            }
         }
         .onChange(of: destination) { _, _ in
             presentPendingInviteIfNeeded()
@@ -87,7 +90,8 @@ struct LaunchRootView: View {
     private func presentPendingInviteIfNeeded() {
         if destination == .home, !model.skipsApi, !model.pairStatusReady {
             Task {
-                await model.refreshPairStatus()
+                let refreshed = await model.refreshPairStatus()
+                guard refreshed || model.pairStatusReady else { return }
                 presentPendingInviteIfNeeded()
             }
             return
