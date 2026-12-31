@@ -29,6 +29,15 @@
                                         <fontDescription key="fontDescription" type="boldSystem" pointSize="34"/>
                                         <color key="textColor" red="0.078431372549019607" green="0.078431372549019607" blue="0.086274509803921567" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                                         <nil key="highlightedColor"/>
+                                        <attributedString key="attributedText">
+                                            <fragment content="PairFit">
+                                                <attributes>
+                                                    <font key="NSFont" metaFont="system" size="34" weight="bold"/>
+                                                    <real key="NSKern" value="-0.6"/>
+                                                    <color key="NSColor" red="0.078431372549019607" green="0.078431372549019607" blue="0.086274509803921567" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                                                </attributes>
+                                            </fragment>
+                                        </attributedString>
                                     </label>
                                 </subviews>
                             </stackView>

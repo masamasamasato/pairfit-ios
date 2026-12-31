@@ -97,8 +97,51 @@ final class SplashMarkTests: XCTestCase {
         XCTAssertEqual(SplashMarkConst.assetName, "SplashLogo")
     }
 
+    func testCase7BuiltInfoPlistKeepsLaunchStoryboard() {
+        // ケース7：ビルド済みの起動設定を読むとき、LaunchScreen が指定され UILaunchScreen が残っていないことを確認する
+        let bundle = Bundle(for: AppModel.self)
+        XCTAssertEqual(
+            bundle.object(forInfoDictionaryKey: "UILaunchStoryboardName") as? String,
+            SplashMarkConst.launchStoryboardName
+        )
+        XCTAssertNil(bundle.object(forInfoDictionaryKey: "UILaunchScreen"))
+    }
+
+    func testCase8LaunchTitleUsesTheSameTrackingAsSplash() throws {
+        // ケース8：Launch Screen の PairFit を読むとき、スプラッシュと同じ字間 -0.6 であることを確認する
+        let bundle = Bundle(for: AppModel.self)
+        let storyboard = UIStoryboard(name: SplashMarkConst.launchStoryboardName, bundle: bundle)
+        let controller = try XCTUnwrap(storyboard.instantiateInitialViewController())
+        controller.loadViewIfNeeded()
+        let label = try XCTUnwrap(Self.findLabel(in: controller.view, text: AppIdentity.displayName))
+        let attributed = try XCTUnwrap(label.attributedText)
+        let kern = attributed.attribute(.kern, at: 0, effectiveRange: nil)
+        let tracking: CGFloat
+        if let value = kern as? CGFloat {
+            tracking = value
+        } else if let value = kern as? NSNumber {
+            tracking = CGFloat(truncating: value)
+        } else {
+            tracking = 0
+        }
+        XCTAssertEqual(tracking, SplashMarkConst.titleTracking, accuracy: 0.01)
+        XCTAssertEqual(label.text, AppIdentity.displayName)
+    }
+
     private static func logoImage() -> UIImage? {
         UIImage(named: SplashMarkConst.assetName, in: Bundle(for: AppModel.self), compatibleWith: nil)
+    }
+
+    private static func findLabel(in view: UIView, text: String) -> UILabel? {
+        if let label = view as? UILabel, label.text == text || label.attributedText?.string == text {
+            return label
+        }
+        for child in view.subviews {
+            if let match = findLabel(in: child, text: text) {
+                return match
+            }
+        }
+        return nil
     }
 
     private static func isNear(_ sample: PixelSample, hex: UInt32, tolerance: Int = 18) -> Bool {
