@@ -810,7 +810,15 @@ final class AppModel: ObservableObject {
     func resumeAccountDeletionIfNeeded(startedGeneration: Int? = nil) async {
         let generation = startedGeneration ?? resetGeneration
         guard isCurrentDeletionTracking(generation) else { return }
-        guard !accountDeleteInFlight else { return }
+        while accountDeleteInFlight {
+            guard isCurrentDeletionTracking(generation) else { return }
+            try? await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
+        }
+        guard isCurrentDeletionTracking(generation) else { return }
+        guard !accountDeleteInFlight else {
+            await resumeAccountDeletionIfNeeded(startedGeneration: generation)
+            return
+        }
         accountDeleteStep = .confirm
         await resumeDeletionWork(startedGeneration: generation)
     }

@@ -2635,6 +2635,77 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース108_旧アカウントの削除照会中に再登録し新しい削除が処理中でも旧照会のあと再開することを確認する() async throws {
+        let inputData108 = try Self.makeAPIModel()
+        inputData108.snapshot.hasCompletedOnboarding = true
+        let oldRoute = WalkRoute(
+            name: "旧",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2F"
+        )
+        inputData108.snapshot.routes = [oldRoute]
+        await inputData108.persist()
+        let trackingHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.contains("walk_01J8ZM1A2F") {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.contains("walk_01J8ZM1A2G") {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.accountPath) {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                trackingHold.waitUntilOpen()
+                return (200, Self.jobJSON(status: "completed", receipt: nil))
+            }
+            return (200, "{}")
+        }
+        inputData108.deleteRoute(id: oldRoute.id)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.accountDeletionPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let startedGeneration = inputData108.resetGeneration
+        await inputData108.clearLocalDataAfterAccountDeleted(expectedGeneration: startedGeneration)
+        XCTAssertFalse(inputData108.snapshot.hasCompletedOnboarding)
+        inputData108.completeOnboarding(
+            OnboardingProfileInput(
+                displayName: "みお",
+                gender: .female,
+                imageColor: ImageColor.defaultColor(for: .female),
+                imageColorManuallySet: false,
+                heightCm: 160,
+                weightKg: 52,
+                targetWeightKg: 50,
+                residence: .unset
+            )
+        )
+        let newRoute = WalkRoute(
+            name: "新",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2G"
+        )
+        inputData108.snapshot.routes = [newRoute]
+        await inputData108.persist()
+        inputData108.deleteRoute(id: newRoute.id)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "DELETE" && $0.path.contains("walk_01J8ZM1A2G") }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(inputData108.snapshot.hasCompletedOnboarding)
+        trackingHold.open()
+        for _ in 0..<80 where inputData108.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData108.snapshot.hasCompletedOnboarding)
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)
