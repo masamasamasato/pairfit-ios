@@ -572,6 +572,30 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース45_削除中の409のあとジョブを見て401なら端末データを消すことを確認する() async throws {
+        let inputData45 = try Self.makeAPIModel()
+        inputData45.snapshot.hasCompletedOnboarding = true
+        inputData45.accountDeleteStep = .confirm
+        var deletionPolls = 0
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除処理中です"}"#)
+            }
+            guard recorded.path.hasSuffix(ApiConst.accountDeletionPath) else {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            deletionPolls += 1
+            if deletionPolls == 1 {
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+        }
+        await inputData45.deleteAccount()
+        XCTAssertFalse(inputData45.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData45.accountDeleteStep, .idle)
+    }
+
+    @MainActor
     func testケース42_照会が上限でもpendingなら失敗にしないことを確認する() async throws {
         let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
         let inputData42 = try Self.makeAPIModel()

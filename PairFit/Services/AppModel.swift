@@ -815,9 +815,23 @@ final class AppModel: ObservableObject {
     /// receipt がないときは JWT だけで削除ジョブの完了を待つ。再開で receipt を得たら、その receipt を返す。
     private func pollDeletionStatusWithJWT() async throws -> String? {
         var pollAttempts = 0
+        var sawDeletionJob = inviteDefaults.bool(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
-            let job = try await api.getAccountDeletion(receipt: "")
+            let job: AccountDeletionJob
+            do {
+                job = try await api.getAccountDeletion(receipt: "")
+            } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+                if AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(
+                    remoteFollow: true,
+                    sawDeletionJob: sawDeletionJob
+                ) {
+                    return nil
+                }
+                throw ApiFault.badStatus(ApiConst.unauthorizedStatus)
+            }
+            sawDeletionJob = true
+            inviteDefaults.set(true, forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                 return nil
             }
