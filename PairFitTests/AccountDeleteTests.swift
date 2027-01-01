@@ -509,18 +509,21 @@ final class AccountDeleteTests: XCTestCase {
     func testケース41_別端末の削除ジョブを見たあと401なら端末データを消すことを確認する() async throws {
         let inputData41 = try Self.makeAPIModel()
         inputData41.snapshot.hasCompletedOnboarding = true
-        var getCount = 0
+        XCTAssertTrue(AccountDeleteCredentialStore.clear())
+        XCTAssertTrue(AccountDeleteCredentialStore.requestKey().isEmpty)
+        var deletionPolls = 0
         AccountDeleteURLProtocol.handler = { recorded in
-            if recorded.method == "DELETE" {
+            if recorded.path == ApiConst.accountPath {
                 return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
             }
-            getCount += 1
-            if getCount == 1 {
+            deletionPolls += 1
+            if deletionPolls == 1 {
                 return (200, Self.jobJSON(status: "pending", receipt: nil))
             }
             return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
         }
         await inputData41.resumeAccountDeletionIfNeeded()
+        XCTAssertGreaterThanOrEqual(deletionPolls, 2)
         XCTAssertFalse(inputData41.snapshot.hasCompletedOnboarding)
         XCTAssertEqual(inputData41.accountDeleteStep, .idle)
     }
@@ -529,6 +532,8 @@ final class AccountDeleteTests: XCTestCase {
     func testケース43_削除ジョブを見ていない401では端末データを消さないことを確認する() async throws {
         let inputData43 = try Self.makeAPIModel()
         inputData43.snapshot.hasCompletedOnboarding = true
+        XCTAssertTrue(AccountDeleteCredentialStore.clear())
+        XCTAssertTrue(AccountDeleteCredentialStore.requestKey().isEmpty)
         AccountDeleteURLProtocol.handler = { _ in
             (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
         }
@@ -611,6 +616,7 @@ private final class CountingSnapshotSync: CoupleSyncService {
 private final class AccountDeleteURLProtocol: URLProtocol {
     struct Recorded {
         var method: String
+        var path: String
         var authorization: String?
         var requestKey: String?
         var receipt: String?
@@ -635,6 +641,7 @@ private final class AccountDeleteURLProtocol: URLProtocol {
     override func startLoading() {
         let recorded = Recorded(
             method: request.httpMethod ?? "",
+            path: request.url?.path ?? "",
             authorization: request.value(forHTTPHeaderField: "Authorization"),
             requestKey: request.value(forHTTPHeaderField: "Deletion-Request-Key"),
             receipt: request.value(forHTTPHeaderField: "Deletion-Receipt")
