@@ -672,6 +672,13 @@ final class AppModel: ObservableObject {
     }
 
     func noteRemoteWriteFailure(_ error: Swift.Error, fallback: String = ApiConst.saveFailed) {
+        if (error as? ApiFault) == .accountDeleted {
+            Task {
+                await clearLocalDataAfterAccountDeleted()
+                noteDeletionResumeLaunchState()
+            }
+            return
+        }
         if (error as? ApiFault) == .deletionInProgress {
             statusMessage = AccountDeleteConst.deletingMessage
             Task { await resumeAccountDeletionIfNeeded() }
@@ -745,6 +752,8 @@ final class AppModel: ObservableObject {
             keepsStoredSnapshot = true
             if accountDeleteStep == .failed {
                 statusMessage = AccountDeleteConst.failedTitle
+            } else {
+                statusMessage = AccountDeleteConst.deletingMessage
             }
             return
         }
