@@ -11,6 +11,13 @@
 		C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */; };
 		C0A1525A00000000000008 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000005 /* InfoPlist.strings */; };
 		C0A1525A00000000000009 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000006 /* Localizable.strings */; };
+		C0DE525A00000000000002 /* LegalDocumentConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000001 /* LegalDocumentConst.swift */; };
+		C0DE525A00000000000004 /* LegalDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000003 /* LegalDocument.swift */; };
+		C0DE525A00000000000006 /* LegalDocumentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000005 /* LegalDocumentView.swift */; };
+		C0DE525A00000000000008 /* LegalDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000007 /* LegalDocumentTests.swift */; };
+		C0DE525A0000000000000A /* terms.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000009 /* terms.md */; };
+		C0DE525A0000000000000C /* privacy.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A0000000000000B /* privacy.md */; };
+		C0DE525A0000000000000E /* licenses.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A0000000000000D /* licenses.md */; };
 		B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000001 /* LeadTagConst.swift */; };
 		B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000003 /* LeadTagModel.swift */; };
 		B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */; };
@@ -372,6 +379,13 @@
 		C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseLocalizationTests.swift; sourceTree = "<group>"; };
 		C0A1525A00000000000005 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C0A1525A00000000000006 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C0DE525A00000000000001 /* LegalDocumentConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentConst.swift; sourceTree = "<group>"; };
+		C0DE525A00000000000003 /* LegalDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocument.swift; sourceTree = "<group>"; };
+		C0DE525A00000000000005 /* LegalDocumentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentView.swift; sourceTree = "<group>"; };
+		C0DE525A00000000000007 /* LegalDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentTests.swift; sourceTree = "<group>"; };
+		C0DE525A00000000000009 /* terms.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = terms.md; sourceTree = "<group>"; };
+		C0DE525A0000000000000B /* privacy.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = privacy.md; sourceTree = "<group>"; };
+		C0DE525A0000000000000D /* licenses.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = licenses.md; sourceTree = "<group>"; };
 		B1EAD7A60000000000000001 /* LeadTagConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagConst.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000003 /* LeadTagModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagModel.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarFaceCrop.swift; sourceTree = "<group>"; };
@@ -759,6 +773,16 @@
 			name = Localizable.strings;
 			sourceTree = "<group>";
 		};
+		C0DE525A0000000000000F /* Legal */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE525A0000000000000D /* licenses.md */,
+				C0DE525A0000000000000B /* privacy.md */,
+				C0DE525A00000000000009 /* terms.md */,
+			);
+			path = Legal;
+			sourceTree = "<group>";
+		};
 		07E6F238BD232CA8AFAF9E8F /* Packages */ = {
 			isa = PBXGroup;
 			children = (
@@ -805,6 +829,7 @@
 				938D51F90EFE89577D45812F /* ImageColorTests.swift */,
 				A11CE525A000000000000007 /* InviteFlowTests.swift */,
 				FCB43CBCEC47B33A07EE458A /* JourneyTests.swift */,
+				C0DE525A00000000000007 /* LegalDocumentTests.swift */,
 				CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */,
 				C26B60780E7117573D92A4D2 /* PairFitAPIOperationTests.swift */,
 				C4A4B9B732419638CC69AE42 /* PairFitAPITests.swift */,
@@ -846,6 +871,8 @@
 				C0FFEE525A00000000000001 /* SplashMarkConst.swift */,
 				A11CE525A000000000000001 /* InviteConst.swift */,
 				A11CE525A000000000000003 /* InviteCode.swift */,
+				C0DE525A00000000000001 /* LegalDocumentConst.swift */,
+				C0DE525A00000000000003 /* LegalDocument.swift */,
 				B1EAD7A60000000000000003 /* LeadTagModel.swift */,
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
 			);
@@ -1119,6 +1146,7 @@
 				47F21FDDE0B5579D1A70A59B /* AvatarVariants */,
 				2D0B7015AC138FBD96DADBC6 /* DemoSpots */,
 				7BBCA8209003054025077685 /* Journeys */,
+				C0DE525A0000000000000F /* Legal */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -1198,6 +1226,7 @@
 				70A47135E165FDD5305635FE /* JourneyView.swift */,
 				EAD949EF6EEEFB65BB5AFCDC /* LaunchRootView.swift */,
 				0DFB49FA6AAA7A5B8B75F476 /* OnboardingRegisterView.swift */,
+				C0DE525A00000000000005 /* LegalDocumentView.swift */,
 				53679F5F8A24B37A390B864A /* ProfileIdentityEditSheets.swift */,
 				EFA8E1A08A3C660507B7A437 /* ProfileSettingsRow.swift */,
 				EBB80F6E3AEAA4787FAAFB32 /* ProfileView.swift */,
@@ -1573,6 +1602,9 @@
 				93FBFFFE093DBCB172567304 /* journey_japan.json in Resources */,
 				5030F6C674BEFEF596F975D4 /* journey_kanto.json in Resources */,
 				36894EC703BECEB1F5AF9C68 /* journey_world.json in Resources */,
+				C0DE525A0000000000000A /* terms.md in Resources */,
+				C0DE525A0000000000000C /* privacy.md in Resources */,
+				C0DE525A0000000000000E /* licenses.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1652,6 +1684,9 @@
 				E98419B1F67F793E79EBDB20 /* WalkTrackingService.swift in Sources */,
 				B27219C8E47842557DADEE27 /* WelcomeView.swift in Sources */,
 				C0A1525A00000000000002 /* JapaneseGlyphFont.swift in Sources */,
+				C0DE525A00000000000002 /* LegalDocumentConst.swift in Sources */,
+				C0DE525A00000000000004 /* LegalDocument.swift in Sources */,
+				C0DE525A00000000000006 /* LegalDocumentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1687,6 +1722,7 @@
 				698B6F5F41ADDE39FE75950D /* WalkHistoryTests.swift in Sources */,
 				8C413A67B0A3F28712B3F174 /* WalkSessionTests.swift in Sources */,
 				C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */,
+				C0DE525A00000000000008 /* LegalDocumentTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

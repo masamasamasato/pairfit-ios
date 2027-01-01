@@ -6,6 +6,7 @@ struct OnboardingRegisterView: View {
     @EnvironmentObject private var model: AppModel
     @State private var draft = OnboardingDraft.initial
     @State private var showResidencePicker = false
+    @State private var legalDocument: LegalDocumentKind?
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -29,14 +30,24 @@ struct OnboardingRegisterView: View {
             }
             .scrollDismissesKeyboard(.interactively)
 
-            registerButton
-                .padding(.horizontal, DS.Space.screen)
-                .padding(.bottom, DS.Space.lg)
+            VStack(spacing: DS.Space.sm) {
+                OnboardingAgreementLinks { kind in
+                    legalDocument = kind
+                }
+                registerButton
+            }
+            .padding(.horizontal, DS.Space.screen)
+            .padding(.bottom, DS.Space.lg)
         }
         .background(DS.ColorToken.canvas.ignoresSafeArea())
         .sheet(isPresented: $showResidencePicker) {
             ResidenceAreaMapPickerSheet(initialArea: draft.residence) { area in
                 draft.residence = area.normalized()
+            }
+        }
+        .sheet(item: $legalDocument) { kind in
+            LegalDocumentView(kind: kind) {
+                legalDocument = nil
             }
         }
         .accessibilityElement(children: .contain)
