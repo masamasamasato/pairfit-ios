@@ -192,7 +192,7 @@ struct InviteIssueView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .accessibilityIdentifier("button_invite_reissue")
             } else {
-                ProgressView()
+                PairFitLoadingView(size: .medium)
                     .accessibilityIdentifier("progress_invite_issue")
             }
 
