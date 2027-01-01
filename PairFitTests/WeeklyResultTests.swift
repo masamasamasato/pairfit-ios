@@ -79,6 +79,8 @@ final class WeeklyResultTests: XCTestCase {
         XCTAssertTrue(inputData10.contains("月曜 12:00"))
         XCTAssertTrue(inputData10.contains("WEEKLY_RESULT_CUTOFF"))
         XCTAssertTrue(inputData10.contains("null のあいだ勝ち負けのポップアップを出さない"))
+        XCTAssertTrue(inputData10.contains("lead.distance.leader を null"))
+        XCTAssertTrue(inputData10.contains("月曜に歩かず距離が送られない人がいるペア"))
     }
 
     func testケース11_勝敗なしのとき表示しないことを確認する() {
@@ -396,7 +398,7 @@ final class WeeklyResultTests: XCTestCase {
             resultField = "null"
         }
         return """
-        {"period":"last_week","me":{"user_id":"usr_01J8ZK3M9Q","body_stage":2,"distance_km":10.1},"partner":{"user_id":"usr_01J8ZK4P7B","body_stage":7,"distance_km":11.4},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":"me","diff_km":1.3}},"weekly_result":\(resultField),"weight_series":[],"distance_series":[]}
+        {"period":"last_week","me":{"user_id":"usr_01J8ZK3M9Q","body_stage":2,"distance_km":10.1},"partner":{"user_id":"usr_01J8ZK4P7B","body_stage":7,"distance_km":11.4},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":null,"diff_km":1.3}},"weekly_result":\(resultField),"weight_series":[],"distance_series":[]}
         """
     }
 }

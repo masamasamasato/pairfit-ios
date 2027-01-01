@@ -344,7 +344,7 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
-        last_week は、確定して保存した先週の距離と勝敗を返す。週は日本時間（Asia/Tokyo）の月曜から日曜。先週の勝敗は、ペアのふたりとも日本時間のその月曜の日付の距離を 1 回でも送った時点、または月曜 12:00（日本時間、定数 WEEKLY_RESULT_CUTOFF）の早いほうで確定する。確定の前は weekly_result を null にし、iOS は null のあいだ勝ち負けのポップアップを出さない。途中のペア成立、解除、相手のアカウント削除は none。確定のあとでは前週の日付の登録と上書きを受け付けず、409 WEEKLY_RESULT_CLOSED を返す。iOS はこの応答を受けたら再送しない。
+        last_week は、確定時に保存した先週の距離と勝敗だけを返す。確定のあとのリセットや散歩削除では変わらない。週は日本時間（Asia/Tokyo）の月曜から日曜。先週の勝敗は、ペアのふたりとも日本時間のその月曜の日付の距離を 1 回でも送った時点で確定する。月曜に歩かず距離が送られない人がいるペアは、月曜 12:00（日本時間、定数 WEEKLY_RESULT_CUTOFF）に確定する。確定の前は weekly_result を null にし、iOS は null のあいだ勝ち負けのポップアップを出さない。途中のペア成立、解除、相手のアカウント削除は none。weekly_result が none、null、tie のときは lead.distance.leader を null にする。確定のあとでは前週の日付の登録と上書き、散歩の登録を受け付けず、409 WEEKLY_RESULT_CLOSED を返す。iOS はこの応答を受けたら再送しない。
 
         '
       parameters:
@@ -1560,7 +1560,14 @@ components:
               description: 距離のリード差（より歩いた方がリード）
               properties:
                 leader:
-                  $ref: '#/components/schemas/Leader'
+                  type: string
+                  nullable: true
+                  enum:
+                  - me
+                  - partner
+                  - tie
+                  - null
+                  description: 距離のリード。last_week で weekly_result が none、null、tie のときは null。
                 diff_km:
                   type: number
         weekly_result:

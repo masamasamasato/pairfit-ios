@@ -288,12 +288,20 @@ public struct HomeSummary: Codable, Sendable, Equatable {
 
         /// 距離のリード差（より歩いた方がリード）
         public struct Distance: Codable, Sendable, Equatable {
+            /// 距離のリード。last_week で weekly_result が none、null、tie のときは null。
             public var leader: Leader?
             public var diff_km: Double?
 
             public init(leader: Leader? = nil, diff_km: Double? = nil) {
                 self.leader = leader
                 self.diff_km = diff_km
+            }
+
+            /// 距離のリード。last_week で weekly_result が none、null、tie のときは null。
+            public enum Leader: String, Codable, Sendable, CaseIterable {
+                case me = "me"
+                case partner = "partner"
+                case tie = "tie"
             }
         }
     }
