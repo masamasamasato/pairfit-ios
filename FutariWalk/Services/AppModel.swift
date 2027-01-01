@@ -23,6 +23,9 @@ final class AppModel: ObservableObject {
     var inviteIssueID = 0
     @Published var statusMessage: String?
     @Published var accountDeleteStep: AccountDeleteStep = .idle
+    @Published private(set) var accountDeleteInFlight = false
+    private(set) var accountDeleteServerDone = false
+    private let inviteDefaults: UserDefaults
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
@@ -69,11 +72,13 @@ final class AppModel: ObservableObject {
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
         photoStore: SpotPhotoStore = .shared,
-        api: PairFitClient = PairFitClient()
+        api: PairFitClient = PairFitClient(),
+        inviteDefaults: UserDefaults = .standard
     ) {
         self.sync = sync
         self.photoStore = photoStore
         self.api = api
+        self.inviteDefaults = inviteDefaults
         tracker.objectWillChange
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
@@ -251,7 +256,7 @@ final class AppModel: ObservableObject {
 
     private func applyLocalInvite() {
         inviteIssueFailed = false
-        let issued = LocalInviteStore.issue()
+        let issued = LocalInviteStore.issue(defaults: inviteDefaults)
         inviteCode = issued.code
         inviteExpiresAt = issued.expiresAt
         shareURL = InviteCode.inviteURL(code: issued.code)
@@ -349,9 +354,17 @@ final class AppModel: ObservableObject {
 
     /// API 成功後だけ端末データを消し、ウェルカムへ戻す。失敗時は何も消さない。
     func deleteAccount(apiSucceeded: Bool? = nil) async {
-        guard AccountDeleteModel.shouldCallAPI(step: accountDeleteStep) || apiSucceeded != nil else { return }
+        guard !accountDeleteInFlight else { return }
+        guard AccountDeleteModel.shouldStartDelete(step: accountDeleteStep, inFlight: accountDeleteInFlight)
+            || apiSucceeded != nil
+        else { return }
+        accountDeleteInFlight = true
+        defer { accountDeleteInFlight = false }
+
         let succeeded: Bool
-        if let apiSucceeded {
+        if accountDeleteServerDone {
+            succeeded = true
+        } else if let apiSucceeded {
             succeeded = apiSucceeded
         } else if skipsApi {
             succeeded = true
@@ -368,39 +381,77 @@ final class AppModel: ObservableObject {
             statusMessage = AccountDeleteConst.failedTitle
             return
         }
-        await clearAccountLocalData()
+        accountDeleteServerDone = true
+        invalidateAccountWork()
+        let cleared = await clearAccountLocalData()
+        guard cleared else {
+            accountDeleteStep = .failed
+            statusMessage = AccountDeleteConst.failedTitle
+            return
+        }
+        accountDeleteServerDone = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
 
-    private func clearAccountLocalData() async {
-        photoStore.removeAllStoredPhotos()
-        LocalInviteStore.clear()
-        pendingInviteCode = nil
-        inviteCode = nil
-        inviteExpiresAt = nil
-        shouldOpenPartnerLink = false
-        pairStatus = .none
-        pairStatusReady = false
-        homeScreen = nil
-        shareURL = nil
-        var fresh = CoupleSnapshot.demo
-        fresh.hasCompletedOnboarding = false
-        snapshot = fresh
-        selectedTab = .home
+    private func invalidateAccountWork() {
+        resetGeneration += 1
+        profileEditID += 1
+        homeLoadID += 1
+        pairFetchID += 1
+        walkListFetchID += 1
+        spotListFetchID += 1
+        travelFetchID += 1
+        inviteIssueID += 1
+        profileSaveTask?.cancel()
+        profileSaveTask = nil
+        courseSelectTask?.cancel()
+        courseSelectTask = nil
+        weightSyncTasks.values.forEach { $0.cancel() }
+        weightSyncTasks = [:]
+        tracker.discard()
+        mapWalkID = [:]
+        mapSpotID = [:]
+        ApiId.reset()
+    }
+
+    private func clearAccountLocalData() async -> Bool {
         do {
+            try photoStore.removeAllStoredPhotos()
+            LocalInviteStore.clear(defaults: inviteDefaults)
+            pendingInviteCode = nil
+            inviteCode = nil
+            inviteExpiresAt = nil
+            shouldOpenPartnerLink = false
+            pairStatus = .none
+            pairStatusReady = false
+            homeScreen = nil
+            shareURL = nil
+            var fresh = CoupleSnapshot.demo
+            fresh.hasCompletedOnboarding = false
+            snapshot = fresh
+            selectedTab = .home
             try await sync.clearStoredSnapshot()
             try await sync.saveSnapshot(snapshot)
+            return true
         } catch {
-            statusMessage = ApiConst.deleteFailed
+            statusMessage = AccountDeleteConst.failedTitle
+            return false
         }
     }
 
     func persist() async {
         if keepsStoredSnapshot { return }
+        let generation = resetGeneration
+        guard generation == resetGeneration else { return }
         snapshot.remoteUUIDs = ApiId.exported()
         do {
             try await sync.saveSnapshot(snapshot)
+            guard generation == resetGeneration else {
+                try await sync.saveSnapshot(snapshot)
+                return
+            }
         } catch {
+            guard generation == resetGeneration else { return }
             statusMessage = "保存に失敗しました"
         }
     }

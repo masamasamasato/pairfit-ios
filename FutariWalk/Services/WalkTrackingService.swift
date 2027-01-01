@@ -129,6 +129,18 @@ final class WalkTrackingService: NSObject, ObservableObject {
         )
     }
 
+    /// 記録を保存せず止め、残っている点と距離を消す。
+    func discard() {
+        timer?.invalidate()
+        timer = nil
+        manager.stopUpdatingLocation()
+        isTracking = false
+        startedAt = nil
+        livePoints = []
+        liveDistanceKm = 0
+        currentLocation = nil
+    }
+
     func elapsedSeconds(now: Date = Date()) -> TimeInterval {
         guard isTracking, let startedAt else { return 0 }
         return max(0, now.timeIntervalSince(startedAt))

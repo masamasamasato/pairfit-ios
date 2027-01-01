@@ -22,8 +22,12 @@ enum AccountDeleteModel {
         .idle
     }
 
-    static func shouldCallAPI(step: AccountDeleteStep) -> Bool {
-        step == .confirm
+    static func shouldCallAPI(step: AccountDeleteStep, serverAlreadyDeleted: Bool = false) -> Bool {
+        step == .confirm && !serverAlreadyDeleted
+    }
+
+    static func shouldStartDelete(step: AccountDeleteStep, inFlight: Bool) -> Bool {
+        !inFlight && (step == .confirm || step == .failed)
     }
 
     /// API が成功するまで端末データを消さない。

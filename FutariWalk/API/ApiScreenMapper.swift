@@ -30,6 +30,11 @@ enum ApiId {
         byRemote.mapValues(\.uuidString)
     }
 
+    static func reset() {
+        byRemote = [:]
+        byUUID = [:]
+    }
+
     private static func legacyUUID(from raw: String) -> UUID {
         var listByte = [UInt8](repeating: 0, count: ApiConst.uuidByteCount)
         for (index, byte) in raw.utf8.enumerated() {
