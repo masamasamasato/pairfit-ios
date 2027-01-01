@@ -440,7 +440,11 @@ final class AppModel: ObservableObject {
             statusMessage = AccountDeleteConst.failedTitle
             return
         }
-        AccountDeleteCredentialStore.clear()
+        guard AccountDeleteCredentialStore.clear() else {
+            accountDeleteStep = .failed
+            statusMessage = AccountDeleteConst.failedTitle
+            return
+        }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteServerDone = false
@@ -711,7 +715,11 @@ final class AppModel: ObservableObject {
             statusMessage = AccountDeleteConst.failedTitle
             return
         }
-        AccountDeleteCredentialStore.clear()
+        guard AccountDeleteCredentialStore.clear() else {
+            accountDeleteStep = .failed
+            statusMessage = AccountDeleteConst.failedTitle
+            return
+        }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteServerDone = false
