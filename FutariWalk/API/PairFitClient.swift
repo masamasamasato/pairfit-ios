@@ -30,8 +30,12 @@ final class PairFitClient {
         try await send(try resetMyDataRequest(), as: ResetResult.self, status: ApiConst.okStatus)
     }
 
-    func requestAccountDeletion(requestKey: String) async throws -> AccountDeletionJob {
-        try await send(try deleteAccountRequest(requestKey: requestKey), as: AccountDeletionJob.self, status: ApiConst.acceptedStatus)
+    func requestAccountDeletion(requestKey: String, includeAuthorization: Bool = true) async throws -> AccountDeletionJob {
+        try await send(
+            try deleteAccountRequest(requestKey: requestKey, includeAuthorization: includeAuthorization),
+            as: AccountDeletionJob.self,
+            status: ApiConst.acceptedStatus
+        )
     }
 
     func getAccountDeletion(receipt: String) async throws -> AccountDeletionJob {
@@ -127,8 +131,11 @@ final class PairFitClient {
     func getMeRequest() throws -> URLRequest { try urlRequest(getMeCall()) }
     func updateMeRequest(body: MeUpdate) throws -> URLRequest { try urlRequest(try updateMeCall(body: body)) }
     func resetMyDataRequest() throws -> URLRequest { try urlRequest(resetMyDataCall()) }
-    func deleteAccountRequest(requestKey: String) throws -> URLRequest {
+    func deleteAccountRequest(requestKey: String, includeAuthorization: Bool = true) throws -> URLRequest {
         var request = try urlRequest(deleteAccountCall())
+        if !includeAuthorization {
+            request.setValue(nil, forHTTPHeaderField: ApiConst.authHeader)
+        }
         request.setValue(requestKey, forHTTPHeaderField: ApiConst.deletionRequestKeyHeader)
         return request
     }

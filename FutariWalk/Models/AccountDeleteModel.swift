@@ -51,4 +51,17 @@ enum AccountDeleteModel {
     static func stepAfterAPI(succeeded: Bool) -> AccountDeleteStep {
         succeeded ? .idle : .failed
     }
+
+    /// 保存済みの receipt か再試行キーがあれば、起動時に削除を再開する。
+    static func shouldResume(receipt: String, requestKey: String, serverDone: Bool) -> Bool {
+        serverDone || !receipt.isEmpty || !requestKey.isEmpty
+    }
+
+    static func shouldKeepPolling(attempt: Int, limit: Int = AccountDeleteConst.maxPollAttempts) -> Bool {
+        attempt < limit
+    }
+
+    static func shouldReaccept(attempt: Int, limit: Int = AccountDeleteConst.maxAcceptAttempts) -> Bool {
+        attempt < limit
+    }
 }

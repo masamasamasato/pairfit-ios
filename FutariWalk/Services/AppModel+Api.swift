@@ -46,7 +46,7 @@ extension AppModel {
                     profileSavePending -= 1
                     return
                 }
-                statusMessage = ApiConst.saveFailed
+                noteRemoteWriteFailure(error)
                 await persist()
             }
             profileSavePending -= 1
@@ -86,7 +86,7 @@ extension AppModel {
                     courseSelectPending -= 1
                     return
                 }
-                statusMessage = ApiConst.saveFailed
+                noteRemoteWriteFailure(error)
             }
             courseSelectPending -= 1
         }
@@ -123,7 +123,7 @@ extension AppModel {
             Task { await refreshRest() }
             return true
         } catch {
-            statusMessage = ApiConst.saveFailed
+            noteRemoteWriteFailure(error)
             return false
         }
     }
@@ -152,7 +152,7 @@ extension AppModel {
                 }
                 await persist()
             } catch {
-                statusMessage = ApiConst.deleteFailed
+                noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
             }
         }
     }
@@ -220,7 +220,7 @@ extension AppModel {
             )
             return true
         } catch {
-            statusMessage = ApiConst.saveFailed
+            noteRemoteWriteFailure(error)
             return false
         }
     }
@@ -288,6 +288,9 @@ extension AppModel {
     }
 
     func handleMeFailure(_ error: Swift.Error) {
+        if hasAccountDeletionCredentials {
+            return
+        }
         if let fault = error as? ApiFault, fault == .badStatus(ApiConst.notFoundStatus) {
             snapshot.hasCompletedOnboarding = false
         }

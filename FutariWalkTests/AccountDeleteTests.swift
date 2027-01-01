@@ -112,6 +112,9 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
         XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.deletionRequestKeyHeader), "req_01J8ZK9A1B")
         XCTAssertNil(deleteRequest.httpBody)
+        let keyOnlyRequest = try client.deleteAccountRequest(requestKey: "req_01J8ZK9A1B", includeAuthorization: false)
+        XCTAssertNil(keyOnlyRequest.value(forHTTPHeaderField: ApiConst.authHeader))
+        XCTAssertEqual(keyOnlyRequest.value(forHTTPHeaderField: ApiConst.deletionRequestKeyHeader), "req_01J8ZK9A1B")
         let statusRequest = try client.getAccountDeletionRequest(receipt: inputData13)
         XCTAssertEqual(statusRequest.httpMethod, "GET")
         XCTAssertEqual(statusRequest.url?.path, "/v1/account/deletion")
@@ -168,6 +171,29 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(inputData17.accountDeleteServerDone)
         XCTAssertFalse(inputData17.snapshot.hasCompletedOnboarding)
         XCTAssertEqual(inputData17.accountDeleteStep, .idle)
+    }
+
+    func testケース18_保存済みの削除資格があるとき起動時に再開することを確認する() {
+        let inputData18 = "rcpt_01J8ZK9A1B"
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: inputData18, requestKey: "", serverDone: false))
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "req_01J8ZK9A1B", serverDone: false))
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: true))
+        XCTAssertFalse(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: false))
+    }
+
+    func testケース19_照会と再受付に上限があることを確認する() {
+        let inputData19 = AccountDeleteConst.maxPollAttempts
+        XCTAssertTrue(AccountDeleteModel.shouldKeepPolling(attempt: 0))
+        XCTAssertFalse(AccountDeleteModel.shouldKeepPolling(attempt: inputData19))
+        XCTAssertTrue(AccountDeleteModel.shouldReaccept(attempt: 0))
+        XCTAssertFalse(AccountDeleteModel.shouldReaccept(attempt: AccountDeleteConst.maxAcceptAttempts))
+    }
+
+    func testケース20_読み込み表示の文言を読み上げに使うことを確認する() {
+        let inputData20 = AccountDeleteConst.deletingMessage
+        XCTAssertEqual(LoadingAccessibility.label(message: inputData20), inputData20)
+        XCTAssertEqual(LoadingAccessibility.label(message: nil), LoadingConst.accessibilityLabel)
+        XCTAssertEqual(LoadingAccessibility.label(message: ""), LoadingConst.accessibilityLabel)
     }
 
     @MainActor

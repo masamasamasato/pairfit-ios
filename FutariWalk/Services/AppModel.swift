@@ -128,16 +128,14 @@ final class AppModel: ObservableObject {
         restoreDemoPhotosIfNeeded()
         restoreRemoteIDs()
         accountDeleteServerDone = inviteDefaults.bool(forKey: AccountDeleteConst.serverDoneDefaultsKey)
-        if accountDeleteServerDone {
-            let cleared = await clearAccountLocalData()
-            if cleared {
-                inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
-                inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
-                inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
-                accountDeleteServerDone = false
-            } else {
-                accountDeleteStep = .failed
-                statusMessage = AccountDeleteConst.failedTitle
+        if AccountDeleteModel.shouldResume(
+            receipt: inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "",
+            requestKey: inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? "",
+            serverDone: accountDeleteServerDone
+        ) {
+            accountDeleteStep = .confirm
+            await deleteAccount()
+            if accountDeleteStep == .failed || accountDeleteServerDone {
                 isLoaded = true
                 return
             }
@@ -421,21 +419,29 @@ final class AppModel: ObservableObject {
     /// 202 で受け付けたあと、GET /v1/account/deletion が completed を返すまで待つ。
     private func finishServerDeletion() async throws {
         var receipt = inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? ""
+        var acceptAttempts = 0
         if receipt.isEmpty {
             receipt = try await acceptAccountDeletion()
+            acceptAttempts = 1
         }
-        while true {
+        var pollAttempts = 0
+        while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
+            pollAttempts += 1
             let job: AccountDeletionJob
             do {
                 job = try await api.getAccountDeletion(receipt: receipt)
             } catch ApiFault.badStatus(ApiConst.notFoundStatus) {
-                receipt = try await acceptAccountDeletion()
+                receipt = try await reacceptAccountDeletion(attempts: &acceptAttempts)
+                continue
+            } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+                receipt = try await reacceptAccountDeletion(attempts: &acceptAttempts)
                 continue
             }
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                 return
             }
             if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+                discardFailedDeletionCredentials()
                 throw ApiFault.badBody
             }
             guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
@@ -443,6 +449,16 @@ final class AppModel: ObservableObject {
             }
             try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
+        throw ApiFault.badBody
+    }
+
+    private func reacceptAccountDeletion(attempts: inout Int) async throws -> String {
+        guard AccountDeleteModel.shouldReaccept(attempt: attempts) else {
+            throw ApiFault.badBody
+        }
+        attempts += 1
+        try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
+        return try await acceptAccountDeletion()
     }
 
     private func acceptAccountDeletion() async throws -> String {
@@ -451,7 +467,16 @@ final class AppModel: ObservableObject {
             requestKey = UUID().uuidString
             inviteDefaults.set(requestKey, forKey: AccountDeleteConst.requestKeyDefaultsKey)
         }
-        let job = try await api.requestAccountDeletion(requestKey: requestKey)
+        let job: AccountDeletionJob
+        do {
+            job = try await api.requestAccountDeletion(requestKey: requestKey)
+        } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+            job = try await api.requestAccountDeletion(requestKey: requestKey, includeAuthorization: false)
+        }
+        if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+            discardFailedDeletionCredentials()
+            throw ApiFault.badBody
+        }
         guard let receipt = job.deletion_receipt, !receipt.isEmpty else { throw ApiFault.badBody }
         inviteDefaults.set(receipt, forKey: AccountDeleteConst.receiptDefaultsKey)
         if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
@@ -461,6 +486,39 @@ final class AppModel: ObservableObject {
             throw ApiFault.badBody
         }
         return receipt
+    }
+
+    private func discardFailedDeletionCredentials() {
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
+    }
+
+    func noteRemoteWriteFailure(_ error: Error, fallback: String = ApiConst.saveFailed) {
+        if (error as? ApiFault) == .deletionInProgress {
+            statusMessage = AccountDeleteConst.deletingMessage
+            Task { await resumeAccountDeletionIfNeeded() }
+            return
+        }
+        statusMessage = fallback
+    }
+
+    var hasAccountDeletionCredentials: Bool {
+        AccountDeleteModel.shouldResume(
+            receipt: inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "",
+            requestKey: inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? "",
+            serverDone: accountDeleteServerDone
+        )
+    }
+
+    func resumeAccountDeletionIfNeeded() async {
+        guard !accountDeleteInFlight else { return }
+        guard AccountDeleteModel.shouldResume(
+            receipt: inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "",
+            requestKey: inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? "",
+            serverDone: accountDeleteServerDone
+        ) else { return }
+        accountDeleteStep = .confirm
+        await deleteAccount()
     }
 
     private func invalidateAccountWork() {
@@ -595,7 +653,7 @@ final class AppModel: ObservableObject {
             do {
                 _ = try await self.api.saveWeight(body: WeightInput(recorded_date: day, weight_kg: weight))
             } catch {
-                self.statusMessage = ApiConst.saveFailed
+                self.noteRemoteWriteFailure(error)
             }
         }
     }
@@ -622,6 +680,10 @@ final class AppModel: ObservableObject {
             do {
                 try await self.api.deleteWeight(recordedDate: day)
             } catch {
+                if (error as? ApiFault) == .deletionInProgress {
+                    self.noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
+                    return
+                }
                 self.restoreDeletedWeightIfIdle(log, day: day)
             }
         }
@@ -773,7 +835,7 @@ final class AppModel: ObservableObject {
                 creatingWalkIDs.remove(credited.id)
                 deletedWhileCreating.remove(credited.id)
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                statusMessage = ApiConst.saveFailed
+                noteRemoteWriteFailure(error)
                 await persist()
             }
         }
@@ -829,6 +891,10 @@ final class AppModel: ObservableObject {
             } catch {
                 deletingWalkIDs.remove(id)
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                if (error as? ApiFault) == .deletionInProgress {
+                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
+                    return
+                }
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     hiddenWalkRemoteIDs.remove(walkId)
                 }
@@ -1100,7 +1166,7 @@ final class AppModel: ObservableObject {
             await persist()
         } catch {
             isResetting = false
-            statusMessage = ApiConst.deleteFailed
+            noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
         }
     }
 
@@ -1189,7 +1255,7 @@ final class AppModel: ObservableObject {
                                 body: SpotUpdate(name: latest.name, memo: latest.memo, photo_s3_keys: nil)
                             )
                         } catch {
-                            statusMessage = ApiConst.saveFailed
+                            noteRemoteWriteFailure(error)
                         }
                     }
                 }
@@ -1198,7 +1264,7 @@ final class AppModel: ObservableObject {
                 creatingSpotIDs.remove(spot.id)
                 deletedWhileCreatingSpots.remove(spot.id)
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                statusMessage = ApiConst.saveFailed
+                noteRemoteWriteFailure(error)
                 await persist()
             }
         }
@@ -1252,7 +1318,7 @@ final class AppModel: ObservableObject {
             }
             return applySpotLocally(saved)
         } catch {
-            statusMessage = ApiConst.saveFailed
+            noteRemoteWriteFailure(error)
             return false
         }
     }
@@ -1323,6 +1389,10 @@ final class AppModel: ObservableObject {
             } catch {
                 deletingSpotIDs.remove(id)
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                if (error as? ApiFault) == .deletionInProgress {
+                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
+                    return
+                }
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     hiddenSpotRemoteIDs.remove(spotId)
                 }

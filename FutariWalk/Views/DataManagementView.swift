@@ -199,6 +199,7 @@ struct DataManagementView: View {
                 }
             }
         }
+        .accessibilityHidden(model.accountDeleteInFlight)
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
         .interactiveDismissDisabled(model.accountDeleteInFlight)
