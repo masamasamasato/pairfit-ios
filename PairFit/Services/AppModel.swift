@@ -409,6 +409,7 @@ final class AppModel: ObservableObject {
         guard acceptsPairFetch(pairID) else { return }
         let latestShown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
         guard latestShown != currentWeek else { return }
+        guard let kind = WeeklyResult.kind(from: distances.weeklyResult) else { return }
         inviteDefaults.set(distances.mine, forKey: WeeklyResultConst.previousMineDefaultsKey)
         inviteDefaults.set(distances.partner, forKey: WeeklyResultConst.previousPartnerDefaultsKey)
         inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.storedWeekDefaultsKey)
@@ -419,7 +420,6 @@ final class AppModel: ObservableObject {
             previousMineKm: distances.mine,
             previousPartnerKm: distances.partner
         ) else { return }
-        let kind = WeeklyResult.kind(mineKm: distances.mine, partnerKm: distances.partner)
         weeklyResultTitle = WeeklyResult.title(for: kind)
         weeklyResultDetail = String(format: WeeklyResultConst.kmFormat, distances.mine)
             + " / "
@@ -431,21 +431,22 @@ final class AppModel: ObservableObject {
         now: Date,
         pairID: Int,
         generation: Int
-    ) async -> (mine: Double, partner: Double)? {
+    ) async -> (mine: Double, partner: Double, weeklyResult: String?)? {
         if skipsApi {
             let start = WeeklyResult.previousWeekStart(now: now)
             let end = WeeklyResult.weekStart(now: now)
             let mine = snapshot.routes
                 .filter { $0.startedAt >= start && $0.startedAt < end }
                 .reduce(0) { $0 + $1.distanceKm }
-            return (mine, snapshot.partner.weeklyDistanceKm)
+            let partner = snapshot.partner.weeklyDistanceKm
+            return (mine, partner, WeeklyResult.resultValue(mineKm: mine, partnerKm: partner))
         }
         do {
             let summary = try await api.getHomeSummary(periodRaw: ApiConst.lastWeekPeriod)
             guard acceptsRemoteFetch(generation) else { return nil }
             guard acceptsPairFetch(pairID) else { return nil }
             guard let partnerKm = summary.partner?.distance_km else { return nil }
-            return (summary.me.distance_km, partnerKm)
+            return (summary.me.distance_km, partnerKm, summary.weekly_result?.rawValue)
         } catch ApiFault.accountDeleted {
             await clearLocalDataAfterAccountDeleted(expectedGeneration: generation)
             return nil

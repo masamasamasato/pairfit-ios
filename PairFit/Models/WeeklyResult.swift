@@ -50,6 +50,30 @@ enum WeeklyResult {
         return .tie
     }
 
+    static func kind(from weeklyResult: String?) -> WeeklyResultKind? {
+        switch weeklyResult {
+        case WeeklyResultConst.resultMe:
+            return .win
+        case WeeklyResultConst.resultPartner:
+            return .lose
+        case WeeklyResultConst.resultTie:
+            return .tie
+        default:
+            return nil
+        }
+    }
+
+    static func resultValue(mineKm: Double, partnerKm: Double) -> String {
+        switch kind(mineKm: mineKm, partnerKm: partnerKm) {
+        case .win:
+            return WeeklyResultConst.resultMe
+        case .lose:
+            return WeeklyResultConst.resultPartner
+        case .tie:
+            return WeeklyResultConst.resultTie
+        }
+    }
+
     static func title(for kind: WeeklyResultKind) -> String {
         switch kind {
         case .win: return WeeklyResultConst.winTitle

@@ -74,6 +74,23 @@ final class WeeklyResultTests: XCTestCase {
         XCTAssertTrue(inputData10.contains("HomePeriod:"))
         XCTAssertTrue(inputData10.contains("- last_week"))
         XCTAssertTrue(inputData10.contains("$ref: '#/components/parameters/HomePeriod'"))
+        XCTAssertTrue(inputData10.contains("weekly_result:"))
+        XCTAssertTrue(inputData10.contains("- none"))
+    }
+
+    func testケース11_勝敗なしのとき表示しないことを確認する() {
+        let inputData11 = WeeklyResultConst.resultNone
+        XCTAssertNil(WeeklyResult.kind(from: inputData11))
+    }
+
+    func testケース12_未確定のとき表示しないことを確認する() {
+        let inputData12: String? = nil
+        XCTAssertNil(WeeklyResult.kind(from: inputData12))
+    }
+
+    func testケース13_自分が勝者のとき勝ちにすることを確認する() {
+        let inputData13 = WeeklyResultConst.resultMe
+        XCTAssertEqual(WeeklyResult.kind(from: inputData13), .win)
     }
 
     private static func bundledOpenAPI() -> URL {
