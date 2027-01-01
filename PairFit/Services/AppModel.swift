@@ -501,6 +501,7 @@ final class AppModel: ObservableObject {
         }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         accountDeleteServerDone = false
         deletionResumeBlocked = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
@@ -740,12 +741,13 @@ final class AppModel: ObservableObject {
             return
         }
         var pollAttempts = 0
-        var sawDeletionJob = false
+        var sawDeletionJob = inviteDefaults.bool(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
             do {
                 let job = try await api.getAccountDeletion(receipt: "")
                 sawDeletionJob = true
+                inviteDefaults.set(true, forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                 if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                     await clearLocalDataAfterRemoteDeletion()
                     return
@@ -804,6 +806,7 @@ final class AppModel: ObservableObject {
         }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         accountDeleteServerDone = false
         deletionResumeBlocked = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)

@@ -544,6 +544,28 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース44_削除ジョブ確認後に中断し再開直後の401でも端末データを消すことを確認する() async throws {
+        let inputData44 = try Self.makeAPIModel()
+        inputData44.snapshot.hasCompletedOnboarding = true
+        XCTAssertTrue(AccountDeleteCredentialStore.clear())
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            return (200, Self.jobJSON(status: "pending", receipt: nil))
+        }
+        await inputData44.resumeAccountDeletionIfNeeded()
+        XCTAssertTrue(inputData44.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData44.accountDeleteStep, .confirm)
+        AccountDeleteURLProtocol.handler = { _ in
+            (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+        }
+        await inputData44.resumeAccountDeletionIfNeeded()
+        XCTAssertFalse(inputData44.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData44.accountDeleteStep, .idle)
+    }
+
+    @MainActor
     func testケース42_照会が上限でもpendingなら失敗にしないことを確認する() async throws {
         let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
         let inputData42 = try Self.makeAPIModel()
