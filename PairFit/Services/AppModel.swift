@@ -823,7 +823,9 @@ final class AppModel: ObservableObject {
         inviteDefaults.set(true, forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
-        invalidateInFlightAccountWork()
+        if !isResetting {
+            invalidateInFlightAccountWork()
+        }
         let startedGeneration = resetGeneration
         accountDeleteStep = .confirm
         do {
