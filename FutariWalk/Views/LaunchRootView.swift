@@ -17,38 +17,15 @@ struct LaunchRootView: View {
 
     var body: some View {
         Group {
+            #if DEBUG
             if LoadingDemoLaunch.isEnabled() {
                 PairFitLoadingDemoView(prefersDark: LoadingDemoLaunch.prefersDark())
-            } else if model.keepsStoredSnapshot || model.deletionResumeBlocked {
-                VStack(spacing: 16) {
-                    Text(model.statusMessage ?? (model.deletionResumeBlocked ? AccountDeleteConst.failedTitle : "保存データを読み込めませんでした"))
-                    Button("再試行") {
-                        Task { await model.bootstrap() }
-                    }
-                }
             } else {
-            switch destination {
-            case .splash:
-                SplashView(visible: logoVisible)
-            case .welcome:
-                if showRegister {
-                    OnboardingRegisterView {
-                        showRegister = false
-                    }
-                } else {
-                    WelcomeView(
-                        onStart: { showRegister = true },
-                        onInvite: { showInvite = true }
-                    )
-                }
-            case .home:
-                RootTabView()
-                    .accessibilityHidden(showsPairStatusRetry)
-                    .task {
-                        await model.refreshHealthDistance()
-                    }
+                launchContent
             }
-            }
+            #else
+            launchContent
+            #endif
         }
         .animation(.easeInOut(duration: 0.28), value: destination)
         .animation(.easeInOut(duration: 0.22), value: showRegister)
@@ -98,6 +75,40 @@ struct LaunchRootView: View {
             splashFinished = true
             await model.refreshPairStatus()
             presentPendingInviteIfNeeded()
+        }
+    }
+
+    @ViewBuilder
+    private var launchContent: some View {
+        if model.keepsStoredSnapshot || model.deletionResumeBlocked {
+            VStack(spacing: 16) {
+                Text(model.statusMessage ?? (model.deletionResumeBlocked ? AccountDeleteConst.failedTitle : "保存データを読み込めませんでした"))
+                Button("再試行") {
+                    Task { await model.bootstrap() }
+                }
+            }
+        } else {
+            switch destination {
+            case .splash:
+                SplashView(visible: logoVisible)
+            case .welcome:
+                if showRegister {
+                    OnboardingRegisterView {
+                        showRegister = false
+                    }
+                } else {
+                    WelcomeView(
+                        onStart: { showRegister = true },
+                        onInvite: { showInvite = true }
+                    )
+                }
+            case .home:
+                RootTabView()
+                    .accessibilityHidden(showsPairStatusRetry)
+                    .task {
+                        await model.refreshHealthDistance()
+                    }
+            }
         }
     }
 
