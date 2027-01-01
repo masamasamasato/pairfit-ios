@@ -58,6 +58,22 @@ final class TestFlightPrepTests: XCTestCase {
         )
     }
 
+    func testケース7_xcconfigの本番URLがコメントで切れない書き方になっていることを確認する() throws {
+        let inputData7 = try String(contentsOf: Self.repoFile("Config/Local.xcconfig.example"), encoding: .utf8)
+        XCTAssertTrue(inputData7.contains("https:/$()/"))
+        let release = try String(contentsOf: Self.repoFile("Config/Release.xcconfig"), encoding: .utf8)
+        XCTAssertTrue(release.contains("https:/$()/"))
+        let script = try String(contentsOf: Self.repoFile("scripts/check_release_api_url.sh"), encoding: .utf8)
+        XCTAssertTrue(script.contains("*://*"))
+    }
+
+    private static func repoFile(_ relativePath: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(relativePath)
+    }
+
     private static func appInfoPlist() throws -> [String: Any] {
         let bundle = Bundle(for: AppModel.self)
         let url = try XCTUnwrap(bundle.url(forResource: "Info", withExtension: "plist"))

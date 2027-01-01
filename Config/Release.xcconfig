@@ -1,4 +1,5 @@
 // Release。モックホストは使わない。本番 URL は空のままコミットし、Local.xcconfig かビルド時に入れる。
+// xcconfig では // から行末までがコメントになる。Local.xcconfig に入れるときは https:/$()/ のあとにホストを書く。
 PAIRFIT_PRODUCTION_URL =
 #include "Signing.xcconfig"
 PAIRFIT_MOCK_HOST =

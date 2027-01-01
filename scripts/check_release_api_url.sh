@@ -13,3 +13,10 @@ if [ -z "$url" ] || [ "$url" = '$(PAIRFIT_PRODUCTION_URL)' ]; then
   echo "error: Release ビルドの本番 API URL が空です。PAIRFIT_PRODUCTION_URL を設定してください。"
   exit 1
 fi
+case "$url" in
+  *://*) ;;
+  *)
+    echo "error: Release ビルドの本番 API URL が途中で切れています。xcconfig では // がコメントになるので、https:/\$()/ の形で書いてください。"
+    exit 1
+    ;;
+esac
