@@ -30,11 +30,11 @@ final class HealthDistanceTests: XCTestCase {
         XCTAssertEqual(HealthDistanceImport.creditedKm(walkKm: inputData4Walk, walkingKm: inputData4Walking), 0)
     }
 
-    func testケース5_使えない端末のとき手入力と出すことを確認する() {
+    func testケース5_使えない端末のとき使えませんと出すことを確認する() {
         let inputData5Available = false
         XCTAssertEqual(
             HealthDistanceImport.statusTitle(isAvailable: inputData5Available, authorized: false, readable: false),
-            HealthDistanceConst.manualRowTitle
+            HealthDistanceConst.unavailableTitle
         )
     }
 
@@ -76,11 +76,10 @@ final class HealthDistanceTests: XCTestCase {
         XCTAssertEqual(HealthDistanceStore.load(defaults: defaults, key: HealthDistanceConst.dailyDefaultsKey)["2027-01-04"], 3.2)
     }
 
-    func testケース10_手入力が0_1km単位でないとき保存しないことを確認する() {
-        let inputData10 = 1.25
-        let inputData10Valid = 1.2
-        XCTAssertFalse(HealthDistanceImport.isValidManualKm(inputData10))
-        XCTAssertTrue(HealthDistanceImport.isValidManualKm(inputData10Valid))
+    func testケース10_許可すると歩いた距離も入ると伝えることを確認する() {
+        let inputData10 = HealthDistanceConst.permissionHint
+        XCTAssertEqual(inputData10, "許可すると、歩いた距離も対決に入ります。")
+        XCTAssertEqual(HealthDistanceConst.openSettingsTitle, "設定を開く")
     }
 
     func testケース11_週の距離は日ごとの大きい方を足すことを確認する() {
@@ -165,16 +164,18 @@ final class HealthDistanceTests: XCTestCase {
     }
 
     @MainActor
-    func testケース19_リセット中の手入力は保存しないことを確認する() async {
+    func testケース19_許可していないとき設定を開く導線を出すことを確認する() {
         let suite = "pairfit.health.test.case19"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         let inputData19 = AppModel(inviteDefaults: defaults)
-        inputData19.resetAllJourneyCourses()
-        guard inputData19.isResetting else { return }
-        await inputData19.saveManualWalkingDistance(km: 1.2)
-        let saved = HealthDistanceStore.load(defaults: defaults, key: HealthDistanceConst.manualDefaultsKey)
-        XCTAssertTrue(saved.isEmpty)
+        XCTAssertTrue(inputData19.healthDistanceShowsSettings)
+        defaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        defaults.set(true, forKey: HealthDistanceConst.readableDefaultsKey)
+        XCTAssertEqual(
+            inputData19.healthDistanceStatusTitle == HealthDistanceConst.connectedTitle,
+            !inputData19.healthDistanceShowsSettings
+        )
     }
 
     func testケース20_リセット境界より前の取り込み開始を後ろへずらすことを確認する() {

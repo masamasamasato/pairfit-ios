@@ -397,7 +397,7 @@ public struct WeightLog: Codable, Sendable, Equatable {
 public struct WalkingDistanceInput: Codable, Sendable, Equatable {
     /// その日の歩行距離（km）。0.1km 単位。
     public var distance_km: Double
-    /// healthkit はヘルスケアの自動取り込み、manual は手入力。
+    /// healthkit はヘルスケアの自動取り込み。
     public var source: Source
 
     public init(distance_km: Double, source: Source) {
@@ -405,10 +405,9 @@ public struct WalkingDistanceInput: Codable, Sendable, Equatable {
         self.source = source
     }
 
-    /// healthkit はヘルスケアの自動取り込み、manual は手入力。
+    /// healthkit はヘルスケアの自動取り込み。
     public enum Source: String, Codable, Sendable, CaseIterable {
         case healthkit = "healthkit"
-        case manual = "manual"
     }
 }
 
@@ -427,7 +426,6 @@ public struct WalkingDistance: Codable, Sendable, Equatable {
 
     public enum Source: String, Codable, Sendable, CaseIterable {
         case healthkit = "healthkit"
-        case manual = "manual"
     }
 }
 

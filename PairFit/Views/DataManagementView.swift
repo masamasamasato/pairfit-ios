@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private enum DataManagementEditor: Identifiable {
     case displayName
@@ -24,8 +25,6 @@ struct DataManagementView: View {
     @State private var showAccountDeleteExplain = false
     @State private var showAccountDeleteConfirm = false
     @State private var showAccountDeleteFailed = false
-    @State private var showManualDistance = false
-    @State private var manualDistanceText = ""
 
     var body: some View {
         NavigationStack {
@@ -89,15 +88,16 @@ struct DataManagementView: View {
                         ) {
                             Task { await model.connectHealthDistance() }
                         }
-                        ProfileSettingsDivider()
-                        ProfileSettingsRow(
-                            title: HealthDistanceConst.manualRowTitle,
-                            valueText: HealthDistanceConst.manualHint,
-                            icon: "figure.walk",
-                            tint: DS.ColorToken.accent,
-                            id: "row_data_manual_distance"
-                        ) {
-                            showManualDistance = true
+                        Text(HealthDistanceConst.permissionHint)
+                            .font(DS.FontToken.caption)
+                            .foregroundStyle(DS.ColorToken.textSecondary)
+                            .padding(.horizontal, DS.Space.xxs)
+                            .accessibilityIdentifier("text_data_health_hint")
+                        if model.healthDistanceShowsSettings {
+                            Button(HealthDistanceConst.openSettingsTitle) {
+                                model.openHealthSettings()
+                            }
+                            .accessibilityIdentifier("button_data_health_settings")
                         }
                     }
 
@@ -140,17 +140,6 @@ struct DataManagementView: View {
                         .disabled(model.accountDeleteInFlight)
                         .accessibilityIdentifier("button_data_management_close")
                 }
-            }
-            .alert(HealthDistanceConst.manualRowTitle, isPresented: $showManualDistance) {
-                TextField(HealthDistanceConst.unitKm, text: $manualDistanceText)
-                    .keyboardType(.decimalPad)
-                Button(HealthDistanceConst.saveTitle) {
-                    let km = Double(manualDistanceText.replacingOccurrences(of: ",", with: ".")) ?? -1
-                    Task { await model.saveManualWalkingDistance(km: km) }
-                }
-                Button(HealthDistanceConst.cancelTitle, role: .cancel) {}
-            } message: {
-                Text(HealthDistanceConst.manualHint)
             }
             .sheet(item: $editor) { item in
                 switch item {

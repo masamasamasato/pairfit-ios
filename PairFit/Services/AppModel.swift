@@ -525,29 +525,20 @@ final class AppModel: ObservableObject {
         await refreshHealthDistance()
     }
 
-    func saveManualWalkingDistance(km: Double, now: Date = Date()) async {
-        let generation = resetGeneration
-        guard !isResetting else {
-            statusMessage = ApiConst.saveFailed
-            return
-        }
-        guard HealthDistanceImport.isValidManualKm(km) else {
-            statusMessage = ApiConst.saveFailed
-            return
-        }
-        guard generation == resetGeneration, !accountDeleteServerDone else { return }
-        let day = HealthDistanceImport.dayKey(for: now)
-        var manual = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
-        manual[day] = HealthDistanceImport.roundedKm(km)
-        HealthDistanceStore.save(manual, defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
-        await refreshHealthDistance()
+    var healthDistanceShowsSettings: Bool {
+        healthDistanceStatusTitle != HealthDistanceConst.connectedTitle
+    }
+
+    func openHealthSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     private func importedWeeklyDistance(upload: Bool = true) async -> (km: Double, usedFallback: Bool) {
         let generation = resetGeneration
         let dayKeys = HealthDistanceImport.recentDayKeys()
-        var walkingByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
-        var source = WalkingDistanceInput.Source.manual
+        var walkingByDay: [String: Double] = [:]
+        let source = WalkingDistanceInput.Source.healthkit
         let authorized = inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey)
         if authorized, healthKit.isAvailable {
             var healthByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
@@ -566,7 +557,6 @@ final class AppModel: ObservableObject {
             inviteDefaults.set(readable, forKey: HealthDistanceConst.readableDefaultsKey)
             if readable {
                 walkingByDay = healthByDay
-                source = .healthkit
                 HealthDistanceStore.save(healthByDay, defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
             }
         }

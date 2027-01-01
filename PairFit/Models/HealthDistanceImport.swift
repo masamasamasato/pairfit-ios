@@ -12,12 +12,6 @@ enum HealthDistanceImport {
         (km * HealthDistanceConst.kmScale).rounded() / HealthDistanceConst.kmScale
     }
 
-    static func isValidManualKm(_ km: Double) -> Bool {
-        guard km >= HealthDistanceConst.minimumKm, km <= HealthDistanceConst.maximumKm else { return false }
-        let scaled = (km * HealthDistanceConst.kmScale).rounded()
-        return abs(scaled / HealthDistanceConst.kmScale - km) < HealthDistanceConst.kmTolerance
-    }
-
     static func recordCalendar(timeZone: TimeZone = .current) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -83,7 +77,7 @@ enum HealthDistanceImport {
     }
 
     static func statusTitle(isAvailable: Bool, authorized: Bool, readable: Bool) -> String {
-        guard isAvailable else { return HealthDistanceConst.manualRowTitle }
+        guard isAvailable else { return HealthDistanceConst.unavailableTitle }
         guard authorized else { return HealthDistanceConst.connectTitle }
         return readable ? HealthDistanceConst.connectedTitle : HealthDistanceConst.unreadableTitle
     }
@@ -100,7 +94,7 @@ enum HealthDistanceStore {
 
     static func clear(defaults: UserDefaults) {
         defaults.removeObject(forKey: HealthDistanceConst.dailyDefaultsKey)
-        defaults.removeObject(forKey: HealthDistanceConst.manualDefaultsKey)
+        defaults.removeObject(forKey: HealthDistanceConst.legacyManualDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.authorizedDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.readableDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.backgroundPendingKey)
