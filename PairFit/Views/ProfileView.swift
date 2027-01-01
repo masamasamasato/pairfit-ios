@@ -103,7 +103,9 @@ struct ProfileView: View {
             }) {
                 DataManagementView()
             }
-            .sheet(isPresented: $showNotificationSettings) {
+            .sheet(isPresented: $showNotificationSettings, onDismiss: {
+                openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
+            }) {
                 NotificationSettingsView()
             }
             .sheet(item: $legalDocument, onDismiss: {
@@ -124,6 +126,7 @@ struct ProfileView: View {
         guard shouldOpen else { return }
         if editor != nil, editor != .partner { return }
         if showDataManagement { return }
+        if showNotificationSettings { return }
         if legalDocument != nil { return }
         editor = .partner
         model.shouldOpenPartnerLink = false

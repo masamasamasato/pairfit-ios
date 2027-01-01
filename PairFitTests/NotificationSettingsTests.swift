@@ -62,9 +62,25 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(inputData5.minute, NotificationConst.defaultMinute)
     }
 
-    func testケース6_アカウント削除後の通知がオフであることを確認する() {
-        let inputData6 = NotificationSettings.off
-        XCTAssertEqual(inputData6.mode, .off)
-        XCTAssertNil(NotificationSchedule.dateComponents(for: inputData6))
+    @MainActor
+    func testケース6_アカウント削除に成功したとき通知設定と予約がオフになることを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-delete-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-delete-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        NotificationSettingsStore.save(.default, defaults: defaults)
+        let inputData6 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        inputData6.snapshot.hasCompletedOnboarding = true
+        inputData6.notificationSettings = .default
+        inputData6.accountDeleteStep = .confirm
+        LocalNotificationService.lastAppliedForTests = .default
+        await inputData6.deleteAccount(apiSucceeded: true)
+        XCTAssertEqual(inputData6.notificationSettings.mode, .off)
+        XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults).mode, .off)
+        XCTAssertEqual(LocalNotificationService.lastAppliedForTests?.mode, .off)
     }
 }

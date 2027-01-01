@@ -29,6 +29,7 @@ final class AppModel: ObservableObject {
     @Published var selectedTab: RootTab = .home
     @Published var notificationSettings = NotificationSettings.default
     private var notificationApplySeq = 0
+    private var notificationApplyTask: Task<NotificationApplyResult, Never>?
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
 
@@ -405,15 +406,20 @@ final class AppModel: ObservableObject {
         notificationApplySeq += 1
         let applyID = notificationApplySeq
         let generation = resetGeneration
-        let applied = await LocalNotificationService.apply(value)
+        let applied = await enqueueNotificationApply(value, applyID: applyID, generation: generation)
         guard applyID == notificationApplySeq else { return }
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
-        guard applied || value.mode == .off else {
+        switch applied {
+        case .applied:
+            notificationSettings = value
+            NotificationSettingsStore.save(value, defaults: inviteDefaults)
+        case .permissionDenied:
             statusMessage = NotificationConst.permissionDenied
+        case .scheduleFailed:
+            statusMessage = NotificationConst.scheduleFailed
+        case .cancelled:
             return
         }
-        notificationSettings = value
-        NotificationSettingsStore.save(value, defaults: inviteDefaults)
     }
 
     private func applyStoredNotificationSettings() async {
@@ -421,9 +427,26 @@ final class AppModel: ObservableObject {
         let applyID = notificationApplySeq
         let generation = resetGeneration
         let value = notificationSettings.normalized()
-        _ = await LocalNotificationService.apply(value)
+        _ = await enqueueNotificationApply(value, applyID: applyID, generation: generation)
         guard applyID == notificationApplySeq else { return }
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
+    }
+
+    private func enqueueNotificationApply(
+        _ settings: NotificationSettings,
+        applyID: Int,
+        generation: Int
+    ) async -> NotificationApplyResult {
+        let previous = notificationApplyTask
+        let task = Task { () -> NotificationApplyResult in
+            _ = await previous?.value
+            guard applyID == self.notificationApplySeq else { return .cancelled }
+            guard generation == self.resetGeneration else { return .cancelled }
+            if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
+            return await LocalNotificationService.apply(settings)
+        }
+        notificationApplyTask = task
+        return await task.value
     }
 
     func refreshHealthDistance() async {
@@ -1158,7 +1181,8 @@ final class AppModel: ObservableObject {
             notificationSettings = .off
             NotificationSettingsStore.save(.off, defaults: inviteDefaults)
             notificationApplySeq += 1
-            _ = await LocalNotificationService.apply(.off)
+            let applyID = notificationApplySeq
+            _ = await enqueueNotificationApply(.off, applyID: applyID, generation: resetGeneration)
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle
