@@ -9,10 +9,12 @@ enum JapaneseGlyphFont {
     static let languageIdentifier = "ja"
     static let localeIdentifier = "ja_JP"
     static let sampleKanji = ["令", "直", "骨", "週", "道", "差", "海", "草", "冷", "領"]
+#if DEBUG
     static let sampleArgument = "-glyphSample"
     static var showsSample: Bool {
         ProcessInfo.processInfo.arguments.contains(sampleArgument)
     }
+#endif
     static func uiFont(
         size: CGFloat,
         weight: UIFont.Weight = .regular,
@@ -167,9 +169,10 @@ extension AttributedString {
     }
 }
 
-/// 字形確認用。起動引数 `-glyphSample` のときだけ出す。
+/// 字形確認用。Debug ビルドで起動引数 `-glyphSample` のときだけ出す。
 struct JapaneseGlyphSampleStrip: View {
     var body: some View {
+        #if DEBUG
         if JapaneseGlyphFont.showsSample {
             Text(JapaneseGlyphFont.sampleKanji.joined(separator: " "))
                 .font(DS.FontToken.body)
@@ -177,6 +180,7 @@ struct JapaneseGlyphSampleStrip: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("label_glyph_sample")
         }
+        #endif
     }
 }
 

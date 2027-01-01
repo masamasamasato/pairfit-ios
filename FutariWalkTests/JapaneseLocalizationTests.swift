@@ -47,8 +47,10 @@ final class JapaneseLocalizationTests: XCTestCase {
     }
 
     func testケース7_字形確認の起動引数名を確認する() {
+        #if DEBUG
         let inputData7 = JapaneseGlyphFont.sampleArgument
         XCTAssertEqual(inputData7, "-glyphSample")
+        #endif
     }
 
     func testケース9_本文と見出しのフォントが文字サイズ設定で拡大できることを確認する() {

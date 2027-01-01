@@ -85,11 +85,13 @@ final class LoadingIndicatorTests: XCTestCase {
     }
 
     func testケース12_デモ起動引数があるときだけデモ画面を出すことを確認する() {
+        #if DEBUG
         let inputData12 = [LoadingConst.demoArgument]
         XCTAssertTrue(LoadingDemoLaunch.isEnabled(arguments: inputData12))
         XCTAssertFalse(LoadingDemoLaunch.prefersDark(arguments: inputData12))
         XCTAssertTrue(LoadingDemoLaunch.prefersDark(arguments: [LoadingConst.demoDarkArgument]))
         XCTAssertFalse(LoadingDemoLaunch.isEnabled(arguments: []))
+        #endif
     }
 
     func testケース13_周期が0のとき進捗が0であることを確認する() {

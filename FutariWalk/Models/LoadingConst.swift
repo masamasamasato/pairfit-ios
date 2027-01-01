@@ -23,8 +23,10 @@ enum LoadingConst {
     static let accessibilityLabel = "読み込み中"
     static let defaultMessage = "読み込み中"
 
+#if DEBUG
     static let demoArgument = "-PairFitLoadingDemo"
     static let demoDarkArgument = "-PairFitLoadingDemoDark"
+#endif
 
     static let barWidthRatio: CGFloat = 0.18
     static let barLeadingRatio: CGFloat = 0.14
@@ -94,6 +96,7 @@ enum LoadingMotion {
     }
 }
 
+#if DEBUG
 enum LoadingDemoLaunch {
     static func isEnabled(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         arguments.contains(LoadingConst.demoArgument)
@@ -104,3 +107,4 @@ enum LoadingDemoLaunch {
         arguments.contains(LoadingConst.demoDarkArgument)
     }
 }
+#endif
