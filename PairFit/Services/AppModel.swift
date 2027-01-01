@@ -720,9 +720,15 @@ final class AppModel: ObservableObject {
             statusMessage = AccountDeleteConst.deletingMessage
             deletionTrackingCount += 1
             Task {
-                await resumeAccountDeletionIfNeeded(startedGeneration: resetGeneration)
+                guard !shouldSkipStaleAccountDeletionClear(startedGeneration),
+                      isCurrentDeletionTracking(startedGeneration) else {
+                    deletionTrackingCount = max(0, deletionTrackingCount - 1)
+                    return
+                }
+                await resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration)
                 deletionTrackingCount = max(0, deletionTrackingCount - 1)
                 if accountDeleteStep == .confirm || accountDeleteInFlight { return }
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 if !accountDeleteServerDone, snapshot.hasCompletedOnboarding, !isResetting {
                     restoreRecordsHiddenDuringDeletionFailure()
                 }
@@ -742,7 +748,7 @@ final class AppModel: ObservableObject {
 
     func resumeAccountDeletionIfNeeded(startedGeneration: Int? = nil) async {
         let generation = startedGeneration ?? resetGeneration
-        guard generation == resetGeneration else { return }
+        guard isCurrentDeletionTracking(generation) else { return }
         guard !accountDeleteInFlight else { return }
         accountDeleteStep = .confirm
         await resumeDeletionWork(startedGeneration: generation)
@@ -751,14 +757,14 @@ final class AppModel: ObservableObject {
     /// receipt がまだない別端末の削除追跡では、再試行キーが残っていても JWT 照会へ進む。
     private func resumeDeletionWork(startedGeneration: Int? = nil) async {
         let generation = startedGeneration ?? resetGeneration
-        guard generation == resetGeneration else { return }
+        guard isCurrentDeletionTracking(generation) else { return }
         if accountDeleteServerDone {
             accountDeleteStep = .confirm
             await deleteAccount()
             return
         }
         let receipt = AccountDeleteCredentialStore.receipt()
-        guard generation == resetGeneration else { return }
+        guard isCurrentDeletionTracking(generation) else { return }
         if AccountDeleteModel.shouldFollowRemoteDeletion(
             remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey),
             receipt: receipt,
