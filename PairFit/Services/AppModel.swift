@@ -467,7 +467,9 @@ final class AppModel: ObservableObject {
         else { return }
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
-        invalidateInFlightAccountWork()
+        if !isResetting {
+            invalidateInFlightAccountWork()
+        }
         let startedGeneration = resetGeneration
 
         let succeeded: Bool
@@ -1651,7 +1653,7 @@ final class AppModel: ObservableObject {
     private func isCurrentDeletionTracking(_ startedGeneration: Int) -> Bool {
         if startedGeneration == resetGeneration { return true }
         if shouldSkipStaleAccountDeletionClear(startedGeneration) { return false }
-        return snapshot.hasCompletedOnboarding && !resetClearedRecords
+        return snapshot.hasCompletedOnboarding
     }
 
     private func canContinueAfterGenerationChange(_ startedGeneration: Int) -> Bool {
@@ -1661,6 +1663,7 @@ final class AppModel: ObservableObject {
 
     private func shouldRestoreFailedDeletion(startedGeneration: Int) -> Bool {
         guard deletionTrackingCount == 0 else { return false }
+        guard accountDeleteStep != .confirm else { return false }
         if shouldSkipStaleAccountDeletionClear(startedGeneration) { return false }
         if let cleared = lastCompletedAccountDeletionGeneration, startedGeneration <= cleared {
             return false
