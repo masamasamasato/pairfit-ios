@@ -143,6 +143,7 @@ final class PairFitClient {
         var request = try urlRequest(getAccountDeletionCall())
         if !receipt.isEmpty {
             request.setValue(receipt, forHTTPHeaderField: ApiConst.deletionReceiptHeader)
+            request.setValue(nil, forHTTPHeaderField: ApiConst.authHeader)
         }
         return request
     }

@@ -17,9 +17,9 @@ struct LaunchRootView: View {
 
     var body: some View {
         Group {
-            if model.keepsStoredSnapshot {
+            if model.keepsStoredSnapshot || model.deletionResumeBlocked {
                 VStack(spacing: 16) {
-                    Text(model.statusMessage ?? "保存データを読み込めませんでした")
+                    Text(model.statusMessage ?? (model.deletionResumeBlocked ? AccountDeleteConst.failedTitle : "保存データを読み込めませんでした"))
                     Button("再試行") {
                         Task { await model.bootstrap() }
                     }

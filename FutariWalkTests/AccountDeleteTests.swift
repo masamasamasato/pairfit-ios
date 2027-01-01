@@ -119,6 +119,7 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(statusRequest.httpMethod, "GET")
         XCTAssertEqual(statusRequest.url?.path, "/v1/account/deletion")
         XCTAssertEqual(statusRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader), inputData13)
+        XCTAssertNil(statusRequest.value(forHTTPHeaderField: ApiConst.authHeader))
         let jwtOnlyRequest = try client.getAccountDeletionRequest(receipt: "")
         XCTAssertEqual(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
         XCTAssertNil(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader))
@@ -257,6 +258,38 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: inputData28, receipt: ""))
         XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: true, receipt: "rcpt_01J8ZK9A1B"))
         XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: false, receipt: ""))
+    }
+
+    func testケース29_削除の再開が終わらない起動ではホームへ進まないことを確認する() {
+        let inputData29 = AccountDeleteStep.failed
+        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: inputData29))
+        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: .confirm))
+        XCTAssertFalse(AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: .idle))
+    }
+
+    @MainActor
+    func testケース30_削除に成功したとき記録と距離と旅の状態が残らないことを確認する() async throws {
+        let inputData30 = try Self.makeModel()
+        inputData30.snapshot = .demo
+        inputData30.snapshot.hasCompletedOnboarding = true
+        inputData30.accountDeleteStep = .confirm
+        await inputData30.deleteAccount(apiSucceeded: true)
+        XCTAssertTrue(inputData30.snapshot.routes.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.spots.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.weightLogs.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.stamps.isEmpty)
+        XCTAssertEqual(inputData30.snapshot.myWeeklyDistanceKm, 0)
+        XCTAssertEqual(inputData30.snapshot.myLifetimeDistanceKm, 0)
+        XCTAssertTrue(inputData30.snapshot.journey.distancesKm.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.remoteUUIDs.isEmpty)
+        XCTAssertFalse(inputData30.snapshot.hasCompletedOnboarding)
+    }
+
+    func testケース31_削除で世代が変わったあとはスポット更新を反映しないことを確認する() {
+        let inputData31 = false
+        XCTAssertFalse(AccountDeleteModel.shouldApplySpotUpdate(generationMatches: inputData31, serverDone: false))
+        XCTAssertFalse(AccountDeleteModel.shouldApplySpotUpdate(generationMatches: true, serverDone: true))
+        XCTAssertTrue(AccountDeleteModel.shouldApplySpotUpdate(generationMatches: true, serverDone: false))
     }
 
     @MainActor

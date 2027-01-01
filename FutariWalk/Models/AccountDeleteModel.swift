@@ -62,6 +62,16 @@ enum AccountDeleteModel {
         resumed
     }
 
+    /// 削除の再開が終わるまで、ホームへ進まず再試行を出す。
+    static func shouldBlockLaunchUntilDeletionFinishes(step: AccountDeleteStep) -> Bool {
+        step != .idle
+    }
+
+    /// 削除の世代が変わったあとは、遅れて返ったスポット更新を反映しない。
+    static func shouldApplySpotUpdate(generationMatches: Bool, serverDone: Bool) -> Bool {
+        generationMatches && !serverDone
+    }
+
     /// 401 だけでは削除完了としない。
     static func shouldClearLocalDataAfterUnauthorized() -> Bool {
         false

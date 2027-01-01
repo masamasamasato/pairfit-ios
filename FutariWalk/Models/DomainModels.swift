@@ -665,6 +665,33 @@ struct CoupleSnapshot: Codable, Equatable {
         return snapshot
     }()
 
+    /// アカウント削除後に残す、記録のない初期状態。
+    static var clearedAfterAccountDeletion: CoupleSnapshot {
+        CoupleSnapshot(
+            profile: .demo,
+            partner: PartnerSnapshot(
+                displayName: "",
+                weeklyDistanceKm: 0,
+                monthWeightDeltaKg: 0,
+                monthStartWeightKg: 0,
+                currentWeightKg: 0,
+                privacyLevel: .deltaOnly
+            ),
+            weightLogs: [],
+            stamps: [],
+            routes: [],
+            spots: [],
+            myWeeklyDistanceKm: 0,
+            myMonthlyDistanceKm: 0,
+            myLifetimeDistanceKm: 0,
+            usedHealthKitFallback: false,
+            journey: .empty,
+            hasCompletedOnboarding: false,
+            remoteUUIDs: [:],
+            demoSeedIDs: []
+        )
+    }
+
     /// 初回シード用の過去散歩。今週の歩行距離集計に入らない日付にする。
     static func demoRoutes(now: Date = Date(), calendar: Calendar = .current, benchSpotID: UUID) -> [WalkRoute] {
         func day(_ offset: Int, hour: Int, minute: Int) -> Date {

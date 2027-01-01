@@ -41,6 +41,7 @@ final class AppModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var homeLoadID = 0
     private(set) var keepsStoredSnapshot = false
+    @Published private(set) var deletionResumeBlocked = false
     var creatingWalkIDs = Set<UUID>()
     private var deletedWhileCreating = Set<UUID>()
     var creatingSpotIDs = Set<UUID>()
@@ -133,6 +134,7 @@ final class AppModel: ObservableObject {
                 accountDeleteStep = .confirm
                 await resumeDeletionWork()
                 noteDeletionResumeAfterLoadFailure()
+                noteDeletionResumeLaunchState()
                 isLoaded = true
                 return
             }
@@ -146,6 +148,7 @@ final class AppModel: ObservableObject {
         if shouldResumeDeletion {
             accountDeleteStep = .confirm
             await resumeDeletionWork()
+            noteDeletionResumeLaunchState()
             if AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: true) {
                 isLoaded = true
                 return
@@ -433,8 +436,13 @@ final class AppModel: ObservableObject {
         var receipt = inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? ""
         var acceptAttempts = 0
         if receipt.isEmpty {
-            receipt = try await acceptAccountDeletion()
-            acceptAttempts = 1
+            do {
+                receipt = try await acceptAccountDeletion()
+                acceptAttempts = 1
+            } catch ApiFault.deletionInProgress {
+                try await pollDeletionStatusWithJWT()
+                return
+            }
         }
         var pollAttempts = 0
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
@@ -545,6 +553,18 @@ final class AppModel: ObservableObject {
         await followDeletionStartedElsewhere()
     }
 
+    /// 削除の再開が終わっていない起動では、ホームへ進まず再試行を出す。
+    func noteDeletionResumeLaunchState() {
+        if AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: accountDeleteStep) {
+            deletionResumeBlocked = true
+            if statusMessage == nil || statusMessage?.isEmpty == true {
+                statusMessage = AccountDeleteConst.failedTitle
+            }
+            return
+        }
+        deletionResumeBlocked = false
+    }
+
     /// 保存データを読めず、削除の再開も終わらなかったときは、未読の JSON を上書きしない。
     func noteDeletionResumeAfterLoadFailure() {
         if AccountDeleteModel.shouldProtectUnreadSnapshot(
@@ -633,6 +653,26 @@ final class AppModel: ObservableObject {
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
 
+    /// receipt がないときは JWT だけで削除ジョブの完了を待つ。
+    private func pollDeletionStatusWithJWT() async throws {
+        var pollAttempts = 0
+        while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
+            pollAttempts += 1
+            let job = try await api.getAccountDeletion(receipt: "")
+            if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
+                return
+            }
+            if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+                throw ApiFault.badBody
+            }
+            guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
+                throw ApiFault.badBody
+            }
+            try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
+        }
+        throw ApiFault.badBody
+    }
+
     private func invalidateAccountWork() {
         resetGeneration += 1
         profileEditID += 1
@@ -648,6 +688,7 @@ final class AppModel: ObservableObject {
         courseSelectTask = nil
         weightSyncTasks.values.forEach { $0.cancel() }
         weightSyncTasks = [:]
+        pendingWeightDays = [:]
         tracker.discard()
         mapWalkID = [:]
         mapSpotID = [:]
@@ -664,8 +705,7 @@ final class AppModel: ObservableObject {
         do {
             try photoStore.removeAllStoredPhotos()
             LocalInviteStore.clear(defaults: inviteDefaults)
-            var fresh = CoupleSnapshot.demo
-            fresh.hasCompletedOnboarding = false
+            let fresh = CoupleSnapshot.clearedAfterAccountDeletion
             try await sync.clearStoredSnapshot()
             try await sync.saveSnapshot(fresh)
             pendingInviteCode = nil
@@ -831,8 +871,12 @@ final class AppModel: ObservableObject {
     private func enqueueWeightSync(_ day: String, _ work: @escaping () async -> Void) {
         pendingWeightDays[day, default: 0] += 1
         let previous = weightSyncTasks[day]
+        let generation = resetGeneration
         weightSyncTasks[day] = Task {
             await previous?.value
+            guard !Task.isCancelled,
+                  generation == self.resetGeneration,
+                  !self.accountDeleteServerDone else { return }
             await work()
             let left = (self.pendingWeightDays[day] ?? 1) - 1
             if left <= 0 {
@@ -874,8 +918,11 @@ final class AppModel: ObservableObject {
     func sendCheer(emoji: String, label: String) {
         let stamp = CheerStamp(emoji: emoji, label: label, fromMe: true)
         snapshot.stamps.insert(stamp, at: 0)
+        let generation = resetGeneration
         Task {
+            guard generation == self.resetGeneration, !self.accountDeleteServerDone else { return }
             try? await sync.sendCheer(stamp)
+            guard generation == self.resetGeneration, !self.accountDeleteServerDone else { return }
             await persist()
         }
     }
@@ -1416,6 +1463,7 @@ final class AppModel: ObservableObject {
         }
         guard let previous = snapshot.spots.first(where: { $0.id == spot.id }) else { return false }
         let saved = preparedSpot(spot, previous: previous)
+        let generation = resetGeneration
         do {
             if creatingSpotIDs.contains(spot.id) {
                 return applySpotLocally(saved)
@@ -1432,13 +1480,25 @@ final class AppModel: ObservableObject {
                 let created = try await api.createSpot(
                     body: SpotInput(name: saved.name, lat: saved.point.latitude, lng: saved.point.longitude, memo: saved.memo)
                 )
+                guard AccountDeleteModel.shouldApplySpotUpdate(
+                    generationMatches: generation == resetGeneration,
+                    serverDone: accountDeleteServerDone
+                ) else { return false }
                 mapSpotID[spot.id] = created.spot_id
                 var synced = saved
                 synced.remoteID = created.spot_id
                 return applySpotLocally(synced)
             }
+            guard AccountDeleteModel.shouldApplySpotUpdate(
+                generationMatches: generation == resetGeneration,
+                serverDone: accountDeleteServerDone
+            ) else { return false }
             return applySpotLocally(saved)
         } catch {
+            guard AccountDeleteModel.shouldApplySpotUpdate(
+                generationMatches: generation == resetGeneration,
+                serverDone: accountDeleteServerDone
+            ) else { return false }
             noteRemoteWriteFailure(error)
             return false
         }
