@@ -272,7 +272,6 @@ extension AppModel {
                 startedPairStatusSeq: fetchSeq
             )
         } catch ApiFault.accountDeleted {
-            guard acceptsRemoteFetch(generation) else { return }
             await clearLocalDataAfterAccountDeleted()
             noteDeletionResumeLaunchState()
         } catch {
