@@ -362,7 +362,135 @@ final class AccountDeleteTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         AccountDeleteCredentialStore.clearSucceedsForTests = true
         AccountDeleteCredentialStore.clear()
+        AccountDeleteConst.pollIntervalNanosecondsForTests = nil
+        AccountDeleteURLProtocol.reset()
         return AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+    }
+
+    @MainActor
+    func testケース36_削除APIが202とpendingのあとcompletedなら端末データを消すことを確認する() async throws {
+        let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let inputData36 = try Self.makeAPIModel()
+        inputData36.snapshot.hasCompletedOnboarding = true
+        inputData36.accountDeleteStep = .confirm
+        var getCount = 0
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (202, Self.jobJSON(status: "pending", receipt: receipt))
+            }
+            getCount += 1
+            XCTAssertEqual(recorded.receipt, receipt)
+            XCTAssertNil(recorded.authorization)
+            if getCount == 1 {
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            return (200, Self.jobJSON(status: "completed", receipt: nil))
+        }
+        await inputData36.deleteAccount()
+        XCTAssertEqual(getCount, 2)
+        XCTAssertFalse(inputData36.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData36.accountDeleteStep, .idle)
+        XCTAssertEqual(AccountDeleteURLProtocol.records.filter { $0.method == "DELETE" }.count, 1)
+    }
+
+    @MainActor
+    func testケース37_削除APIが409ならJWTで照会しcompletedまで端末データを残すことを確認する() async throws {
+        let inputData37 = try Self.makeAPIModel()
+        inputData37.snapshot.hasCompletedOnboarding = true
+        inputData37.accountDeleteStep = .confirm
+        var jwtPolls = 0
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除処理中です"}"#)
+            }
+            jwtPolls += 1
+            XCTAssertNil(recorded.receipt)
+            XCTAssertEqual(recorded.authorization, "Bearer mock-token")
+            if jwtPolls == 1 {
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            return (200, Self.jobJSON(status: "completed", receipt: nil))
+        }
+        await inputData37.deleteAccount()
+        XCTAssertEqual(jwtPolls, 2)
+        XCTAssertFalse(inputData37.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData37.accountDeleteStep, .idle)
+    }
+
+    @MainActor
+    func testケース38_削除がfailedのあと401なら同じキーで認証なしに再送することを確認する() async throws {
+        let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let inputData38 = try Self.makeAPIModel()
+        inputData38.snapshot.hasCompletedOnboarding = true
+        inputData38.accountDeleteStep = .confirm
+        var deleteCount = 0
+        var sawFailed = false
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                deleteCount += 1
+                if deleteCount == 1 {
+                    return (202, Self.jobJSON(status: "pending", receipt: receipt))
+                }
+                if deleteCount == 2 {
+                    XCTAssertEqual(recorded.authorization, "Bearer mock-token")
+                    return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+                }
+                XCTAssertNil(recorded.authorization)
+                XCTAssertEqual(recorded.requestKey, AccountDeleteURLProtocol.records.first?.requestKey)
+                return (202, Self.jobJSON(status: "pending", receipt: receipt))
+            }
+            if !sawFailed {
+                sawFailed = true
+                return (200, Self.jobJSON(status: "failed", receipt: nil))
+            }
+            return (200, Self.jobJSON(status: "completed", receipt: nil))
+        }
+        await inputData38.deleteAccount()
+        XCTAssertEqual(deleteCount, 3)
+        XCTAssertTrue(sawFailed)
+        XCTAssertFalse(inputData38.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData38.accountDeleteStep, .idle)
+        let keys = Set(AccountDeleteURLProtocol.records.compactMap(\.requestKey))
+        XCTAssertEqual(keys.count, 1)
+    }
+
+    @MainActor
+    func testケース39_再受付が上限に達したら端末データを消さないことを確認する() async throws {
+        let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let inputData39 = try Self.makeAPIModel()
+        inputData39.snapshot.hasCompletedOnboarding = true
+        inputData39.accountDeleteStep = .confirm
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (202, Self.jobJSON(status: "pending", receipt: receipt))
+            }
+            return (404, #"{"code":"NOT_FOUND","message":"見つかりません"}"#)
+        }
+        await inputData39.deleteAccount()
+        let deletes = AccountDeleteURLProtocol.records.filter { $0.method == "DELETE" }.count
+        XCTAssertEqual(deletes, AccountDeleteConst.maxAcceptAttempts)
+        XCTAssertTrue(inputData39.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData39.accountDeleteStep, .failed)
+    }
+
+    @MainActor
+    private static func makeAPIModel() throws -> AppModel {
+        let model = try makeModel()
+        AccountDeleteConst.pollIntervalNanosecondsForTests = 1_000_000
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AccountDeleteURLProtocol.self]
+        model.forcesApiForTests = true
+        model.replaceAPIForTests(
+            PairFitClient(session: URLSession(configuration: configuration), env: .localMock)
+        )
+        return model
+    }
+
+    private static func jobJSON(status: String, receipt: String?) -> String {
+        if let receipt {
+            return #"{"deletion_id":"del_01J8ZK9A1B","deletion_receipt":"\#(receipt)","status":"\#(status)"}"#
+        }
+        return #"{"deletion_id":"del_01J8ZK9A1B","status":"\#(status)"}"#
     }
 }
 
@@ -395,4 +523,51 @@ private final class CountingSnapshotSync: CoupleSyncService {
     func makeShareURL() async throws -> URL {
         try await inner.makeShareURL()
     }
+}
+
+private final class AccountDeleteURLProtocol: URLProtocol {
+    struct Recorded {
+        var method: String
+        var authorization: String?
+        var requestKey: String?
+        var receipt: String?
+    }
+
+    static var records: [Recorded] = []
+    static var handler: ((Recorded) -> (Int, String))?
+
+    static func reset() {
+        records = []
+        handler = nil
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        let recorded = Recorded(
+            method: request.httpMethod ?? "",
+            authorization: request.value(forHTTPHeaderField: "Authorization"),
+            requestKey: request.value(forHTTPHeaderField: "Deletion-Request-Key"),
+            receipt: request.value(forHTTPHeaderField: "Deletion-Receipt")
+        )
+        Self.records.append(recorded)
+        let result = Self.handler?(recorded) ?? (500, #"{"code":"UNHANDLED","message":"未処理"}"#)
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "http://localhost")!,
+            statusCode: result.0,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(result.1.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

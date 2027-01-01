@@ -35,7 +35,7 @@ final class AppModel: ObservableObject {
     let photoStore: SpotPhotoStore
     var photoStoreDirectoryForTests: URL { photoStore.directory }
     private let sync: CoupleSyncService
-    let api: PairFitClient
+    private(set) var api: PairFitClient
     var mapWalkID: [UUID: String] = [:]
     var mapSpotID: [UUID: String] = [:]
     private var cancellables = Set<AnyCancellable>()
@@ -197,8 +197,15 @@ final class AppModel: ObservableObject {
     }
 
     var skipsApi: Bool {
-        ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil
+#if DEBUG
+        if forcesApiForTests { return false }
+#endif
+        return ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil
     }
+#if DEBUG
+    /// テストだけが、通常の XCTest でも削除 API を通す。
+    var forcesApiForTests = false
+#endif
 
     var isPaired: Bool {
         if pairStatusReady {
@@ -415,6 +422,11 @@ final class AppModel: ObservableObject {
     /// テストだけが、サーバー結果を注入して端末消去を確かめる。
     func deleteAccount(apiSucceeded: Bool?) async {
         await performAccountDeletion(injectedSuccess: apiSucceeded)
+    }
+
+    /// テストだけが、削除 API の応答を差し替える。
+    func replaceAPIForTests(_ client: PairFitClient) {
+        api = client
     }
 #endif
 

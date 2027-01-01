@@ -19,7 +19,18 @@ enum AccountDeleteConst {
     static let requestKeyDefaultsKey = "pairfit.accountDeletion.requestKey"
     static let serverDoneDefaultsKey = "pairfit.accountDeletion.serverDone"
     static let remoteFollowDefaultsKey = "pairfit.accountDeletion.remoteFollow"
-    static let pollIntervalNanoseconds: UInt64 = 2_000_000_000
+    static let defaultPollIntervalNanoseconds: UInt64 = 2_000_000_000
+#if DEBUG
+    /// テストだけが、照会の待ち時間を短くする。
+    static var pollIntervalNanosecondsForTests: UInt64?
+#endif
+    static var pollIntervalNanoseconds: UInt64 {
+#if DEBUG
+        pollIntervalNanosecondsForTests ?? defaultPollIntervalNanoseconds
+#else
+        defaultPollIntervalNanoseconds
+#endif
+    }
     static let maxPollAttempts = 45
     static let maxAcceptAttempts = 3
     static let completedStatus = "completed"
