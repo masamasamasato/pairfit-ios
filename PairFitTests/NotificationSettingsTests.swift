@@ -9,15 +9,18 @@ private enum NotificationTestConst {
     static let invalidWeekday = 9
     static let invalidHour = 30
     static let invalidMinute = 80
+    static let firstAdd = 1
 }
 
 private final class NotificationCenterMock: NotificationCentering {
     var status: UNAuthorizationStatus = .notDetermined
     var requestGranted = true
+    var requestError: Error?
     var requestCount = 0
     var added: [UNNotificationRequest] = []
     var removedPending: [String] = []
     var removedDelivered: [String] = []
+    var addHandler: ((UNNotificationRequest) async throws -> Void)?
 
     func authorizationStatus() async -> UNAuthorizationStatus {
         status
@@ -25,6 +28,9 @@ private final class NotificationCenterMock: NotificationCentering {
 
     func requestAuthorization() async throws -> Bool {
         requestCount += 1
+        if let requestError {
+            throw requestError
+        }
         if requestGranted {
             status = .authorized
         } else {
@@ -34,6 +40,10 @@ private final class NotificationCenterMock: NotificationCentering {
     }
 
     func add(_ request: UNNotificationRequest) async throws {
+        if let addHandler {
+            try await addHandler(request)
+            return
+        }
         added.append(request)
     }
 
@@ -233,4 +243,89 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(center.requestCount, 0)
         XCTAssertTrue(center.added.isEmpty)
     }
+
+    @MainActor
+    func testケース14_先の保存が成功し後の保存が失敗したとき成功した予約と設定が一致することを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-serial-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-serial-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData14 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        center.status = .authorized
+        var addCount = 0
+        var releaseFirst: CheckedContinuation<Void, Never>?
+        center.addHandler = { [center] request in
+            addCount += 1
+            if addCount == NotificationTestConst.firstAdd {
+                await withCheckedContinuation { continuation in
+                    releaseFirst = continuation
+                }
+                center.added.append(request)
+                return
+            }
+            throw NotificationTestError.scheduleFailed
+        }
+        let firstSettings = NotificationSettings.default
+        var secondSettings = NotificationSettings.default
+        secondSettings.mode = .daily
+        async let firstResult = inputData14.saveNotificationSettings(firstSettings)
+        while releaseFirst == nil {
+            await Task.yield()
+        }
+        async let secondResult = inputData14.saveNotificationSettings(secondSettings)
+        await Task.yield()
+        releaseFirst?.resume()
+        _ = await firstResult
+        let inputData14Second = await secondResult
+        XCTAssertEqual(inputData14Second, .scheduleFailed)
+        XCTAssertEqual(inputData14.notificationSettings, firstSettings)
+        XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults), firstSettings)
+        XCTAssertEqual(center.added.count, NotificationTestConst.firstAdd)
+        XCTAssertEqual(center.added.first?.content.body, NotificationConst.weeklyBody)
+    }
+
+    @MainActor
+    func testケース15_アカウント削除の端末消去が失敗したとき通知を消すことを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-wipe-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let photos = folder.appendingPathComponent("photos", isDirectory: true)
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: photos)
+        let suite = "notification-wipe-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        NotificationSettingsStore.save(.default, defaults: defaults)
+        let inputData15 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        inputData15.snapshot.hasCompletedOnboarding = true
+        inputData15.notificationSettings = .default
+        inputData15.accountDeleteStep = .confirm
+        try FileManager.default.removeItem(at: photos)
+        await inputData15.deleteAccount(apiSucceeded: true)
+        XCTAssertEqual(inputData15.notificationSettings.mode, .off)
+        XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults).mode, .off)
+        XCTAssertEqual(center.removedPending, [NotificationConst.requestIdentifier])
+        XCTAssertEqual(center.removedDelivered, [NotificationConst.requestIdentifier])
+    }
+
+    func testケース16_許可要求が失敗したとき拒否と区別することを確認する() async {
+        let inputData16 = NotificationSettings.default
+        center.status = .notDetermined
+        center.requestError = NotificationTestError.permissionRequestFailed
+        let result = await LocalNotificationService.apply(inputData16, requestPermission: true)
+        XCTAssertEqual(result, .permissionRequestFailed)
+        XCTAssertEqual(center.requestCount, NotificationTestConst.firstAdd)
+        XCTAssertTrue(center.added.isEmpty)
+        XCTAssertNotEqual(NotificationConst.permissionRequestFailed, NotificationConst.permissionDenied)
+    }
+}
+
+private enum NotificationTestError: Error {
+    case scheduleFailed
+    case permissionRequestFailed
 }

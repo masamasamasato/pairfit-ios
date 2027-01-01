@@ -4,8 +4,15 @@ import UserNotifications
 enum NotificationApplyResult: Equatable {
     case applied
     case permissionDenied
+    case permissionRequestFailed
     case scheduleFailed
     case cancelled
+}
+
+private enum NotificationPermissionOutcome {
+    case allowed
+    case denied
+    case requestFailed
 }
 
 protocol NotificationCentering: AnyObject {
@@ -57,8 +64,14 @@ enum LocalNotificationService {
             lastAppliedForTests = settings
             return .applied
         }
-        let allowed = await permissionAllowsScheduling(requestPermission: requestPermission)
-        guard allowed else { return .permissionDenied }
+        switch await permissionOutcome(requestPermission: requestPermission) {
+        case .allowed:
+            break
+        case .denied:
+            return .permissionDenied
+        case .requestFailed:
+            return .permissionRequestFailed
+        }
         let content = UNMutableNotificationContent()
         content.title = AppIdentity.displayName
         content.body = NotificationSchedule.body(for: settings)
@@ -82,15 +95,17 @@ enum LocalNotificationService {
             && center is SystemNotificationCenter
     }
 
-    private static func permissionAllowsScheduling(requestPermission: Bool) async -> Bool {
+    private static func permissionOutcome(requestPermission: Bool) async -> NotificationPermissionOutcome {
         let status = await center.authorizationStatus()
-        if isAuthorized(status) { return true }
-        guard requestPermission else { return false }
-        guard status == .notDetermined else { return false }
+        if isAuthorized(status) { return .allowed }
+        guard requestPermission else { return .denied }
+        guard status == .notDetermined else { return .denied }
         do {
-            return try await center.requestAuthorization()
+            let granted = try await center.requestAuthorization()
+            guard granted else { return .denied }
+            return .allowed
         } catch {
-            return false
+            return .requestFailed
         }
     }
 

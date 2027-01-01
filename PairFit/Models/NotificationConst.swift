@@ -12,6 +12,7 @@ enum NotificationConst {
     static let timeTitle = "時刻"
     static let saveTitle = "保存"
     static let permissionDenied = "通知が許可されていません"
+    static let permissionRequestFailed = "通知の許可を確認できませんでした。もう一度保存してください"
     static let scheduleFailed = "通知を予約できませんでした"
     static let openSettingsTitle = "設定を開く"
     static let weeklyBody = "今週の記録を確認しましょう"

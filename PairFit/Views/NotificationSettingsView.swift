@@ -81,6 +81,8 @@ struct NotificationSettingsView: View {
         case .permissionDenied:
             errorMessage = NotificationConst.permissionDenied
             showsSettingsButton = true
+        case .permissionRequestFailed:
+            errorMessage = NotificationConst.permissionRequestFailed
         case .scheduleFailed:
             errorMessage = NotificationConst.scheduleFailed
         case .cancelled:

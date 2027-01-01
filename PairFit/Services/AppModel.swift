@@ -414,14 +414,7 @@ final class AppModel: ObservableObject {
         )
         guard applyID == notificationApplySeq else { return .cancelled }
         guard generation == resetGeneration, !accountDeleteServerDone else { return .cancelled }
-        switch applied {
-        case .applied:
-            notificationSettings = value
-            NotificationSettingsStore.save(value, defaults: inviteDefaults)
-            return .applied
-        case .permissionDenied, .scheduleFailed, .cancelled:
-            return applied
-        }
+        return applied
     }
 
     private func applyStoredNotificationSettings() async {
@@ -451,7 +444,13 @@ final class AppModel: ObservableObject {
             guard applyID == self.notificationApplySeq else { return .cancelled }
             guard generation == self.resetGeneration else { return .cancelled }
             if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
-            return await LocalNotificationService.apply(settings, requestPermission: requestPermission)
+            let result = await LocalNotificationService.apply(settings, requestPermission: requestPermission)
+            guard result == .applied else { return result }
+            guard generation == self.resetGeneration else { return .cancelled }
+            if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
+            self.notificationSettings = settings
+            NotificationSettingsStore.save(settings, defaults: self.inviteDefaults)
+            return .applied
         }
         notificationApplyTask = task
         return await task.value
@@ -1170,6 +1169,16 @@ final class AppModel: ObservableObject {
     }
 
     private func clearAccountLocalData() async -> Bool {
+        notificationSettings = .off
+        NotificationSettingsStore.save(.off, defaults: inviteDefaults)
+        notificationApplySeq += 1
+        let applyID = notificationApplySeq
+        _ = await enqueueNotificationApply(
+            .off,
+            applyID: applyID,
+            generation: resetGeneration,
+            requestPermission: false
+        )
         do {
             try photoStore.removeAllStoredPhotos()
             LocalInviteStore.clear(defaults: inviteDefaults)
@@ -1186,16 +1195,6 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
-            notificationSettings = .off
-            NotificationSettingsStore.save(.off, defaults: inviteDefaults)
-            notificationApplySeq += 1
-            let applyID = notificationApplySeq
-            _ = await enqueueNotificationApply(
-                .off,
-                applyID: applyID,
-                generation: resetGeneration,
-                requestPermission: false
-            )
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle
