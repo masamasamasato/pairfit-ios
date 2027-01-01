@@ -474,6 +474,12 @@ final class AppModel: ObservableObject {
         tracker.discard()
         mapWalkID = [:]
         mapSpotID = [:]
+        creatingWalkIDs = []
+        creatingSpotIDs = []
+        deletingWalkIDs = []
+        deletingSpotIDs = []
+        deletedWhileCreating = []
+        deletedWhileCreatingSpots = []
         ApiId.reset()
     }
 
@@ -714,7 +720,11 @@ final class AppModel: ObservableObject {
         let generation = resetGeneration
         Task {
             await persist()
-            guard generation == resetGeneration, !accountDeleteServerDone else { return }
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                creatingWalkIDs.remove(credited.id)
+                deletedWhileCreating.remove(credited.id)
+                return
+            }
             guard !skipsApi else {
                 creatingWalkIDs.remove(credited.id)
                 return
@@ -725,7 +735,11 @@ final class AppModel: ObservableObject {
             let body = ApiScreenMapper.walkInput(from: latest, spotIDs: spotIDs)
             do {
                 let detail = try await api.createWalk(body: body)
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    creatingWalkIDs.remove(credited.id)
+                    deletedWhileCreating.remove(credited.id)
+                    return
+                }
                 if deletedWhileCreating.contains(credited.id) {
                     deletedWhileCreating.remove(credited.id)
                     hiddenWalkRemoteIDs.insert(detail.walk_id)
@@ -749,9 +763,9 @@ final class AppModel: ObservableObject {
                 absorbListedWalk(remoteID: detail.walk_id, localID: credited.id)
                 await persist()
             } catch {
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 creatingWalkIDs.remove(credited.id)
                 deletedWhileCreating.remove(credited.id)
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 statusMessage = ApiConst.saveFailed
                 await persist()
             }
@@ -799,15 +813,15 @@ final class AppModel: ObservableObject {
                     try await api.deleteWalk(walkId: walkId)
                     hiddenWalkRemoteIDs.insert(walkId)
                 }
+                deletingWalkIDs.remove(id)
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 mapWalkID[id] = nil
-                deletingWalkIDs.remove(id)
                 dropHiddenRecords()
                 await loadTravel()
                 await persist()
             } catch {
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 deletingWalkIDs.remove(id)
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     hiddenWalkRemoteIDs.remove(walkId)
                 }
@@ -1099,6 +1113,12 @@ final class AppModel: ObservableObject {
         snapshot.myMonthlyDistanceKm = 0
         snapshot.myLifetimeDistanceKm = 0
         mapWalkID = [:]
+        creatingWalkIDs = []
+        creatingSpotIDs = []
+        deletingWalkIDs = []
+        deletingSpotIDs = []
+        deletedWhileCreating = []
+        deletedWhileCreatingSpots = []
         refreshWeightFromLogs()
     }
 
@@ -1114,7 +1134,11 @@ final class AppModel: ObservableObject {
         let generation = resetGeneration
         Task {
             await persist()
-            guard generation == resetGeneration, !accountDeleteServerDone else { return }
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                creatingSpotIDs.remove(spot.id)
+                deletedWhileCreatingSpots.remove(spot.id)
+                return
+            }
             guard !skipsApi else {
                 creatingSpotIDs.remove(spot.id)
                 return
@@ -1124,7 +1148,11 @@ final class AppModel: ObservableObject {
                 let created = try await api.createSpot(
                     body: SpotInput(name: current.name, lat: point.latitude, lng: point.longitude, memo: current.memo)
                 )
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    creatingSpotIDs.remove(spot.id)
+                    deletedWhileCreatingSpots.remove(spot.id)
+                    return
+                }
                 if deletedWhileCreatingSpots.contains(spot.id) {
                     deletedWhileCreatingSpots.remove(spot.id)
                     hiddenSpotRemoteIDs.insert(created.spot_id)
@@ -1162,6 +1190,7 @@ final class AppModel: ObservableObject {
             } catch {
                 creatingSpotIDs.remove(spot.id)
                 deletedWhileCreatingSpots.remove(spot.id)
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 statusMessage = ApiConst.saveFailed
                 await persist()
             }
@@ -1278,15 +1307,15 @@ final class AppModel: ObservableObject {
                     try await api.deleteSpot(spotId: spotId)
                     hiddenSpotRemoteIDs.insert(spotId)
                 }
+                deletingSpotIDs.remove(id)
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 photoStore.deleteAll(spot.photoFileNames)
                 mapSpotID[id] = nil
-                deletingSpotIDs.remove(id)
                 dropHiddenRecords()
                 await persist()
             } catch {
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 deletingSpotIDs.remove(id)
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     hiddenSpotRemoteIDs.remove(spotId)
                 }
