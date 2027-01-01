@@ -58,9 +58,14 @@ final class AppModel: ObservableObject {
     var hiddenWeightDays = Set<String>()
     var hiddenWalkRemoteIDs = Set<String>()
     var hiddenSpotRemoteIDs = Set<String>()
+    private var pendingDeletionWeightRestores: [PendingDeletionWeightRestore] = []
+    private var pendingDeletionWalkRestores: [PendingDeletionWalkRestore] = []
+    private var pendingDeletionSpotRestores: [FavoriteSpot] = []
     private(set) var isResetting = false
     private(set) var resetGeneration = 0
     private var remoteDeletionClearTask: Task<Void, Never>?
+    /// 端末消去が終わった世代。これより前の ACCOUNT_DELETED では、再登録後のデータを消さない。
+    private var lastCompletedAccountDeletionGeneration: Int?
     var courseSelectTask: Task<Void, Never>?
     var profileSaveTask: Task<Void, Never>?
     var profileSavePending = 0
@@ -87,6 +92,8 @@ final class AppModel: ObservableObject {
         self.photoStore = photoStore
         self.api = api
         self.inviteDefaults = inviteDefaults
+        loadPendingDeletionRestores()
+        loadWeightDayGeneration()
         tracker.objectWillChange
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
@@ -155,7 +162,7 @@ final class AppModel: ObservableObject {
                 keepsStoredSnapshot = true
                 invalidateAccountWork()
                 accountDeleteStep = .confirm
-                await resumeDeletionWork()
+                await resumeDeletionWork(startedGeneration: resetGeneration)
                 noteDeletionResumeAfterLoadFailure()
                 noteDeletionResumeLaunchState()
                 isLoaded = true
@@ -168,9 +175,10 @@ final class AppModel: ObservableObject {
         }
         restoreDemoPhotosIfNeeded()
         restoreRemoteIDs()
+        loadPendingDeletionRestores()
         if shouldResumeDeletion {
             accountDeleteStep = .confirm
-            await resumeDeletionWork()
+            await resumeDeletionWork(startedGeneration: resetGeneration)
             noteDeletionResumeLaunchState()
             if AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: true),
                !AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(
@@ -422,6 +430,9 @@ final class AppModel: ObservableObject {
             !snapshot.routes.contains { $0.id.uuidString == id } && !snapshot.spots.contains { $0.id.uuidString == id }
         }
         snapshot.hasCompletedOnboarding = true
+        if lastCompletedAccountDeletionGeneration != nil {
+            resetGeneration += 1
+        }
         selectedTab = .home
         saveProfile(includeCurrentWeight: true)
     }
@@ -454,6 +465,7 @@ final class AppModel: ObservableObject {
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
         invalidateInFlightAccountWork()
+        let startedGeneration = resetGeneration
 
         let succeeded: Bool
         if accountDeleteServerDone {
@@ -464,14 +476,17 @@ final class AppModel: ObservableObject {
             succeeded = true
         } else {
             do {
-                try await finishServerDeletion()
+                try await finishServerDeletion(startedGeneration: startedGeneration)
                 succeeded = true
             } catch ApiFault.deletionStillPending {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 accountDeleteStep = .confirm
                 statusMessage = AccountDeleteConst.deletingMessage
                 return
             } catch ApiFault.accountDeleted {
-                await clearLocalDataAfterAccountDeleted()
+                await clearLocalDataAfterAccountDeleted(expectedGeneration: startedGeneration)
+                return
+            } catch is StaleAccountDeletion {
                 return
             } catch ApiFault.appleAuthorizationCodeRequired {
                 if !AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(
@@ -479,8 +494,10 @@ final class AppModel: ObservableObject {
                     codeAvailable: lastAppleAuthorizationCode != nil,
                     keepsStoredSnapshot: keepsStoredSnapshot
                 ) {
+                    guard isCurrentDeletionTracking(startedGeneration) else { return }
                     accountDeleteStep = .idle
                     deletionResumeBlocked = false
+                    restoreRecordsHiddenDuringDeletionFailure()
                     return
                 }
                 succeeded = false
@@ -489,8 +506,10 @@ final class AppModel: ObservableObject {
                     isLaunchResume: bootstrapInFlight,
                     keepsStoredSnapshot: keepsStoredSnapshot
                 ) {
+                    guard isCurrentDeletionTracking(startedGeneration) else { return }
                     accountDeleteStep = .idle
                     deletionResumeBlocked = false
+                    restoreRecordsHiddenDuringDeletionFailure()
                     return
                 }
                 succeeded = false
@@ -498,16 +517,19 @@ final class AppModel: ObservableObject {
                 succeeded = false
             }
         }
+        guard isCurrentDeletionTracking(startedGeneration) else { return }
         guard AccountDeleteModel.shouldClearLocalData(apiSucceeded: succeeded) else {
             accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: false)
             statusMessage = AccountDeleteConst.failedTitle
+            restoreRecordsHiddenDuringDeletionFailure()
             return
         }
-        await clearLocalDataAfterRemoteDeletion()
+        await clearLocalDataAfterRemoteDeletion(expectedGeneration: startedGeneration)
     }
 
     /// 202 で受け付けたあと、GET /v1/account/deletion が completed を返すまで待つ。
-    private func finishServerDeletion() async throws {
+    private func finishServerDeletion(startedGeneration: Int) async throws {
+        try abandonIfStaleDeletion(startedGeneration)
         var receipt = AccountDeleteCredentialStore.receipt()
         if !receipt.isEmpty, !AccountDeleteModel.isWellFormedDeletionSecret(receipt) {
             AccountDeleteCredentialStore.setReceipt("")
@@ -516,17 +538,18 @@ final class AppModel: ObservableObject {
         var acceptAttempts = 0
         if receipt.isEmpty {
             do {
-                receipt = try await acceptAccountDeletion()
+                receipt = try await acceptAccountDeletion(startedGeneration: startedGeneration)
                 acceptAttempts = 1
             } catch ApiFault.deletionInProgress {
+                try abandonIfStaleDeletion(startedGeneration)
                 inviteDefaults.set(true, forKey: AccountDeleteConst.remoteFollowDefaultsKey)
-                guard let resumed = try await pollDeletionStatusWithJWT() else {
+                guard let resumed = try await pollDeletionStatusWithJWT(startedGeneration: startedGeneration) else {
                     return
                 }
                 receipt = resumed
             }
             if receipt.isEmpty {
-                guard let resumed = try await pollDeletionStatusWithJWT() else {
+                guard let resumed = try await pollDeletionStatusWithJWT(startedGeneration: startedGeneration) else {
                     return
                 }
                 receipt = resumed
@@ -535,26 +558,29 @@ final class AppModel: ObservableObject {
         var pollAttempts = 0
         var lastStatus = ""
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
+            try abandonIfStaleDeletion(startedGeneration)
             pollAttempts += 1
             let job: AccountDeletionJob
             do {
                 job = try await api.getAccountDeletion(receipt: receipt)
             } catch ApiFault.badStatus(ApiConst.notFoundStatus) {
-                receipt = try await reacceptAccountDeletion(attempts: &acceptAttempts)
+                receipt = try await reacceptAccountDeletion(attempts: &acceptAttempts, startedGeneration: startedGeneration)
                 continue
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
-                receipt = try await reacceptAccountDeletion(attempts: &acceptAttempts)
+                receipt = try await reacceptAccountDeletion(attempts: &acceptAttempts, startedGeneration: startedGeneration)
                 continue
             } catch ApiFault.accountDeleted {
+                try abandonIfStaleDeletion(startedGeneration)
                 return
             }
+            try abandonIfStaleDeletion(startedGeneration)
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                 return
             }
             if AccountDeleteModel.isFailed(deletionStatus: job.status) {
-                let resumed = try await resumeFailedAccountDeletion(attempts: &acceptAttempts)
+                let resumed = try await resumeFailedAccountDeletion(attempts: &acceptAttempts, startedGeneration: startedGeneration)
                 if resumed.receipt.isEmpty {
-                    guard let jwtReceipt = try await pollDeletionStatusWithJWT() else {
+                    guard let jwtReceipt = try await pollDeletionStatusWithJWT(startedGeneration: startedGeneration) else {
                         return
                     }
                     receipt = jwtReceipt
@@ -575,32 +601,38 @@ final class AppModel: ObservableObject {
         throw ApiFault.badBody
     }
 
-    private func reacceptAccountDeletion(attempts: inout Int) async throws -> String {
+    private func reacceptAccountDeletion(attempts: inout Int, startedGeneration: Int) async throws -> String {
+        try abandonIfStaleDeletion(startedGeneration)
         guard AccountDeleteModel.shouldReaccept(attempt: attempts) else {
             throw ApiFault.badBody
         }
         attempts += 1
         try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
-        return try await acceptAccountDeletion()
+        return try await acceptAccountDeletion(startedGeneration: startedGeneration)
     }
 
-    private func acceptAccountDeletion() async throws -> String {
+    private func acceptAccountDeletion(startedGeneration: Int) async throws -> String {
+        try abandonIfStaleDeletion(startedGeneration)
         var requestKey = AccountDeleteCredentialStore.requestKey()
         if requestKey.isEmpty {
             requestKey = UUID().uuidString
+            try abandonIfStaleDeletion(startedGeneration)
             guard AccountDeleteCredentialStore.setRequestKey(requestKey) else { throw ApiFault.badBody }
         }
         let job: AccountDeletionJob
         let appleCode = await currentAppleAuthorizationCode()
+        try abandonIfStaleDeletion(startedGeneration)
         do {
             job = try await api.requestAccountDeletion(requestKey: requestKey, appleAuthorizationCode: appleCode)
         } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+            try abandonIfStaleDeletion(startedGeneration)
             job = try await api.requestAccountDeletion(
                 requestKey: requestKey,
                 includeAuthorization: false,
                 appleAuthorizationCode: appleCode
             )
         }
+        try abandonIfStaleDeletion(startedGeneration)
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
             inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
             throw ApiFault.badBody
@@ -608,6 +640,7 @@ final class AppModel: ObservableObject {
         guard let receipt = job.deletion_receipt,
               AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: ApiConst.acceptedStatus, receipt: receipt)
         else { return "" }
+        try abandonIfStaleDeletion(startedGeneration)
         guard AccountDeleteCredentialStore.setReceipt(receipt) else { throw ApiFault.badBody }
         if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
             return receipt
@@ -619,31 +652,37 @@ final class AppModel: ObservableObject {
     }
 
     /// 開始後に中断した削除は、同じ再試行キーで DELETE を送り直して再開する。
-    private func resumeFailedAccountDeletion(attempts: inout Int) async throws -> (receipt: String, status: String) {
+    private func resumeFailedAccountDeletion(attempts: inout Int, startedGeneration: Int) async throws -> (receipt: String, status: String) {
+        try abandonIfStaleDeletion(startedGeneration)
         guard AccountDeleteModel.shouldReaccept(attempt: attempts) else {
             throw ApiFault.badBody
         }
         attempts += 1
         try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
+        try abandonIfStaleDeletion(startedGeneration)
         let requestKey = AccountDeleteCredentialStore.requestKey()
         guard !requestKey.isEmpty else { throw ApiFault.badBody }
         let job: AccountDeletionJob
         let appleCode = await currentAppleAuthorizationCode()
+        try abandonIfStaleDeletion(startedGeneration)
         do {
             job = try await api.requestAccountDeletion(requestKey: requestKey, appleAuthorizationCode: appleCode)
         } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+            try abandonIfStaleDeletion(startedGeneration)
             job = try await api.requestAccountDeletion(
                 requestKey: requestKey,
                 includeAuthorization: false,
                 appleAuthorizationCode: appleCode
             )
         }
+        try abandonIfStaleDeletion(startedGeneration)
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
             inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
             throw ApiFault.badBody
         }
         if let receipt = job.deletion_receipt,
            AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: ApiConst.acceptedStatus, receipt: receipt) {
+            try abandonIfStaleDeletion(startedGeneration)
             guard AccountDeleteCredentialStore.setReceipt(receipt) else { throw ApiFault.badBody }
             return (receipt, job.status)
         }
@@ -652,13 +691,18 @@ final class AppModel: ObservableObject {
         return (saved, job.status)
     }
 
-    func noteRemoteWriteFailure(_ error: Swift.Error, fallback: String = ApiConst.saveFailed) {
+    func noteRemoteWriteFailure(
+        _ error: Swift.Error,
+        fallback: String = ApiConst.saveFailed,
+        generation: Int? = nil
+    ) {
         if (error as? ApiFault) == .accountDeleted {
-            let generation = resetGeneration
+            let startedGeneration = generation ?? resetGeneration
             Task {
-                await clearLocalDataAfterAccountDeleted(expectedGeneration: generation)
+                await clearLocalDataAfterAccountDeleted(expectedGeneration: startedGeneration)
                 // 再登録後の遅延タスクでは再開状態を触らない。消去失敗で登録状態が残ったときは再試行画面へ進める。
-                let staleAfterReonboard = generation != resetGeneration
+                guard !shouldSkipStaleAccountDeletionClear(startedGeneration) else { return }
+                let staleAfterReonboard = startedGeneration != resetGeneration
                     && snapshot.hasCompletedOnboarding
                     && !accountDeleteServerDone
                 guard !staleAfterReonboard else { return }
@@ -667,8 +711,11 @@ final class AppModel: ObservableObject {
             return
         }
         if (error as? ApiFault) == .deletionInProgress {
+            let startedGeneration = generation ?? resetGeneration
+            if shouldSkipStaleAccountDeletionClear(startedGeneration) { return }
+            guard startedGeneration == resetGeneration else { return }
             statusMessage = AccountDeleteConst.deletingMessage
-            Task { await resumeAccountDeletionIfNeeded() }
+            Task { await resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration) }
             return
         }
         statusMessage = fallback
@@ -682,20 +729,25 @@ final class AppModel: ObservableObject {
         )
     }
 
-    func resumeAccountDeletionIfNeeded() async {
+    func resumeAccountDeletionIfNeeded(startedGeneration: Int? = nil) async {
+        let generation = startedGeneration ?? resetGeneration
+        guard generation == resetGeneration else { return }
         guard !accountDeleteInFlight else { return }
         accountDeleteStep = .confirm
-        await resumeDeletionWork()
+        await resumeDeletionWork(startedGeneration: generation)
     }
 
     /// receipt がまだない別端末の削除追跡では、再試行キーが残っていても JWT 照会へ進む。
-    private func resumeDeletionWork() async {
+    private func resumeDeletionWork(startedGeneration: Int? = nil) async {
+        let generation = startedGeneration ?? resetGeneration
+        guard generation == resetGeneration else { return }
         if accountDeleteServerDone {
             accountDeleteStep = .confirm
             await deleteAccount()
             return
         }
         let receipt = AccountDeleteCredentialStore.receipt()
+        guard generation == resetGeneration else { return }
         if AccountDeleteModel.shouldFollowRemoteDeletion(
             remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey),
             receipt: receipt,
@@ -755,11 +807,14 @@ final class AppModel: ObservableObject {
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
         invalidateInFlightAccountWork()
+        let startedGeneration = resetGeneration
         accountDeleteStep = .confirm
         do {
-            _ = try await acceptAccountDeletion()
+            _ = try await acceptAccountDeletion(startedGeneration: startedGeneration)
         } catch ApiFault.accountDeleted {
-            await clearLocalDataAfterAccountDeleted()
+            await clearLocalDataAfterAccountDeleted(expectedGeneration: startedGeneration)
+            return
+        } catch is StaleAccountDeletion {
             return
         } catch ApiFault.appleAuthorizationCodeRequired {
             if !AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(
@@ -767,8 +822,10 @@ final class AppModel: ObservableObject {
                 codeAvailable: lastAppleAuthorizationCode != nil,
                 keepsStoredSnapshot: keepsStoredSnapshot
             ) {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 accountDeleteStep = .idle
                 deletionResumeBlocked = false
+                restoreRecordsHiddenDuringDeletionFailure()
                 return
             }
         } catch ApiFault.appleAuthorizationCodeInvalid, ApiFault.appleSubjectMismatch {
@@ -776,8 +833,10 @@ final class AppModel: ObservableObject {
                 isLaunchResume: bootstrapInFlight,
                 keepsStoredSnapshot: keepsStoredSnapshot
             ) {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 accountDeleteStep = .idle
                 deletionResumeBlocked = false
+                restoreRecordsHiddenDuringDeletionFailure()
                 return
             }
         } catch {
@@ -785,27 +844,35 @@ final class AppModel: ObservableObject {
         }
         if !(AccountDeleteCredentialStore.receipt()).isEmpty {
             do {
-                try await finishServerDeletion()
-                await clearLocalDataAfterRemoteDeletion()
+                try await finishServerDeletion(startedGeneration: startedGeneration)
+                await clearLocalDataAfterRemoteDeletion(expectedGeneration: startedGeneration)
             } catch ApiFault.deletionStillPending {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 accountDeleteStep = .confirm
                 statusMessage = AccountDeleteConst.deletingMessage
             } catch ApiFault.accountDeleted {
-                await clearLocalDataAfterAccountDeleted()
+                await clearLocalDataAfterAccountDeleted(expectedGeneration: startedGeneration)
+            } catch is StaleAccountDeletion {
+                return
             } catch ApiFault.appleAuthorizationCodeInvalid, ApiFault.appleSubjectMismatch {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 if AccountDeleteModel.shouldDeferLaunchWhenAppleCodeRejected(
                     isLaunchResume: bootstrapInFlight,
                     keepsStoredSnapshot: keepsStoredSnapshot
                 ) {
                     accountDeleteStep = .idle
                     deletionResumeBlocked = false
+                    restoreRecordsHiddenDuringDeletionFailure()
                     return
                 }
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
+                restoreRecordsHiddenDuringDeletionFailure()
             } catch {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
+                restoreRecordsHiddenDuringDeletionFailure()
             }
             return
         }
@@ -813,18 +880,22 @@ final class AppModel: ObservableObject {
         var lastStatus = ""
         var sawDeletionJob = inviteDefaults.bool(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
+            if shouldSkipStaleAccountDeletionClear(startedGeneration) { return }
             pollAttempts += 1
             do {
                 let job = try await api.getAccountDeletion(receipt: "")
+                if shouldSkipStaleAccountDeletionClear(startedGeneration) { return }
                 if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
-                    await clearLocalDataAfterRemoteDeletion()
+                    await clearLocalDataAfterRemoteDeletion(expectedGeneration: startedGeneration)
                     return
                 }
                 if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+                    guard isCurrentDeletionTracking(startedGeneration) else { return }
                     sawDeletionJob = false
                     inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                     accountDeleteStep = .failed
                     statusMessage = AccountDeleteConst.failedTitle
+                    restoreRecordsHiddenDuringDeletionFailure()
                     return
                 }
                 if AccountDeleteModel.isPending(deletionStatus: job.status) {
@@ -832,29 +903,36 @@ final class AppModel: ObservableObject {
                     inviteDefaults.set(true, forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                 }
                 guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
+                    guard isCurrentDeletionTracking(startedGeneration) else { return }
                     accountDeleteStep = .failed
                     statusMessage = AccountDeleteConst.failedTitle
+                    restoreRecordsHiddenDuringDeletionFailure()
                     return
                 }
                 lastStatus = job.status
             } catch ApiFault.accountDeleted {
-                await clearLocalDataAfterAccountDeleted()
+                await clearLocalDataAfterAccountDeleted(expectedGeneration: startedGeneration)
                 return
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
+                restoreRecordsHiddenDuringDeletionFailure()
                 return
             } catch {
+                guard isCurrentDeletionTracking(startedGeneration) else { return }
                 if AccountDeleteModel.shouldClearLocalDataAfterUnauthorized() {
-                    await clearLocalDataAfterRemoteDeletion()
+                    await clearLocalDataAfterRemoteDeletion(expectedGeneration: startedGeneration)
                     return
                 }
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
+                restoreRecordsHiddenDuringDeletionFailure()
                 return
             }
             try? await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
+        guard isCurrentDeletionTracking(startedGeneration) else { return }
         if AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: lastStatus) {
             accountDeleteStep = .confirm
             statusMessage = AccountDeleteConst.deletingMessage
@@ -862,21 +940,34 @@ final class AppModel: ObservableObject {
         }
         accountDeleteStep = .failed
         statusMessage = AccountDeleteConst.failedTitle
+        restoreRecordsHiddenDuringDeletionFailure()
     }
 
     /// 削除済みアカウントの応答では、端末データを消す。
     func clearLocalDataAfterAccountDeleted(expectedGeneration: Int? = nil) async {
         guard AccountDeleteModel.shouldClearLocalDataAfterAccountDeleted() else { return }
-        if let expectedGeneration, expectedGeneration != resetGeneration { return }
+        if shouldSkipStaleAccountDeletionClear(expectedGeneration) { return }
         await clearLocalDataAfterRemoteDeletion(expectedGeneration: expectedGeneration)
     }
+
+    /// 再登録後の古い削除完了では消さない。リセットで世代が変わっても、登録状態が残っていれば消す。
+    func shouldSkipStaleAccountDeletionClear(_ expectedGeneration: Int?) -> Bool {
+        guard let expectedGeneration, expectedGeneration != resetGeneration else { return false }
+        if let cleared = lastCompletedAccountDeletionGeneration,
+           expectedGeneration <= cleared,
+           snapshot.hasCompletedOnboarding {
+            return true
+        }
+        return !snapshot.hasCompletedOnboarding
+    }
+
 
     private func clearLocalDataAfterRemoteDeletion(expectedGeneration: Int? = nil) async {
         if let remoteDeletionClearTask {
             await remoteDeletionClearTask.value
             return
         }
-        if let expectedGeneration, expectedGeneration != resetGeneration { return }
+        if shouldSkipStaleAccountDeletionClear(expectedGeneration) { return }
         let task = Task { await self.performRemoteDeletionClear() }
         remoteDeletionClearTask = task
         await task.value
@@ -905,23 +996,38 @@ final class AppModel: ObservableObject {
         accountDeleteServerDone = false
         deletionResumeBlocked = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
+        resetGeneration += 1
+        lastCompletedAccountDeletionGeneration = resetGeneration
+        clearPendingDeletionRestores()
+        clearWeightDayGeneration()
+    }
+
+    private struct StaleAccountDeletion: Swift.Error {}
+
+    private func abandonIfStaleDeletion(_ startedGeneration: Int) throws {
+        if shouldSkipStaleAccountDeletionClear(startedGeneration) {
+            throw StaleAccountDeletion()
+        }
     }
 
     /// receipt がないときは JWT だけで削除ジョブの完了を待つ。再開で receipt を得たら、その receipt を返す。
-    private func pollDeletionStatusWithJWT() async throws -> String? {
+    private func pollDeletionStatusWithJWT(startedGeneration: Int) async throws -> String? {
         var pollAttempts = 0
         var lastStatus = ""
         var sawDeletionJob = inviteDefaults.bool(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
+            try abandonIfStaleDeletion(startedGeneration)
             pollAttempts += 1
             let job: AccountDeletionJob
             do {
                 job = try await api.getAccountDeletion(receipt: "")
             } catch ApiFault.accountDeleted {
+                try abandonIfStaleDeletion(startedGeneration)
                 return nil
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
                 throw ApiFault.badStatus(ApiConst.unauthorizedStatus)
             }
+            try abandonIfStaleDeletion(startedGeneration)
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                 return nil
             }
@@ -929,7 +1035,7 @@ final class AppModel: ObservableObject {
                 sawDeletionJob = false
                 inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                 var attempts = 0
-                let resumed = try await resumeFailedAccountDeletion(attempts: &attempts)
+                let resumed = try await resumeFailedAccountDeletion(attempts: &attempts, startedGeneration: startedGeneration)
                 if resumed.receipt.isEmpty {
                     if AccountDeleteModel.isPending(deletionStatus: resumed.status) {
                         lastStatus = resumed.status
@@ -1024,17 +1130,20 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func persist() async {
-        if keepsStoredSnapshot || accountDeleteServerDone { return }
+    @discardableResult
+    func persist() async -> Bool {
+        if keepsStoredSnapshot || accountDeleteServerDone { return false }
         let generation = resetGeneration
-        guard generation == resetGeneration else { return }
+        guard generation == resetGeneration else { return false }
         snapshot.remoteUUIDs = ApiId.exported()
         do {
             try await sync.saveSnapshot(snapshot)
-            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return }
+            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return false }
+            return true
         } catch {
-            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return }
+            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return false }
             statusMessage = "保存に失敗しました"
+            return false
         }
     }
 
@@ -1095,6 +1204,7 @@ final class AppModel: ObservableObject {
         let day = ApiTime.day(recordedAt)
         applyRecordedWeight(weight, at: recordedAt)
         weightDayGeneration[day, default: 0] += 1
+        persistWeightDayGeneration()
         if skipsApi { return }
         hiddenWeightDays.remove(day)
         let generation = resetGeneration
@@ -1102,8 +1212,12 @@ final class AppModel: ObservableObject {
             do {
                 _ = try await self.api.saveWeight(body: WeightInput(recorded_date: day, weight_kg: weight))
             } catch {
+                if (error as? ApiFault) == .accountDeleted {
+                    self.noteRemoteWriteFailure(error, generation: generation)
+                    return
+                }
                 guard generation == self.resetGeneration, !self.accountDeleteServerDone, !Task.isCancelled else { return }
-                self.noteRemoteWriteFailure(error)
+                self.noteRemoteWriteFailure(error, generation: generation)
             }
         }
     }
@@ -1122,10 +1236,13 @@ final class AppModel: ObservableObject {
         let day = ApiTime.day(log.date)
         guard snapshot.weightLogs.contains(where: { $0.id == log.id }) else { return }
         weightDayGeneration[day, default: 0] += 1
+        persistWeightDayGeneration()
+        let dayGeneration = weightDayGeneration[day, default: 0]
         snapshot.weightLogs.removeAll { $0.id == log.id }
         refreshWeightFromLogs()
         Task { await persist() }
         hiddenWeightDays.insert(day)
+        rememberWeightHiddenForDeletion(log, day: day)
         let generation = resetGeneration
         enqueueWeightSync(day) {
             guard AccountDeleteModel.shouldRestoreDeletedRecord(
@@ -1134,15 +1251,21 @@ final class AppModel: ObservableObject {
             ), !Task.isCancelled else { return }
             do {
                 try await self.api.deleteWeight(recordedDate: day)
+                self.forgetWeightHiddenForDeletion(day: day, logID: log.id, dayGeneration: dayGeneration)
             } catch {
+                if (error as? ApiFault) == .accountDeleted {
+                    self.noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                    return
+                }
+                if (error as? ApiFault) == .deletionInProgress {
+                    self.noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                    return
+                }
                 guard AccountDeleteModel.shouldRestoreDeletedRecord(
                     generationMatches: generation == self.resetGeneration,
                     serverDone: self.accountDeleteServerDone
                 ), !Task.isCancelled else { return }
-                if (error as? ApiFault) == .deletionInProgress {
-                    self.noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
-                    return
-                }
+                self.forgetWeightHiddenForDeletion(day: day, logID: log.id, dayGeneration: dayGeneration)
                 self.restoreDeletedWeightIfIdle(log, day: day)
             }
         }
@@ -1281,24 +1404,40 @@ final class AppModel: ObservableObject {
                 let detail = try await api.createWalk(body: body)
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     creatingWalkIDs.remove(credited.id)
+                    if deletedWhileCreating.contains(credited.id) {
+                        rememberWalkHiddenForDeletion(credited, walkId: detail.walk_id)
+                    }
                     deletedWhileCreating.remove(credited.id)
                     return
                 }
                 if deletedWhileCreating.contains(credited.id) {
                     deletedWhileCreating.remove(credited.id)
                     hiddenWalkRemoteIDs.insert(detail.walk_id)
+                    rememberWalkHiddenForDeletion(credited, walkId: detail.walk_id)
                     do {
                         try await api.deleteWalk(walkId: detail.walk_id)
+                        forgetWalkHiddenForDeletion(credited.id)
                         guard generation == resetGeneration, !accountDeleteServerDone else {
                             creatingWalkIDs.remove(credited.id)
                             return
                         }
                     } catch {
+                        if (error as? ApiFault) == .accountDeleted {
+                            noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                            creatingWalkIDs.remove(credited.id)
+                            return
+                        }
+                        if (error as? ApiFault) == .deletionInProgress {
+                            noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                            creatingWalkIDs.remove(credited.id)
+                            return
+                        }
                         guard generation == resetGeneration, !accountDeleteServerDone else {
                             creatingWalkIDs.remove(credited.id)
                             deletedWhileCreating.remove(credited.id)
                             return
                         }
+                        forgetWalkHiddenForDeletion(credited.id)
                         hiddenWalkRemoteIDs.remove(detail.walk_id)
                         restoreWalkAfterDeleteFailure(credited, walkId: detail.walk_id)
                     }
@@ -1318,8 +1457,12 @@ final class AppModel: ObservableObject {
             } catch {
                 creatingWalkIDs.remove(credited.id)
                 deletedWhileCreating.remove(credited.id)
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, generation: generation)
+                    return
+                }
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                noteRemoteWriteFailure(error)
+                noteRemoteWriteFailure(error, generation: generation)
                 await persist()
             }
         }
@@ -1343,6 +1486,7 @@ final class AppModel: ObservableObject {
         }
         if creatingWalkIDs.contains(id) {
             deletedWhileCreating.insert(id)
+            rememberWalkHiddenForDeletion(route, walkId: mapWalkID[id] ?? route.remoteID)
             snapshot.routes.removeAll { $0.id == id }
             reverseRouteCredit(route)
             snapshot.journey.noteDeletedWalk(route)
@@ -1358,6 +1502,7 @@ final class AppModel: ObservableObject {
         snapshot.journey.noteDeletedWalk(route)
         snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
         noteWalkChange()
+        rememberWalkHiddenForDeletion(route, walkId: mapWalkID[id] ?? route.remoteID)
         Task { await persist() }
         let generation = resetGeneration
         Task {
@@ -1366,19 +1511,34 @@ final class AppModel: ObservableObject {
                     try await api.deleteWalk(walkId: walkId)
                     hiddenWalkRemoteIDs.insert(walkId)
                 }
+                forgetWalkHiddenForDeletion(id)
                 deletingWalkIDs.remove(id)
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                if snapshot.routes.contains(where: { $0.id == id }) {
+                    snapshot.routes.removeAll { $0.id == id }
+                    reverseRouteCredit(route)
+                    snapshot.journey.noteDeletedWalk(route)
+                    noteWalkChange()
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    await persist()
+                    return
+                }
                 mapWalkID[id] = nil
                 dropHiddenRecords()
                 await loadTravel()
                 await persist()
             } catch {
                 deletingWalkIDs.remove(id)
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                if (error as? ApiFault) == .deletionInProgress {
-                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
                     return
                 }
+                if (error as? ApiFault) == .deletionInProgress {
+                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                    return
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                forgetWalkHiddenForDeletion(id)
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     hiddenWalkRemoteIDs.remove(walkId)
                 }
@@ -1422,6 +1582,132 @@ final class AppModel: ObservableObject {
         for id in remaining {
             snapshot.journey.add(route.distanceKm, to: id)
         }
+    }
+
+    private func restoreRecordsHiddenDuringDeletionFailure() {
+        guard snapshot.hasCompletedOnboarding else { return }
+        var restoredWeights: [PendingDeletionWeightRestore] = []
+        for item in pendingDeletionWeightRestores {
+            let currentGeneration = weightDayGeneration[item.day, default: 0]
+            guard currentGeneration == item.dayGeneration else { continue }
+            hiddenWeightDays.remove(item.day)
+            restoreWeightAfterDeleteFailure(item.log)
+            restoredWeights.append(item)
+        }
+        var restoredWalkIDs = Set<UUID>()
+        for item in pendingDeletionWalkRestores {
+            if deletingWalkIDs.contains(item.route.id) || creatingWalkIDs.contains(item.route.id) { continue }
+            if let walkId = item.walkId, !walkId.isEmpty {
+                hiddenWalkRemoteIDs.remove(walkId)
+            }
+            restoreWalkAfterDeleteFailure(item.route, walkId: item.walkId)
+            restoredWalkIDs.insert(item.route.id)
+        }
+        var restoredSpotIDs = Set<UUID>()
+        for spot in pendingDeletionSpotRestores {
+            if deletingSpotIDs.contains(spot.id) || creatingSpotIDs.contains(spot.id) { continue }
+            if let spotId = spot.remoteID, !spotId.isEmpty {
+                hiddenSpotRemoteIDs.remove(spotId)
+            }
+            restoreSpotAfterDeleteFailure(spot)
+            restoredSpotIDs.insert(spot.id)
+        }
+        Task {
+            guard await persist() else { return }
+            pendingDeletionWeightRestores.removeAll { item in
+                restoredWeights.contains { $0.log.id == item.log.id && $0.dayGeneration == item.dayGeneration }
+                    || weightDayGeneration[item.day, default: 0] != item.dayGeneration
+            }
+            pendingDeletionWalkRestores.removeAll { restoredWalkIDs.contains($0.route.id) }
+            pendingDeletionSpotRestores.removeAll { restoredSpotIDs.contains($0.id) }
+            persistPendingDeletionRestores()
+        }
+    }
+
+    private func isCurrentDeletionTracking(_ startedGeneration: Int) -> Bool {
+        startedGeneration == resetGeneration
+    }
+
+    private func rememberWeightHiddenForDeletion(_ log: WeightLog, day: String) {
+        pendingDeletionWeightRestores.removeAll { $0.day == day }
+        pendingDeletionWeightRestores.append(
+            PendingDeletionWeightRestore(log: log, day: day, dayGeneration: weightDayGeneration[day, default: 0])
+        )
+        persistPendingDeletionRestores()
+    }
+
+    private func forgetWeightHiddenForDeletion(day: String, logID: UUID, dayGeneration: Int) {
+        pendingDeletionWeightRestores.removeAll {
+            $0.day == day && $0.log.id == logID && $0.dayGeneration == dayGeneration
+        }
+        persistPendingDeletionRestores()
+    }
+
+    private func persistWeightDayGeneration() {
+        inviteDefaults.set(weightDayGeneration, forKey: AccountDeleteConst.weightDayGenerationDefaultsKey)
+    }
+
+    private func clearWeightDayGeneration() {
+        weightDayGeneration = [:]
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.weightDayGenerationDefaultsKey)
+    }
+
+    private func loadWeightDayGeneration() {
+        guard let stored = inviteDefaults.dictionary(forKey: AccountDeleteConst.weightDayGenerationDefaultsKey) else { return }
+        weightDayGeneration = stored.compactMapValues { $0 as? Int }
+    }
+
+    private func rememberWalkHiddenForDeletion(_ route: WalkRoute, walkId: String?) {
+        pendingDeletionWalkRestores.removeAll { $0.route.id == route.id }
+        pendingDeletionWalkRestores.append(PendingDeletionWalkRestore(route: route, walkId: walkId))
+        persistPendingDeletionRestores()
+    }
+
+    private func forgetWalkHiddenForDeletion(_ id: UUID) {
+        pendingDeletionWalkRestores.removeAll { $0.route.id == id }
+        persistPendingDeletionRestores()
+    }
+
+    private func rememberSpotHiddenForDeletion(_ spot: FavoriteSpot) {
+        pendingDeletionSpotRestores.removeAll { $0.id == spot.id }
+        pendingDeletionSpotRestores.append(spot)
+        persistPendingDeletionRestores()
+    }
+
+    private func forgetSpotHiddenForDeletion(_ id: UUID) {
+        pendingDeletionSpotRestores.removeAll { $0.id == id }
+        persistPendingDeletionRestores()
+    }
+
+    private func persistPendingDeletionRestores() {
+        let payload = PendingDeletionRestores(
+            weights: pendingDeletionWeightRestores,
+            walks: pendingDeletionWalkRestores,
+            spots: pendingDeletionSpotRestores
+        )
+        if payload.weights.isEmpty, payload.walks.isEmpty, payload.spots.isEmpty {
+            inviteDefaults.removeObject(forKey: AccountDeleteConst.pendingRestoresDefaultsKey)
+            return
+        }
+        if let data = try? JSONEncoder().encode(payload) {
+            inviteDefaults.set(data, forKey: AccountDeleteConst.pendingRestoresDefaultsKey)
+        }
+    }
+
+    private func loadPendingDeletionRestores() {
+        guard let data = inviteDefaults.data(forKey: AccountDeleteConst.pendingRestoresDefaultsKey),
+              let payload = try? JSONDecoder().decode(PendingDeletionRestores.self, from: data)
+        else { return }
+        pendingDeletionWeightRestores = payload.weights
+        pendingDeletionWalkRestores = payload.walks
+        pendingDeletionSpotRestores = payload.spots
+    }
+
+    private func clearPendingDeletionRestores() {
+        pendingDeletionWeightRestores = []
+        pendingDeletionWalkRestores = []
+        pendingDeletionSpotRestores = []
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.pendingRestoresDefaultsKey)
     }
 
     private func reverseRouteCredit(_ route: WalkRoute) {
@@ -1664,12 +1950,18 @@ final class AppModel: ObservableObject {
             guard afterCommit == resetGeneration, !accountDeleteServerDone else { return }
             await persist()
         } catch {
+            if (error as? ApiFault) == .accountDeleted {
+                guard !shouldSkipStaleAccountDeletionClear(generation) else { return }
+                isResetting = false
+                noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                return
+            }
             guard generation == resetGeneration, !accountDeleteServerDone else {
                 isResetting = false
                 return
             }
             isResetting = false
-            noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
+            noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
         }
     }
 
@@ -1695,6 +1987,9 @@ final class AppModel: ObservableObject {
         deletingSpotIDs = []
         deletedWhileCreating = []
         deletedWhileCreatingSpots = []
+        weightDayGeneration = [:]
+        persistWeightDayGeneration()
+        clearPendingDeletionRestores()
         refreshWeightFromLogs()
     }
 
@@ -1726,25 +2021,45 @@ final class AppModel: ObservableObject {
                 )
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     creatingSpotIDs.remove(spot.id)
+                    if deletedWhileCreatingSpots.contains(spot.id) {
+                        var pending = current
+                        pending.remoteID = created.spot_id
+                        rememberSpotHiddenForDeletion(pending)
+                    }
                     deletedWhileCreatingSpots.remove(spot.id)
                     return
                 }
                 if deletedWhileCreatingSpots.contains(spot.id) {
                     deletedWhileCreatingSpots.remove(spot.id)
                     hiddenSpotRemoteIDs.insert(created.spot_id)
+                    var pending = current
+                    pending.remoteID = created.spot_id
+                    rememberSpotHiddenForDeletion(pending)
                     do {
                         try await api.deleteSpot(spotId: created.spot_id)
+                        forgetSpotHiddenForDeletion(spot.id)
                         guard generation == resetGeneration, !accountDeleteServerDone else {
                             creatingSpotIDs.remove(spot.id)
                             return
                         }
                         photoStore.deleteAll(current.photoFileNames)
                     } catch {
+                        if (error as? ApiFault) == .accountDeleted {
+                            noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                            creatingSpotIDs.remove(spot.id)
+                            return
+                        }
+                        if (error as? ApiFault) == .deletionInProgress {
+                            noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                            creatingSpotIDs.remove(spot.id)
+                            return
+                        }
                         guard generation == resetGeneration, !accountDeleteServerDone else {
                             creatingSpotIDs.remove(spot.id)
                             deletedWhileCreatingSpots.remove(spot.id)
                             return
                         }
+                        forgetSpotHiddenForDeletion(spot.id)
                         hiddenSpotRemoteIDs.remove(created.spot_id)
                         var restored = current
                         restored.remoteID = created.spot_id
@@ -1768,7 +2083,7 @@ final class AppModel: ObservableObject {
                             )
                         } catch {
                             guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                            noteRemoteWriteFailure(error)
+                            noteRemoteWriteFailure(error, generation: generation)
                         }
                     }
                 }
@@ -1777,7 +2092,7 @@ final class AppModel: ObservableObject {
                 creatingSpotIDs.remove(spot.id)
                 deletedWhileCreatingSpots.remove(spot.id)
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                noteRemoteWriteFailure(error)
+                noteRemoteWriteFailure(error, generation: generation)
                 await persist()
             }
         }
@@ -1844,7 +2159,7 @@ final class AppModel: ObservableObject {
                 generationMatches: generation == resetGeneration,
                 serverDone: accountDeleteServerDone
             ) else { return false }
-            noteRemoteWriteFailure(error)
+            noteRemoteWriteFailure(error, generation: generation)
             return false
         }
     }
@@ -1891,6 +2206,7 @@ final class AppModel: ObservableObject {
         }
         if creatingSpotIDs.contains(id) {
             deletedWhileCreatingSpots.insert(id)
+            rememberSpotHiddenForDeletion(spot)
             snapshot.spots.removeAll { $0.id == id }
             Task { await persist() }
             return
@@ -1898,6 +2214,7 @@ final class AppModel: ObservableObject {
         guard !deletingSpotIDs.contains(id) else { return }
         beginSpotDelete(spot)
         snapshot.spots.removeAll { $0.id == id }
+        rememberSpotHiddenForDeletion(spot)
         Task { await persist() }
         let generation = resetGeneration
         Task {
@@ -1906,19 +2223,31 @@ final class AppModel: ObservableObject {
                     try await api.deleteSpot(spotId: spotId)
                     hiddenSpotRemoteIDs.insert(spotId)
                 }
+                forgetSpotHiddenForDeletion(id)
                 deletingSpotIDs.remove(id)
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                if snapshot.spots.contains(where: { $0.id == id }) {
+                    snapshot.spots.removeAll { $0.id == id }
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    await persist()
+                    return
+                }
                 photoStore.deleteAll(spot.photoFileNames)
                 mapSpotID[id] = nil
                 dropHiddenRecords()
                 await persist()
             } catch {
                 deletingSpotIDs.remove(id)
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                if (error as? ApiFault) == .deletionInProgress {
-                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
                     return
                 }
+                if (error as? ApiFault) == .deletionInProgress {
+                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                    return
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                forgetSpotHiddenForDeletion(id)
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     hiddenSpotRemoteIDs.remove(spotId)
                 }
@@ -1947,4 +2276,21 @@ final class AppModel: ObservableObject {
     func prepareShare() async {
         await issueInvite()
     }
+}
+
+private struct PendingDeletionWeightRestore: Codable {
+    var log: WeightLog
+    var day: String
+    var dayGeneration: Int
+}
+
+private struct PendingDeletionWalkRestore: Codable {
+    var route: WalkRoute
+    var walkId: String?
+}
+
+private struct PendingDeletionRestores: Codable {
+    var weights: [PendingDeletionWeightRestore]
+    var walks: [PendingDeletionWalkRestore]
+    var spots: [FavoriteSpot]
 }
