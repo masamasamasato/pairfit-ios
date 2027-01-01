@@ -1167,6 +1167,7 @@ final class AccountDeleteTests: XCTestCase {
         }
         XCTAssertFalse(inputData70.snapshot.hasCompletedOnboarding)
         resetHold.open()
+        XCTAssertTrue(AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.mePath) }))
     }
 
     @MainActor
@@ -1442,10 +1443,14 @@ private final class AccountDeleteURLProtocol: URLProtocol {
 
     static var records: [Recorded] = []
     static var handler: ((Recorded) -> (Int, String))?
+    private static let lock = NSLock()
+    private static let queue = DispatchQueue(label: "account-delete-url", attributes: .concurrent)
 
     static func reset() {
+        lock.lock()
         records = []
         handler = nil
+        lock.unlock()
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
@@ -1464,17 +1469,23 @@ private final class AccountDeleteURLProtocol: URLProtocol {
             requestKey: request.value(forHTTPHeaderField: "Deletion-Request-Key"),
             receipt: request.value(forHTTPHeaderField: "Deletion-Receipt")
         )
+        Self.lock.lock()
         Self.records.append(recorded)
-        let result = Self.handler?(recorded) ?? (500, #"{"code":"UNHANDLED","message":"未処理"}"#)
-        let response = HTTPURLResponse(
-            url: request.url ?? URL(string: "http://localhost")!,
-            statusCode: result.0,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(result.1.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        let handler = Self.handler
+        Self.lock.unlock()
+        Self.queue.async { [weak self] in
+            guard let self else { return }
+            let result = handler?(recorded) ?? (500, #"{"code":"UNHANDLED","message":"未処理"}"#)
+            let response = HTTPURLResponse(
+                url: self.request.url ?? URL(string: "http://localhost")!,
+                statusCode: result.0,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: Data(result.1.utf8))
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
     }
 
     override func stopLoading() {}
