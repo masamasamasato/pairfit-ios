@@ -196,6 +196,23 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(LoadingAccessibility.label(message: ""), LoadingConst.accessibilityLabel)
     }
 
+    func testケース21_削除中に世代が変わった保存は旧データを書き戻さないことを確認する() {
+        let inputData21 = false
+        XCTAssertFalse(AccountDeleteModel.shouldRewriteSnapshot(generationMatches: inputData21))
+        XCTAssertTrue(AccountDeleteModel.shouldRewriteSnapshot(generationMatches: true))
+    }
+
+    @MainActor
+    func testケース22_記録破棄のあと位置更新を受け付けないことを確認する() {
+        let inputData22 = WalkTrackingService()
+        inputData22.requestPermission()
+        XCTAssertTrue(inputData22.acceptsLocationUpdatesForTests)
+        inputData22.discard()
+        XCTAssertFalse(inputData22.acceptsLocationUpdatesForTests)
+        inputData22.start(simulateIfNeeded: true)
+        XCTAssertTrue(inputData22.acceptsLocationUpdatesForTests)
+    }
+
     @MainActor
     private static func makeModel() throws -> AppModel {
         let folder = FileManager.default.temporaryDirectory

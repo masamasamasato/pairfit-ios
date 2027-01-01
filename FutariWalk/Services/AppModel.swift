@@ -113,6 +113,12 @@ final class AppModel: ObservableObject {
     }
 
     func bootstrap() async {
+        accountDeleteServerDone = inviteDefaults.bool(forKey: AccountDeleteConst.serverDoneDefaultsKey)
+        let shouldResumeDeletion = AccountDeleteModel.shouldResume(
+            receipt: inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "",
+            requestKey: inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? "",
+            serverDone: accountDeleteServerDone
+        )
         do {
             snapshot = try await sync.loadSnapshot()
             ApiId.restore(snapshot.remoteUUIDs)
@@ -120,6 +126,13 @@ final class AppModel: ObservableObject {
             snapshot.journey.finishLegacyHealthKitSplit(routes: snapshot.routes)
             keepsStoredSnapshot = false
         } catch {
+            if shouldResumeDeletion {
+                invalidateAccountWork()
+                accountDeleteStep = .confirm
+                await deleteAccount()
+                isLoaded = true
+                return
+            }
             keepsStoredSnapshot = true
             statusMessage = "保存データを読み込めませんでした"
             isLoaded = true
@@ -127,12 +140,7 @@ final class AppModel: ObservableObject {
         }
         restoreDemoPhotosIfNeeded()
         restoreRemoteIDs()
-        accountDeleteServerDone = inviteDefaults.bool(forKey: AccountDeleteConst.serverDoneDefaultsKey)
-        if AccountDeleteModel.shouldResume(
-            receipt: inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "",
-            requestKey: inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? "",
-            serverDone: accountDeleteServerDone
-        ) {
+        if shouldResumeDeletion {
             accountDeleteStep = .confirm
             await deleteAccount()
             if accountDeleteStep == .failed || accountDeleteServerDone {
@@ -580,12 +588,9 @@ final class AppModel: ObservableObject {
         snapshot.remoteUUIDs = ApiId.exported()
         do {
             try await sync.saveSnapshot(snapshot)
-            guard generation == resetGeneration else {
-                try await sync.saveSnapshot(snapshot)
-                return
-            }
+            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return }
         } catch {
-            guard generation == resetGeneration else { return }
+            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return }
             statusMessage = "保存に失敗しました"
         }
     }

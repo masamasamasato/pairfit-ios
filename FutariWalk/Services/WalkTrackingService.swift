@@ -11,6 +11,8 @@ final class WalkTrackingService: NSObject, ObservableObject {
     @Published private(set) var currentLocation: GeoPoint?
     @Published var authorizationDenied = false
     private var updateGeneration = 0
+    private var acceptsLocationUpdates = true
+    var acceptsLocationUpdatesForTests: Bool { acceptsLocationUpdates }
 
     static let fallbackLocation = GeoPoint(latitude: 35.681236, longitude: 139.767125)
 
@@ -76,11 +78,13 @@ final class WalkTrackingService: NSObject, ObservableObject {
     }
 
     func requestPermission() {
+        acceptsLocationUpdates = true
         manager.requestWhenInUseAuthorization()
         manager.startUpdatingLocation()
     }
 
     func start(simulateIfNeeded: Bool = true) {
+        acceptsLocationUpdates = true
         livePoints = []
         liveDistanceKm = 0
         startedAt = Date()
@@ -134,6 +138,7 @@ final class WalkTrackingService: NSObject, ObservableObject {
 
     /// 記録を保存せず止め、残っている点と距離を消す。
     func discard() {
+        acceptsLocationUpdates = false
         updateGeneration += 1
         timer?.invalidate()
         timer = nil
@@ -204,9 +209,10 @@ extension WalkTrackingService: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
+            guard self.acceptsLocationUpdates else { return }
             let generation = self.updateGeneration
             for location in locations {
-                guard generation == self.updateGeneration else { return }
+                guard self.acceptsLocationUpdates, generation == self.updateGeneration else { return }
                 let point = GeoPoint(location.coordinate)
                 if self.isTracking, !self.useSimulation {
                     guard Self.acceptsRecordedLocation(

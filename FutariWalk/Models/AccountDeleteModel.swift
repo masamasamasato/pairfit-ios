@@ -64,4 +64,9 @@ enum AccountDeleteModel {
     static func shouldReaccept(attempt: Int, limit: Int = AccountDeleteConst.maxAcceptAttempts) -> Bool {
         attempt < limit
     }
+
+    /// 削除で世代が進んだあとは、古い保存を書き戻さない。
+    static func shouldRewriteSnapshot(generationMatches: Bool) -> Bool {
+        generationMatches
+    }
 }
