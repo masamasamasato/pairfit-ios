@@ -111,6 +111,7 @@ struct DataManagementView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("閉じる") { dismiss() }
+                        .disabled(model.accountDeleteInFlight)
                         .accessibilityIdentifier("button_data_management_close")
                 }
             }
@@ -198,6 +199,12 @@ struct DataManagementView: View {
         }
         .presentationDetents([.large])
         .presentationBackground(DS.ColorToken.canvas)
+        .interactiveDismissDisabled(model.accountDeleteInFlight)
+        .overlay {
+            if model.accountDeleteInFlight {
+                PairFitLoadingOverlay(message: AccountDeleteConst.deletingMessage)
+            }
+        }
         .statusToast()
         .accessibilityIdentifier("screen_data_management")
     }

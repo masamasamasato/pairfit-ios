@@ -12,5 +12,12 @@ enum AccountDeleteConst {
     static let cancel = "キャンセル"
     static let retry = "再試行"
     static let failedTitle = "削除できませんでした"
+    static let deletingMessage = "アカウントを削除しています"
     static let apiPath = "/v1/account"
+    static let deletionPath = "/v1/account/deletion"
+    static let receiptDefaultsKey = "pairfit.accountDeletion.receipt"
+    static let pollIntervalNanoseconds: UInt64 = 2_000_000_000
+    static let completedStatus = "completed"
+    static let failedStatus = "failed"
+    static let pendingStatus = "pending"
 }

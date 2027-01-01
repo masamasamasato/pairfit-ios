@@ -352,7 +352,7 @@ final class AppModel: ObservableObject {
         saveProfile(includeCurrentWeight: true)
     }
 
-    /// API 成功後だけ端末データを消し、ウェルカムへ戻す。失敗時は何も消さない。
+    /// 削除ジョブが completed になってから端末データを消し、ウェルカムへ戻す。失敗時は何も消さない。
     func deleteAccount(apiSucceeded: Bool? = nil) async {
         guard !accountDeleteInFlight else { return }
         guard AccountDeleteModel.shouldStartDelete(step: accountDeleteStep, inFlight: accountDeleteInFlight)
@@ -370,7 +370,7 @@ final class AppModel: ObservableObject {
             succeeded = true
         } else {
             do {
-                try await api.deleteAccount()
+                try await finishServerDeletion()
                 succeeded = true
             } catch {
                 succeeded = false
@@ -389,8 +389,49 @@ final class AppModel: ObservableObject {
             statusMessage = AccountDeleteConst.failedTitle
             return
         }
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
         accountDeleteServerDone = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
+    }
+
+    /// 202 で受け付けたあと、GET /v1/account/deletion が completed を返すまで待つ。
+    private func finishServerDeletion() async throws {
+        var receipt = inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? ""
+        if receipt.isEmpty {
+            receipt = try await acceptAccountDeletion()
+        }
+        while true {
+            let job: AccountDeletionJob
+            do {
+                job = try await api.getAccountDeletion(receipt: receipt)
+            } catch ApiFault.badStatus(ApiConst.notFoundStatus) {
+                receipt = try await acceptAccountDeletion()
+                continue
+            }
+            if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
+                return
+            }
+            if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+                throw ApiFault.badBody
+            }
+            guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
+                throw ApiFault.badBody
+            }
+            try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
+        }
+    }
+
+    private func acceptAccountDeletion() async throws -> String {
+        let job = try await api.requestAccountDeletion()
+        guard !job.deletion_receipt.isEmpty else { throw ApiFault.badBody }
+        inviteDefaults.set(job.deletion_receipt, forKey: AccountDeleteConst.receiptDefaultsKey)
+        if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
+            return job.deletion_receipt
+        }
+        guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
+            throw ApiFault.badBody
+        }
+        return job.deletion_receipt
     }
 
     private func invalidateAccountWork() {

@@ -35,6 +35,19 @@ enum AccountDeleteModel {
         apiSucceeded
     }
 
+    /// 削除ジョブが completed のときだけ端末データを消す。
+    static func shouldClearLocalData(deletionStatus: String) -> Bool {
+        deletionStatus == AccountDeleteConst.completedStatus
+    }
+
+    static func isPending(deletionStatus: String) -> Bool {
+        deletionStatus == AccountDeleteConst.pendingStatus
+    }
+
+    static func isFailed(deletionStatus: String) -> Bool {
+        deletionStatus == AccountDeleteConst.failedStatus
+    }
+
     static func stepAfterAPI(succeeded: Bool) -> AccountDeleteStep {
         succeeded ? .idle : .failed
     }

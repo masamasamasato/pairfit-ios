@@ -18,6 +18,13 @@ struct PairJoinInput: Codable, Equatable {
     var invite_code: String
 }
 
+/// DELETE /v1/account と GET /v1/account/deletion の削除ジョブ。
+struct AccountDeletionJob: Codable, Equatable {
+    var deletion_id: String
+    var deletion_receipt: String
+    var status: String
+}
+
 /// リクエストの組み立て結果。テストからメソッド・パス・クエリ・ボディを見る。
 struct ApiCall: Equatable {
     var method: String

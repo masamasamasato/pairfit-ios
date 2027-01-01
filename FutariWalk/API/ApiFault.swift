@@ -5,4 +5,5 @@ enum ApiFault: Swift.Error, Equatable {
     case badURL
     case badStatus(Int)
     case badBody
+    case deletionInProgress
 }

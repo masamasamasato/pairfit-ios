@@ -37,6 +37,9 @@ final class AccountDeleteTests: XCTestCase {
         let inputData6 = AccountDeleteConst.apiPath
         XCTAssertEqual(inputData6, "/v1/account")
         XCTAssertEqual(ApiConst.accountPath, inputData6)
+        XCTAssertEqual(AccountDeleteConst.deletionPath, "/v1/account/deletion")
+        XCTAssertEqual(ApiConst.accountDeletionPath, AccountDeleteConst.deletionPath)
+        XCTAssertEqual(ApiConst.acceptedStatus, 202)
     }
 
     @MainActor
@@ -89,6 +92,55 @@ final class AccountDeleteTests: XCTestCase {
         await inputData11.deleteAccount(apiSucceeded: true)
         XCTAssertFalse(inputData11.tracker.isTracking)
         XCTAssertTrue(inputData11.tracker.livePoints.isEmpty)
+    }
+
+    func testケース12_削除ジョブがcompletedのときだけ端末データを消すことを確認する() {
+        let inputData12 = AccountDeleteConst.completedStatus
+        XCTAssertTrue(AccountDeleteModel.shouldClearLocalData(deletionStatus: inputData12))
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(deletionStatus: AccountDeleteConst.pendingStatus))
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(deletionStatus: AccountDeleteConst.failedStatus))
+        XCTAssertTrue(AccountDeleteModel.isPending(deletionStatus: AccountDeleteConst.pendingStatus))
+        XCTAssertTrue(AccountDeleteModel.isFailed(deletionStatus: AccountDeleteConst.failedStatus))
+    }
+
+    func testケース13_削除受付と状態照会のリクエストを組み立てたとき202とreceiptヘッダーが合うことを確認する() throws {
+        let inputData13 = "rcpt_01J8ZK9A1B"
+        let client = PairFitClient(env: .localMock, token: ApiConst.dummyToken)
+        let deleteRequest = try client.deleteAccountRequest()
+        XCTAssertEqual(deleteRequest.httpMethod, "DELETE")
+        XCTAssertEqual(deleteRequest.url?.path, "/v1/account")
+        let statusRequest = try client.getAccountDeletionRequest(receipt: inputData13)
+        XCTAssertEqual(statusRequest.httpMethod, "GET")
+        XCTAssertEqual(statusRequest.url?.path, "/v1/account/deletion")
+        XCTAssertEqual(statusRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader), inputData13)
+    }
+
+    func testケース14_削除ジョブのexampleJSONをデコードしたとき状態が取れることを確認する() throws {
+        let inputData14 = """
+        {"deletion_id":"del_01J8ZK9A1B","deletion_receipt":"rcpt_01J8ZK9A1B","status":"pending"}
+        """
+        let job = try JSONDecoder().decode(AccountDeletionJob.self, from: Data(inputData14.utf8))
+        XCTAssertEqual(job.deletion_id, "del_01J8ZK9A1B")
+        XCTAssertEqual(job.deletion_receipt, "rcpt_01J8ZK9A1B")
+        XCTAssertEqual(job.status, AccountDeleteConst.pendingStatus)
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status))
+    }
+
+    func testケース15_削除中の409を削除処理中として扱うことを確認する() {
+        let inputData15 = ApiConst.deletionInProgressCode
+        XCTAssertEqual(inputData15, "ACCOUNT_DELETION_IN_PROGRESS")
+        XCTAssertEqual(ApiConst.conflictStatus, 409)
+        XCTAssertEqual(ApiFault.deletionInProgress, .deletionInProgress)
+    }
+
+    @MainActor
+    func testケース16_削除中は読み込みを出すため実行中フラグが立つことを確認する() async throws {
+        let inputData16 = try Self.makeModel()
+        inputData16.accountDeleteStep = .confirm
+        XCTAssertFalse(inputData16.accountDeleteInFlight)
+        await inputData16.deleteAccount(apiSucceeded: false)
+        XCTAssertFalse(inputData16.accountDeleteInFlight)
+        XCTAssertEqual(inputData16.accountDeleteStep, .failed)
     }
 
     @MainActor

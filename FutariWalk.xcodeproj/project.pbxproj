@@ -10,6 +10,8 @@
 		A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000011 /* AccountDeleteConst.swift */; };
 		A11CE525A000000000000014 /* AccountDeleteModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000013 /* AccountDeleteModel.swift */; };
 		A11CE525A000000000000016 /* AccountDeleteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000015 /* AccountDeleteTests.swift */; };
+		C0AD525A00000000000002 /* LoadingConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000001 /* LoadingConst.swift */; };
+		C0AD525A00000000000004 /* PairFitLoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000003 /* PairFitLoadingView.swift */; };
 		B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000001 /* LeadTagConst.swift */; };
 		B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000003 /* LeadTagModel.swift */; };
 		B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */; };
@@ -370,6 +372,8 @@
 		A11CE525A000000000000011 /* AccountDeleteConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteConst.swift; sourceTree = "<group>"; };
 		A11CE525A000000000000013 /* AccountDeleteModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteModel.swift; sourceTree = "<group>"; };
 		A11CE525A000000000000015 /* AccountDeleteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteTests.swift; sourceTree = "<group>"; };
+		C0AD525A00000000000001 /* LoadingConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingConst.swift; sourceTree = "<group>"; };
+		C0AD525A00000000000003 /* PairFitLoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairFitLoadingView.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000001 /* LeadTagConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagConst.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000003 /* LeadTagModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagModel.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarFaceCrop.swift; sourceTree = "<group>"; };
@@ -829,6 +833,7 @@
 				A11CE525A000000000000001 /* InviteConst.swift */,
 				A11CE525A000000000000011 /* AccountDeleteConst.swift */,
 				A11CE525A000000000000013 /* AccountDeleteModel.swift */,
+				C0AD525A00000000000001 /* LoadingConst.swift */,
 				A11CE525A000000000000003 /* InviteCode.swift */,
 				B1EAD7A60000000000000003 /* LeadTagModel.swift */,
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
@@ -1185,6 +1190,7 @@
 				A11CE525A000000000000005 /* PartnerLinkViews.swift */,
 				60C4AF7CC96883356D9B9FA0 /* RecordView.swift */,
 				3FAC7721DCC93189BF8D57CE /* ResidenceAreaMapPickerSheet.swift */,
+				C0AD525A00000000000003 /* PairFitLoadingView.swift */,
 				B73D0D8C62343DEC15AA8063 /* RootTabView.swift */,
 				A4E4585FB20CB778B2254699 /* SplashView.swift */,
 				07BC3F3102C8C9C0294E4551 /* SpotDetailSheet.swift */,
@@ -1566,6 +1572,8 @@
 				18D0B8DB5BC1CAF3C827D9CD /* ApiConst.swift in Sources */,
 				A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */,
 				A11CE525A000000000000014 /* AccountDeleteModel.swift in Sources */,
+				C0AD525A00000000000002 /* LoadingConst.swift in Sources */,
+				C0AD525A00000000000004 /* PairFitLoadingView.swift in Sources */,
 				DAD8889AA7A896FF8920A993 /* ApiEnv.swift in Sources */,
 				27FDF26B13866927F9D26C8F /* ApiFault.swift in Sources */,
 				4635C33FE95842105863F723 /* ApiScreenMapper.swift in Sources */,
