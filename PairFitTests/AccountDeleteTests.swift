@@ -513,7 +513,7 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(AccountDeleteCredentialStore.requestKey().isEmpty)
         var deletionPolls = 0
         AccountDeleteURLProtocol.handler = { recorded in
-            if recorded.path == ApiConst.accountPath {
+            if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
                 return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
             }
             deletionPolls += 1
