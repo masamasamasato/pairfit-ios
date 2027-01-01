@@ -7,9 +7,9 @@ API の Swift モデルは [pairfit-swagger](https://github.com/masamasamasato/p
 
 | パス | 内容 |
 | --- | --- |
-| `FutariWalk.xcodeproj` | アプリ本体の Xcode プロジェクト。内部名は互換のため `FutariWalk` |
-| `FutariWalk/` | SwiftUI の画面、ローカル保存、API クライアント |
-| `FutariWalkTests/` | 単体テスト |
+| `PairFit.xcodeproj` | アプリ本体の Xcode プロジェクト |
+| `PairFit/` | SwiftUI の画面、ローカル保存、API クライアント |
+| `PairFitTests/` | 単体テスト |
 | `Packages/PairFitAPI/Package.swift` | 生成済み `Models.swift` を公開する Swift Package |
 | `Packages/PairFitAPI/Sources/PairFitAPI/openapi.yaml` | pairfit-swagger から同期した API 仕様 |
 | `Packages/PairFitAPI/Sources/PairFitAPI/openapi-generator-config.yaml` | 型とクライアントを生成する設定 |
@@ -19,23 +19,23 @@ API の Swift モデルは [pairfit-swagger](https://github.com/masamasamasato/p
 
 ## Xcode での使い方
 
-1. Xcode で `FutariWalk.xcodeproj` を開く。
+1. Xcode で `PairFit.xcodeproj` を開く。
 2. アプリは `Packages/PairFitAPI` をローカルパッケージとして参照する。
-3. スキーム `FutariWalk`、実行先に iPhone Simulator を選んで Run する。
+3. スキーム `PairFit`、実行先に iPhone Simulator を選んで Run する。
 4. ホーム集計の応答は `Generated/Models.swift` の型でデコードする。
 
 プロジェクトを作り直す場合:
 
 ```bash
 xcodegen generate
-open FutariWalk.xcodeproj
+open PairFit.xcodeproj
 ```
 
 `Models.swift` は、PR 上でスキーマ変更の差分を見るためと、アプリが API 応答をデコードするために使います。
 
 ## API 接続先
 
-接続先 URL は `FutariWalk/API/ApiConst.swift` で一元管理します。
+接続先 URL は `PairFit/API/ApiConst.swift` で一元管理します。
 
 | 接続先 | URL |
 | --- | --- |
@@ -82,8 +82,8 @@ HealthKit は無料チームでも使えます。Push、iCloud はこのアプ�
 コマンドラインで Simulator 向けビルドと単体テスト:
 
 ```bash
-xcodebuild -scheme FutariWalk -destination 'platform=iOS Simulator,name=iPhone 27.2' -sdk iphonesimulator build
-xcodebuild -scheme FutariWalk -destination 'platform=iOS Simulator,name=iPhone 27.2' -sdk iphonesimulator test
+xcodebuild -scheme PairFit -destination 'platform=iOS Simulator,name=iPhone 27.2' -sdk iphonesimulator build
+xcodebuild -scheme PairFit -destination 'platform=iOS Simulator,name=iPhone 27.2' -sdk iphonesimulator test
 ```
 
 ## 自動同期の仕組み

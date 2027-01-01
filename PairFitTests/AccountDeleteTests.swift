@@ -1,0 +1,325 @@
+import XCTest
+@testable import PairFit
+
+final class AccountDeleteTests: XCTestCase {
+    func testケース1_削除を押したとき説明の確認に進むことを確認する() {
+        let inputData1 = AccountDeleteModel.stepAfterTapDelete()
+        XCTAssertEqual(inputData1, .explain)
+        XCTAssertFalse(AccountDeleteModel.shouldCallAPI(step: inputData1))
+    }
+
+    func testケース2_説明のあと続けるを押したとき最終確認に進むことを確認する() {
+        let inputData2 = AccountDeleteModel.stepAfterExplainContinue()
+        XCTAssertEqual(inputData2, .confirm)
+        XCTAssertTrue(AccountDeleteModel.shouldCallAPI(step: inputData2))
+    }
+
+    func testケース3_確認をキャンセルしたとき削除を始めないことを確認する() {
+        let inputData3 = AccountDeleteModel.stepAfterCancel()
+        XCTAssertEqual(inputData3, .idle)
+        XCTAssertFalse(AccountDeleteModel.shouldCallAPI(step: .explain))
+        XCTAssertFalse(AccountDeleteModel.shouldCallAPI(step: .failed))
+    }
+
+    func testケース4_APIが失敗したとき端末データを消さないことを確認する() {
+        let inputData4 = false
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(apiSucceeded: inputData4))
+        XCTAssertEqual(AccountDeleteModel.stepAfterAPI(succeeded: inputData4), .failed)
+    }
+
+    func testケース5_APIが成功したとき端末データを消すことを確認する() {
+        let inputData5 = true
+        XCTAssertTrue(AccountDeleteModel.shouldClearLocalData(apiSucceeded: inputData5))
+        XCTAssertEqual(AccountDeleteModel.stepAfterAPI(succeeded: inputData5), .idle)
+    }
+
+    func testケース6_削除APIのパスがaccountであることを確認する() {
+        let inputData6 = AccountDeleteConst.apiPath
+        XCTAssertEqual(inputData6, "/v1/account")
+        XCTAssertEqual(ApiConst.accountPath, inputData6)
+        XCTAssertEqual(AccountDeleteConst.deletionPath, "/v1/account/deletion")
+        XCTAssertEqual(ApiConst.accountDeletionPath, AccountDeleteConst.deletionPath)
+        XCTAssertEqual(ApiConst.acceptedStatus, 202)
+    }
+
+    @MainActor
+    func testケース7_削除に失敗したとき登録状態と招待コードが残ることを確認する() async throws {
+        let inputData7 = try Self.makeModel()
+        inputData7.snapshot.hasCompletedOnboarding = true
+        inputData7.pendingInviteCode = "PF-7K2M9Q"
+        inputData7.accountDeleteStep = .confirm
+        await inputData7.deleteAccount(apiSucceeded: false)
+        XCTAssertTrue(inputData7.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData7.pendingInviteCode, "PF-7K2M9Q")
+        XCTAssertEqual(inputData7.accountDeleteStep, .failed)
+    }
+
+    @MainActor
+    func testケース8_削除に成功したときウェルカムへ戻り招待コードが消えることを確認する() async throws {
+        let inputData8 = try Self.makeModel()
+        inputData8.snapshot.hasCompletedOnboarding = true
+        inputData8.pendingInviteCode = "PF-7K2M9Q"
+        inputData8.inviteCode = "PF-7K2M9Q"
+        inputData8.accountDeleteStep = .confirm
+        await inputData8.deleteAccount(apiSucceeded: true)
+        XCTAssertFalse(inputData8.snapshot.hasCompletedOnboarding)
+        XCTAssertNil(inputData8.pendingInviteCode)
+        XCTAssertNil(inputData8.inviteCode)
+        XCTAssertEqual(inputData8.accountDeleteStep, .idle)
+        XCTAssertEqual(inputData8.pairStatus, .none)
+        XCTAssertTrue(ApiId.exported().isEmpty)
+    }
+
+    func testケース9_削除中のとき新しい削除を始めないことを確認する() {
+        let inputData9 = true
+        XCTAssertFalse(AccountDeleteModel.shouldStartDelete(step: .confirm, inFlight: inputData9))
+        XCTAssertTrue(AccountDeleteModel.shouldStartDelete(step: .confirm, inFlight: false))
+    }
+
+    func testケース10_サーバー削除済みのときAPIを再度呼ばないことを確認する() {
+        let inputData10 = true
+        XCTAssertFalse(AccountDeleteModel.shouldCallAPI(step: .confirm, serverAlreadyDeleted: inputData10))
+        XCTAssertTrue(AccountDeleteModel.shouldCallAPI(step: .confirm, serverAlreadyDeleted: false))
+    }
+
+    @MainActor
+    func testケース11_削除成功後に散歩記録が止まっていることを確認する() async throws {
+        let inputData11 = try Self.makeModel()
+        inputData11.snapshot.hasCompletedOnboarding = true
+        inputData11.accountDeleteStep = .confirm
+        inputData11.tracker.start(simulateIfNeeded: true)
+        XCTAssertTrue(inputData11.tracker.isTracking)
+        await inputData11.deleteAccount(apiSucceeded: true)
+        XCTAssertFalse(inputData11.tracker.isTracking)
+        XCTAssertTrue(inputData11.tracker.livePoints.isEmpty)
+    }
+
+    func testケース12_削除ジョブがcompletedのときだけ端末データを消すことを確認する() {
+        let inputData12 = AccountDeleteConst.completedStatus
+        XCTAssertTrue(AccountDeleteModel.shouldClearLocalData(deletionStatus: inputData12))
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(deletionStatus: AccountDeleteConst.pendingStatus))
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(deletionStatus: AccountDeleteConst.failedStatus))
+        XCTAssertTrue(AccountDeleteModel.isPending(deletionStatus: AccountDeleteConst.pendingStatus))
+        XCTAssertTrue(AccountDeleteModel.isFailed(deletionStatus: AccountDeleteConst.failedStatus))
+    }
+
+    func testケース13_削除受付と状態照会のリクエストを組み立てたとき202とreceiptヘッダーが合うことを確認する() throws {
+        let inputData13 = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let client = PairFitClient(env: .localMock, token: ApiConst.dummyToken)
+        let deleteRequest = try client.deleteAccountRequest(requestKey: "req_01J8ZK9A1B")
+        XCTAssertEqual(deleteRequest.httpMethod, "DELETE")
+        XCTAssertEqual(deleteRequest.url?.path, "/v1/account")
+        XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
+        XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.deletionRequestKeyHeader), "req_01J8ZK9A1B")
+        XCTAssertNil(deleteRequest.httpBody)
+        let keyOnlyRequest = try client.deleteAccountRequest(requestKey: "req_01J8ZK9A1B", includeAuthorization: false)
+        XCTAssertNil(keyOnlyRequest.value(forHTTPHeaderField: ApiConst.authHeader))
+        XCTAssertEqual(keyOnlyRequest.value(forHTTPHeaderField: ApiConst.deletionRequestKeyHeader), "req_01J8ZK9A1B")
+        let statusRequest = try client.getAccountDeletionRequest(receipt: inputData13)
+        XCTAssertEqual(statusRequest.httpMethod, "GET")
+        XCTAssertEqual(statusRequest.url?.path, "/v1/account/deletion")
+        XCTAssertEqual(statusRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader), inputData13)
+        XCTAssertNil(statusRequest.value(forHTTPHeaderField: ApiConst.authHeader))
+        let malformedRequest = try client.getAccountDeletionRequest(receipt: "rcpt_01J8ZK9A1B")
+        XCTAssertNil(malformedRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader))
+        XCTAssertEqual(malformedRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
+        let jwtOnlyRequest = try client.getAccountDeletionRequest(receipt: "")
+        XCTAssertEqual(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
+        XCTAssertNil(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader))
+    }
+
+    func testケース14_削除ジョブのexampleJSONをデコードしたとき状態が取れることを確認する() throws {
+        let inputData14 = """
+        {"deletion_id":"del_01J8ZK9A1B","deletion_receipt":"rcpt_01J8ZK9A1B","status":"pending"}
+        """
+        let job = try JSONDecoder().decode(AccountDeletionJob.self, from: Data(inputData14.utf8))
+        XCTAssertEqual(job.deletion_id, "del_01J8ZK9A1B")
+        XCTAssertEqual(job.deletion_receipt, "rcpt_01J8ZK9A1B")
+        XCTAssertEqual(job.status, AccountDeleteConst.pendingStatus)
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status))
+        let statusJSON = """
+        {"deletion_id":"del_01J8ZK9A1B","status":"completed"}
+        """
+        let status = try JSONDecoder().decode(AccountDeletionJob.self, from: Data(statusJSON.utf8))
+        XCTAssertNil(status.deletion_receipt)
+        XCTAssertEqual(status.status, AccountDeleteConst.completedStatus)
+    }
+
+    func testケース15_削除中の409を削除処理中として扱うことを確認する() {
+        let inputData15 = ApiConst.deletionInProgressCode
+        XCTAssertEqual(inputData15, "ACCOUNT_DELETION_IN_PROGRESS")
+        XCTAssertEqual(ApiConst.conflictStatus, 409)
+        XCTAssertEqual(ApiFault.deletionInProgress, .deletionInProgress)
+    }
+
+    @MainActor
+    func testケース16_削除中は読み込みを出すため実行中フラグが立つことを確認する() async throws {
+        let inputData16 = try Self.makeModel()
+        inputData16.accountDeleteStep = .confirm
+        XCTAssertFalse(inputData16.accountDeleteInFlight)
+        await inputData16.deleteAccount(apiSucceeded: false)
+        XCTAssertFalse(inputData16.accountDeleteInFlight)
+        XCTAssertEqual(inputData16.accountDeleteStep, .failed)
+    }
+
+    @MainActor
+    func testケース17_端末消去に失敗したあと再試行するとAPIを呼ばず端末消去だけで終わることを確認する() async throws {
+        let inputData17 = try Self.makeModel()
+        inputData17.snapshot.hasCompletedOnboarding = true
+        inputData17.accountDeleteStep = .confirm
+        let folder = inputData17.photoStoreDirectoryForTests
+        try FileManager.default.removeItem(at: folder)
+        await inputData17.deleteAccount(apiSucceeded: true)
+        XCTAssertTrue(inputData17.accountDeleteServerDone)
+        XCTAssertTrue(inputData17.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData17.accountDeleteStep, .failed)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        await inputData17.deleteAccount(apiSucceeded: false)
+        XCTAssertFalse(inputData17.accountDeleteServerDone)
+        XCTAssertFalse(inputData17.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData17.accountDeleteStep, .idle)
+    }
+
+    func testケース18_保存済みの削除資格があるとき起動時に再開することを確認する() {
+        let inputData18 = "rcpt_01J8ZK9A1B"
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: inputData18, requestKey: "", serverDone: false))
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "req_01J8ZK9A1B", serverDone: false))
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: true))
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: false, remoteFollow: true))
+        XCTAssertFalse(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: false))
+    }
+
+    func testケース19_照会と再受付に上限があることを確認する() {
+        let inputData19 = AccountDeleteConst.maxPollAttempts
+        XCTAssertTrue(AccountDeleteModel.shouldKeepPolling(attempt: 0))
+        XCTAssertFalse(AccountDeleteModel.shouldKeepPolling(attempt: inputData19))
+        XCTAssertTrue(AccountDeleteModel.shouldReaccept(attempt: 0))
+        XCTAssertFalse(AccountDeleteModel.shouldReaccept(attempt: AccountDeleteConst.maxAcceptAttempts))
+    }
+
+    func testケース20_読み込み表示の文言を読み上げに使うことを確認する() {
+        let inputData20 = AccountDeleteConst.deletingMessage
+        XCTAssertEqual(LoadingAccessibility.label(message: inputData20), inputData20)
+        XCTAssertEqual(LoadingAccessibility.label(message: nil), LoadingConst.accessibilityLabel)
+        XCTAssertEqual(LoadingAccessibility.label(message: ""), LoadingConst.accessibilityLabel)
+    }
+
+    func testケース21_削除中に世代が変わった保存は旧データを書き戻さないことを確認する() {
+        let inputData21 = false
+        XCTAssertFalse(AccountDeleteModel.shouldRewriteSnapshot(generationMatches: inputData21))
+        XCTAssertTrue(AccountDeleteModel.shouldRewriteSnapshot(generationMatches: true))
+    }
+
+    @MainActor
+    func testケース22_記録破棄のあと位置更新を受け付けないことを確認する() {
+        let inputData22 = WalkTrackingService()
+        inputData22.requestPermission()
+        XCTAssertTrue(inputData22.acceptsLocationUpdatesForTests)
+        inputData22.discard()
+        XCTAssertFalse(inputData22.acceptsLocationUpdatesForTests)
+        inputData22.start(simulateIfNeeded: true)
+        XCTAssertTrue(inputData22.acceptsLocationUpdatesForTests)
+    }
+
+    func testケース23_保存データを読めず削除も終わらないとき未読のJSONを守ることを確認する() {
+        let inputData23 = false
+        XCTAssertTrue(AccountDeleteModel.shouldProtectUnreadSnapshot(deletionFinished: inputData23))
+        XCTAssertFalse(AccountDeleteModel.shouldProtectUnreadSnapshot(deletionFinished: true))
+    }
+
+    @MainActor
+    func testケース24_削除の再開が失敗した起動では保存データを上書きしないことを確認する() async throws {
+        let inputData24 = try Self.makeModel()
+        inputData24.accountDeleteStep = .failed
+        inputData24.noteDeletionResumeAfterLoadFailure()
+        XCTAssertTrue(inputData24.keepsStoredSnapshot)
+        inputData24.accountDeleteStep = .idle
+        inputData24.noteDeletionResumeAfterLoadFailure()
+        XCTAssertFalse(inputData24.keepsStoredSnapshot)
+    }
+
+    func testケース25_削除で世代が変わったあとは消した体重を戻さないことを確認する() {
+        let inputData25 = false
+        XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: inputData25, serverDone: false))
+        XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: true))
+        XCTAssertTrue(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: false))
+    }
+
+    func testケース26_削除の再開を処理した起動では通常の読み込みへ進まないことを確認する() {
+        let inputData26 = true
+        XCTAssertTrue(AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: inputData26))
+        XCTAssertFalse(AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: false))
+    }
+
+    func testケース27_401だけでは端末データを消さないことを確認する() {
+        let inputData27 = AccountDeleteModel.shouldClearLocalDataAfterUnauthorized()
+        XCTAssertFalse(inputData27)
+    }
+
+    func testケース28_receipt未取得の削除追跡では再試行キーがあっても照会を続けることを確認する() {
+        let inputData28 = true
+        XCTAssertTrue(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: inputData28, receipt: ""))
+        XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: true, receipt: "rcpt_01J8ZK9A1B"))
+        XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: false, receipt: ""))
+        XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: true, receipt: "", serverDone: true))
+    }
+
+    func testケース32_中断した削除では再試行キーを残すことを確認する() {
+        let inputData32 = AccountDeleteModel.shouldKeepDeletionCredentialsAfterFailure()
+        XCTAssertTrue(inputData32)
+        XCTAssertTrue(AccountDeleteModel.isFailed(deletionStatus: AccountDeleteConst.failedStatus))
+    }
+
+    func testケース29_削除の再開が終わらない起動ではホームへ進まないことを確認する() {
+        let inputData29 = AccountDeleteStep.failed
+        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: inputData29))
+        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: .confirm))
+        XCTAssertFalse(AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: .idle))
+    }
+
+    @MainActor
+    func testケース30_削除に成功したとき記録と距離と旅の状態が残らないことを確認する() async throws {
+        let inputData30 = try Self.makeModel()
+        inputData30.snapshot = .demo
+        inputData30.snapshot.hasCompletedOnboarding = true
+        inputData30.accountDeleteStep = .confirm
+        await inputData30.deleteAccount(apiSucceeded: true)
+        XCTAssertTrue(inputData30.snapshot.routes.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.spots.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.weightLogs.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.stamps.isEmpty)
+        XCTAssertEqual(inputData30.snapshot.myWeeklyDistanceKm, 0)
+        XCTAssertEqual(inputData30.snapshot.myLifetimeDistanceKm, 0)
+        XCTAssertTrue(inputData30.snapshot.journey.distancesKm.isEmpty)
+        XCTAssertTrue(inputData30.snapshot.remoteUUIDs.isEmpty)
+        XCTAssertFalse(inputData30.snapshot.hasCompletedOnboarding)
+    }
+
+    func testケース33_receiptは202の形式の合う値だけ保存することを確認する() {
+        let inputData33 = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        XCTAssertTrue(AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: 202, receipt: inputData33))
+        XCTAssertFalse(AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: 500, receipt: inputData33))
+        XCTAssertFalse(AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: 202, receipt: "rcpt_01J8ZK9A1B"))
+        XCTAssertFalse(AccountDeleteModel.isWellFormedDeletionSecret("rcpt_01J8ZK9A1B!aaaaaaaaaaaaaaaa"))
+    }
+
+    func testケース31_削除で世代が変わったあとはスポット更新を反映しないことを確認する() {
+        let inputData31 = false
+        XCTAssertFalse(AccountDeleteModel.shouldApplySpotUpdate(generationMatches: inputData31, serverDone: false))
+        XCTAssertFalse(AccountDeleteModel.shouldApplySpotUpdate(generationMatches: true, serverDone: true))
+        XCTAssertTrue(AccountDeleteModel.shouldApplySpotUpdate(generationMatches: true, serverDone: false))
+    }
+
+    @MainActor
+    private static func makeModel() throws -> AppModel {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("account-delete-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "account-delete-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+    }
+}
