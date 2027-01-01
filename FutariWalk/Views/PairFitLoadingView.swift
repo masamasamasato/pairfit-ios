@@ -65,8 +65,8 @@ struct PairFitLoadingMark: View {
                         Color(hex: LoadingConst.arcTerracottaHex),
                         style: StrokeStyle(lineWidth: line, lineCap: .round)
                     )
+                    .opacity(opacity)
             }
-            .opacity(opacity)
         } else {
             let progress = LoadingMotion.cycleProgress(elapsed: elapsed)
             ZStack {
