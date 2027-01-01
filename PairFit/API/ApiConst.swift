@@ -44,6 +44,11 @@ enum ApiConst {
 
     static let mePath = "/v1/me"
     static let meDataPath = "/v1/me/data"
+    static let accountPath = "/v1/account"
+    static let accountDeletionPath = "/v1/account/deletion"
+    static let deletionReceiptHeader = "Deletion-Receipt"
+    static let deletionRequestKeyHeader = "Deletion-Request-Key"
+    static let deletionInProgressCode = "ACCOUNT_DELETION_IN_PROGRESS"
     static let pairPath = "/v1/pair"
     static let pairInvitePath = "/v1/pair/invite"
     static let pairJoinPath = "/v1/pair/join"
@@ -68,8 +73,11 @@ enum ApiConst {
     static let timeoutSec: TimeInterval = 10
     static let okStatus = 200
     static let createdStatus = 201
+    static let acceptedStatus = 202
     static let noContentStatus = 204
+    static let unauthorizedStatus = 401
     static let notFoundStatus = 404
+    static let conflictStatus = 409
 
     static let metersPerKm = 1000.0
     static let uuidByteCount = 16

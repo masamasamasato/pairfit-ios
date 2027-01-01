@@ -53,6 +53,15 @@ enum PairFitLoadingSize: String, CaseIterable, Equatable {
     }
 }
 
+enum LoadingAccessibility {
+    static func label(message: String?) -> String {
+        if let message, !message.isEmpty {
+            return message
+        }
+        return LoadingConst.accessibilityLabel
+    }
+}
+
 enum LoadingReveal {
     static func isVisible(
         elapsed: TimeInterval,

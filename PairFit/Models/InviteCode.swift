@@ -199,6 +199,11 @@ enum LocalInviteStore {
         return (valid, expiresAt)
     }
 
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: InviteConst.localCodeDefaultsKey)
+        defaults.removeObject(forKey: InviteConst.localExpiryDefaultsKey)
+    }
+
     static func issue(
         now: Date = Date(),
         defaults: UserDefaults = .standard

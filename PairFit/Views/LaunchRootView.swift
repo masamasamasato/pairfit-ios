@@ -51,6 +51,11 @@ struct LaunchRootView: View {
         .onChange(of: destination) { _, _ in
             presentPendingInviteIfNeeded()
         }
+        .onChange(of: model.snapshot.hasCompletedOnboarding) { _, completed in
+            if !completed {
+                showRegister = false
+            }
+        }
         .onChange(of: model.pendingInviteCode) { _, _ in
             presentPendingInviteIfNeeded()
         }
@@ -68,16 +73,18 @@ struct LaunchRootView: View {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
             }
             splashFinished = true
+            let generation = model.resetGeneration
             await model.refreshPairStatus()
+            guard generation == model.resetGeneration, !model.accountDeleteServerDone else { return }
             presentPendingInviteIfNeeded()
         }
     }
 
     @ViewBuilder
     private var launchContent: some View {
-        if model.keepsStoredSnapshot {
+        if model.keepsStoredSnapshot || model.deletionResumeBlocked {
             VStack(spacing: 16) {
-                Text(model.statusMessage ?? "保存データを読み込めませんでした")
+                Text(model.statusMessage ?? (model.deletionResumeBlocked ? AccountDeleteConst.failedTitle : "保存データを読み込めませんでした"))
                 Button("再試行") {
                     Task { await model.bootstrap() }
                 }

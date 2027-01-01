@@ -7,12 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000011 /* AccountDeleteConst.swift */; };
+		A11CE525A000000000000014 /* AccountDeleteModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000013 /* AccountDeleteModel.swift */; };
+		A11CE525A000000000000016 /* AccountDeleteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000015 /* AccountDeleteTests.swift */; };
+		A11CE525A000000000000018 /* AccountDeleteCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000017 /* AccountDeleteCredentialStore.swift */; };
+		C0AD525A00000000000002 /* LoadingConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000001 /* LoadingConst.swift */; };
+		C0AD525A00000000000004 /* PairFitLoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000003 /* PairFitLoadingView.swift */; };
 		C0A1525A00000000000002 /* JapaneseGlyphFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000001 /* JapaneseGlyphFont.swift */; };
 		C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */; };
 		C0A1525A00000000000008 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000007 /* InfoPlist.strings */; };
 		C0A1525A00000000000009 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A0000000000000A /* Localizable.strings */; };
-		C0AD525A00000000000002 /* LoadingConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000001 /* LoadingConst.swift */; };
-		C0AD525A00000000000004 /* PairFitLoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000003 /* PairFitLoadingView.swift */; };
 		C0AD525A00000000000006 /* LoadingIndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000005 /* LoadingIndicatorTests.swift */; };
 		C0DE525A00000000000002 /* LegalDocumentConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000001 /* LegalDocumentConst.swift */; };
 		C0DE525A00000000000004 /* LegalDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000003 /* LegalDocument.swift */; };
@@ -378,12 +382,16 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A11CE525A000000000000011 /* AccountDeleteConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteConst.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000013 /* AccountDeleteModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteModel.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000015 /* AccountDeleteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteTests.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000017 /* AccountDeleteCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteCredentialStore.swift; sourceTree = "<group>"; };
+		C0AD525A00000000000001 /* LoadingConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingConst.swift; sourceTree = "<group>"; };
+		C0AD525A00000000000003 /* PairFitLoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairFitLoadingView.swift; sourceTree = "<group>"; };
 		C0A1525A00000000000001 /* JapaneseGlyphFont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseGlyphFont.swift; sourceTree = "<group>"; };
 		C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseLocalizationTests.swift; sourceTree = "<group>"; };
 		C0A1525A00000000000005 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C0A1525A00000000000006 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
-		C0AD525A00000000000001 /* LoadingConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingConst.swift; sourceTree = "<group>"; };
-		C0AD525A00000000000003 /* PairFitLoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairFitLoadingView.swift; sourceTree = "<group>"; };
 		C0AD525A00000000000005 /* LoadingIndicatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingIndicatorTests.swift; sourceTree = "<group>"; };
 		C0DE525A00000000000001 /* LegalDocumentConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentConst.swift; sourceTree = "<group>"; };
 		C0DE525A00000000000003 /* LegalDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocument.swift; sourceTree = "<group>"; };
@@ -801,6 +809,7 @@
 			isa = PBXGroup;
 			children = (
 				432F0F9C6A5B69F47083E306 /* AppModel.swift */,
+				A11CE525A000000000000017 /* AccountDeleteCredentialStore.swift */,
 				FCA91243D53E4BE7A87C70D5 /* AppModel+Api.swift */,
 				D90A79E7529A9D19FA504441 /* CloudKitCoupleSyncService.swift */,
 				0D3683ECB3F05F21D6E4295C /* CoupleSyncService.swift */,
@@ -834,6 +843,7 @@
 				F941E23AACA11F1635E4EF35 /* HomeReviewFixTests.swift */,
 				938D51F90EFE89577D45812F /* ImageColorTests.swift */,
 				A11CE525A000000000000007 /* InviteFlowTests.swift */,
+				A11CE525A000000000000015 /* AccountDeleteTests.swift */,
 				FCB43CBCEC47B33A07EE458A /* JourneyTests.swift */,
 				C0DE525A00000000000007 /* LegalDocumentTests.swift */,
 				CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */,
@@ -877,6 +887,8 @@
 				B1EAD7A60000000000000001 /* LeadTagConst.swift */,
 				C0FFEE525A00000000000001 /* SplashMarkConst.swift */,
 				A11CE525A000000000000001 /* InviteConst.swift */,
+				A11CE525A000000000000011 /* AccountDeleteConst.swift */,
+				A11CE525A000000000000013 /* AccountDeleteModel.swift */,
 				A11CE525A000000000000003 /* InviteCode.swift */,
 				C0DE525A00000000000001 /* LegalDocumentConst.swift */,
 				C0DE525A00000000000003 /* LegalDocument.swift */,
@@ -1241,9 +1253,9 @@
 				A11CE525A000000000000005 /* PartnerLinkViews.swift */,
 				60C4AF7CC96883356D9B9FA0 /* RecordView.swift */,
 				3FAC7721DCC93189BF8D57CE /* ResidenceAreaMapPickerSheet.swift */,
+				C0AD525A00000000000003 /* PairFitLoadingView.swift */,
 				B73D0D8C62343DEC15AA8063 /* RootTabView.swift */,
 				A4E4585FB20CB778B2254699 /* SplashView.swift */,
-				C0AD525A00000000000003 /* PairFitLoadingView.swift */,
 				07BC3F3102C8C9C0294E4551 /* SpotDetailSheet.swift */,
 				3E6D6A6B814B1792CA437E90 /* SpotMapPin.swift */,
 				64B27A14C978127ED1EB1AB2 /* SpotPhotoView.swift */,
@@ -1626,6 +1638,9 @@
 			files = (
 				050EB7AA49CEAF161DBC030F /* ApiBodies.swift in Sources */,
 				18D0B8DB5BC1CAF3C827D9CD /* ApiConst.swift in Sources */,
+				A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */,
+				A11CE525A000000000000014 /* AccountDeleteModel.swift in Sources */,
+				A11CE525A000000000000018 /* AccountDeleteCredentialStore.swift in Sources */,
 				DAD8889AA7A896FF8920A993 /* ApiEnv.swift in Sources */,
 				27FDF26B13866927F9D26C8F /* ApiFault.swift in Sources */,
 				4635C33FE95842105863F723 /* ApiScreenMapper.swift in Sources */,
@@ -1715,6 +1730,7 @@
 				81754C4C9427A2E42A0E6051 /* HomeReviewFixTests.swift in Sources */,
 				3D3FCAD890923ACC7EFEDBE9 /* ImageColorTests.swift in Sources */,
 				A11CE525A000000000000008 /* InviteFlowTests.swift in Sources */,
+				A11CE525A000000000000016 /* AccountDeleteTests.swift in Sources */,
 				7C1E3F7591E67390546308D3 /* JourneyTests.swift in Sources */,
 				00394318B9C0781B5EEC595A /* OnboardingTests.swift in Sources */,
 				E39C39AE2721AE489E5A0CE2 /* PairFitAPIOperationTests.swift in Sources */,

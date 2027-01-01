@@ -22,6 +22,10 @@ final class CloudKitCoupleSyncService: CoupleSyncService {
         try await local.loadSnapshot()
     }
 
+    func clearStoredSnapshot() async throws {
+        try await local.clearStoredSnapshot()
+    }
+
     func saveSnapshot(_ snapshot: CoupleSnapshot) async throws {
         try await local.saveSnapshot(snapshot)
     }

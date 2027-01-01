@@ -116,7 +116,7 @@ struct PairFitLoadingView: View {
             revealed = LoadingReveal.isVisible(elapsed: Date().timeIntervalSince(appearedAt))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(LoadingConst.accessibilityLabel)
+        .accessibilityLabel(LoadingAccessibility.label(message: message))
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityHidden(!revealed)
     }
@@ -158,6 +158,7 @@ struct PairFitLoadingOverlay: View {
             PairFitLoadingView(size: .large, message: message, usesDarkMessage: isDark)
         }
         .accessibilityIdentifier("overlay_loading")
+        .accessibilityAddTraits(.isModal)
     }
 
     private var isDark: Bool {

@@ -10,10 +10,15 @@ extension AppModel {
 
     func refreshRest() async {
         if skipsApi { return }
+        let generation = resetGeneration
         await loadPair()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadWeights()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadWalks()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadSpots()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadTravel()
     }
 
@@ -22,8 +27,13 @@ extension AppModel {
         profileSavePending += 1
         let body = ApiScreenMapper.meUpdate(from: snapshot.profile, includeCurrentWeight: includeCurrentWeight)
         let previous = profileSaveTask
+        let generation = resetGeneration
         profileSaveTask = Task {
             await previous?.value
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                profileSavePending -= 1
+                return
+            }
             await persist()
             guard !skipsApi else {
                 profileSavePending -= 1
@@ -31,9 +41,17 @@ extension AppModel {
             }
             do {
                 _ = try await api.updateMe(body: body)
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    profileSavePending -= 1
+                    return
+                }
                 await persist()
             } catch {
-                statusMessage = ApiConst.saveFailed
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    profileSavePending -= 1
+                    return
+                }
+                noteRemoteWriteFailure(error)
                 await persist()
             }
             profileSavePending -= 1
@@ -53,14 +71,27 @@ extension AppModel {
         }
         courseSelectPending += 1
         let previous = courseSelectTask
+        let generation = resetGeneration
         courseSelectTask = Task {
             await previous?.value
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                courseSelectPending -= 1
+                return
+            }
             do {
                 _ = try await api.selectTravelChallenge(courseId: id.rawValue)
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    courseSelectPending -= 1
+                    return
+                }
                 applyCourseSelection(id, displayed: displayed)
                 await persist()
             } catch {
-                statusMessage = ApiConst.saveFailed
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    courseSelectPending -= 1
+                    return
+                }
+                noteRemoteWriteFailure(error)
             }
             courseSelectPending -= 1
         }
@@ -87,26 +118,32 @@ extension AppModel {
             return false
         }
         if skipsApi { return true }
+        let generation = resetGeneration
         do {
             let pair = try await api.joinPair(body: PairJoinInput(invite_code: trimmed))
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             pairFetchID += 1
             pairStatusFetchSeq += 1
             ApiScreenMapper.applyPair(pair, to: &snapshot)
             applyPairStatus(pair.pair_status, inviteCheckID: invitePairCheckID)
             await persist()
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             Task { await refreshRest() }
             return true
         } catch {
-            statusMessage = ApiConst.saveFailed
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
+            noteRemoteWriteFailure(error)
             return false
         }
     }
 
     func unlinkPair() {
         if skipsApi { return }
+        let generation = resetGeneration
         Task {
             do {
                 let pair = try await api.deletePair()
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 pairFetchID += 1
                 pairStatusFetchSeq += 1
                 ApiScreenMapper.applyPair(pair, to: &snapshot)
@@ -126,7 +163,8 @@ extension AppModel {
                 }
                 await persist()
             } catch {
-                statusMessage = ApiConst.deleteFailed
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
             }
         }
     }
@@ -184,6 +222,7 @@ extension AppModel {
 
     func requestPhotoUpload(spotID: UUID?) async -> Bool {
         if skipsApi { return true }
+        let generation = resetGeneration
         do {
             _ = try await api.createPresignedUpload(
                 body: PresignedUploadInput(
@@ -192,9 +231,11 @@ extension AppModel {
                     spot_id: spotID.flatMap { mapSpotID[$0] }
                 )
             )
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             return true
         } catch {
-            statusMessage = ApiConst.saveFailed
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
+            noteRemoteWriteFailure(error)
             return false
         }
     }
@@ -262,6 +303,9 @@ extension AppModel {
     }
 
     func handleMeFailure(_ error: Swift.Error) {
+        if hasAccountDeletionCredentials {
+            return
+        }
         if let fault = error as? ApiFault, fault == .badStatus(ApiConst.notFoundStatus) {
             snapshot.hasCompletedOnboarding = false
         }

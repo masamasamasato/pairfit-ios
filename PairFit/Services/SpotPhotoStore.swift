@@ -10,7 +10,7 @@ final class SpotPhotoStore {
         "demo_riverside_path"
     ]
 
-    private let directory: URL
+    let directory: URL
     private let fileManager: FileManager
 
     init(directory: URL? = nil, fileManager: FileManager = .default) {
@@ -80,6 +80,21 @@ final class SpotPhotoStore {
 
     func deleteAll(_ fileNames: [String]) {
         fileNames.forEach(delete)
+    }
+
+    func removeAllStoredPhotos() throws {
+        let names = try fileManager.contentsOfDirectory(atPath: directory.path)
+        for name in names {
+            let url = directory.appendingPathComponent(name)
+            try fileManager.removeItem(at: url)
+        }
+    }
+
+    func deleteThrowing(_ fileName: String) throws {
+        guard !Self.isRemote(fileName) else { return }
+        guard let url = safeFileURL(for: fileName) else { return }
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        try fileManager.removeItem(at: url)
     }
 
     /// 初回デモ起動時だけ、同梱の散歩写真をローカル保存へコピーする。
