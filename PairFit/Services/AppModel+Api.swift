@@ -222,6 +222,7 @@ extension AppModel {
 
     func requestPhotoUpload(spotID: UUID?) async -> Bool {
         if skipsApi { return true }
+        let generation = resetGeneration
         do {
             _ = try await api.createPresignedUpload(
                 body: PresignedUploadInput(
@@ -230,8 +231,10 @@ extension AppModel {
                     spot_id: spotID.flatMap { mapSpotID[$0] }
                 )
             )
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             return true
         } catch {
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             noteRemoteWriteFailure(error)
             return false
         }

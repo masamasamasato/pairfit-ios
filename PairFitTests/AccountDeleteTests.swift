@@ -320,6 +320,7 @@ final class AccountDeleteTests: XCTestCase {
         let suite = "account-delete-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
+        AccountDeleteCredentialStore.clear()
         return AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
     }
 }
