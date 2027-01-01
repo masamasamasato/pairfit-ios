@@ -44,6 +44,7 @@ enum ApiConst {
 
     static let mePath = "/v1/me"
     static let meDataPath = "/v1/me/data"
+    static let accountPath = "/v1/account"
     static let pairPath = "/v1/pair"
     static let pairInvitePath = "/v1/pair/invite"
     static let pairJoinPath = "/v1/pair/join"

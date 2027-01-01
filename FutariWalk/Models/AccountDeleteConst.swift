@@ -1,0 +1,16 @@
+import Foundation
+
+/// アカウント削除の文言と保存キー。
+enum AccountDeleteConst {
+    static let rowTitle = "アカウントを削除"
+    static let firstTitle = "アカウントを削除"
+    static let firstMessage = "プロフィール、記録、写真、招待コード、パートナー連携が消えます。"
+    static let firstContinue = "続ける"
+    static let secondTitle = "本当に削除しますか"
+    static let secondMessage = "この操作は取り消せません。"
+    static let secondConfirm = "削除する"
+    static let cancel = "キャンセル"
+    static let retry = "再試行"
+    static let failedTitle = "削除できませんでした"
+    static let apiPath = "/v1/account"
+}

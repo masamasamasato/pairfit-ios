@@ -42,6 +42,21 @@ final class LocalCoupleSyncService: CoupleSyncService {
         }
     }
 
+    func clearStoredSnapshot() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                do {
+                    if FileManager.default.fileExists(atPath: self.fileURL.path) {
+                        try FileManager.default.removeItem(at: self.fileURL)
+                    }
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     func saveSnapshot(_ snapshot: CoupleSnapshot) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {

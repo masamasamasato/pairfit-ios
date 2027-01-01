@@ -30,6 +30,10 @@ final class PairFitClient {
         try await send(try resetMyDataRequest(), as: ResetResult.self, status: ApiConst.okStatus)
     }
 
+    func deleteAccount() async throws {
+        try await sendEmpty(try deleteAccountRequest(), status: ApiConst.noContentStatus)
+    }
+
     func getPair() async throws -> Pair {
         try await send(try getPairRequest(), as: Pair.self, status: ApiConst.okStatus)
     }
@@ -115,6 +119,7 @@ final class PairFitClient {
     func getMeRequest() throws -> URLRequest { try urlRequest(getMeCall()) }
     func updateMeRequest(body: MeUpdate) throws -> URLRequest { try urlRequest(try updateMeCall(body: body)) }
     func resetMyDataRequest() throws -> URLRequest { try urlRequest(resetMyDataCall()) }
+    func deleteAccountRequest() throws -> URLRequest { try urlRequest(deleteAccountCall()) }
     func getPairRequest() throws -> URLRequest { try urlRequest(getPairCall()) }
     func createPairInviteRequest() throws -> URLRequest { try urlRequest(createPairInviteCall()) }
     func joinPairRequest(body: PairJoinInput) throws -> URLRequest { try urlRequest(try joinPairCall(body: body)) }
@@ -138,6 +143,7 @@ final class PairFitClient {
     func getMeCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.mePath) }
     func updateMeCall(body: MeUpdate) throws -> ApiCall { try call(ApiConst.putMethod, ApiConst.mePath, body: body) }
     func resetMyDataCall() -> ApiCall { call(ApiConst.deleteMethod, ApiConst.meDataPath) }
+    func deleteAccountCall() -> ApiCall { call(ApiConst.deleteMethod, ApiConst.accountPath) }
     func getPairCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.pairPath) }
     func createPairInviteCall() -> ApiCall { call(ApiConst.postMethod, ApiConst.pairInvitePath) }
     func joinPairCall(body: PairJoinInput) throws -> ApiCall { try call(ApiConst.postMethod, ApiConst.pairJoinPath, body: body) }

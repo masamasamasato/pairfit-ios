@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000011 /* AccountDeleteConst.swift */; };
+		A11CE525A000000000000014 /* AccountDeleteModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000013 /* AccountDeleteModel.swift */; };
+		A11CE525A000000000000016 /* AccountDeleteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000015 /* AccountDeleteTests.swift */; };
 		B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000001 /* LeadTagConst.swift */; };
 		B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000003 /* LeadTagModel.swift */; };
 		B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */; };
@@ -364,6 +367,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A11CE525A000000000000011 /* AccountDeleteConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteConst.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000013 /* AccountDeleteModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteModel.swift; sourceTree = "<group>"; };
+		A11CE525A000000000000015 /* AccountDeleteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteTests.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000001 /* LeadTagConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagConst.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000003 /* LeadTagModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagModel.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarFaceCrop.swift; sourceTree = "<group>"; };
@@ -780,6 +786,7 @@
 				F941E23AACA11F1635E4EF35 /* HomeReviewFixTests.swift */,
 				938D51F90EFE89577D45812F /* ImageColorTests.swift */,
 				A11CE525A000000000000007 /* InviteFlowTests.swift */,
+				A11CE525A000000000000015 /* AccountDeleteTests.swift */,
 				FCB43CBCEC47B33A07EE458A /* JourneyTests.swift */,
 				CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */,
 				C26B60780E7117573D92A4D2 /* PairFitAPIOperationTests.swift */,
@@ -820,6 +827,8 @@
 				B1EAD7A60000000000000001 /* LeadTagConst.swift */,
 				C0FFEE525A00000000000001 /* SplashMarkConst.swift */,
 				A11CE525A000000000000001 /* InviteConst.swift */,
+				A11CE525A000000000000011 /* AccountDeleteConst.swift */,
+				A11CE525A000000000000013 /* AccountDeleteModel.swift */,
 				A11CE525A000000000000003 /* InviteCode.swift */,
 				B1EAD7A60000000000000003 /* LeadTagModel.swift */,
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
@@ -1555,6 +1564,8 @@
 			files = (
 				050EB7AA49CEAF161DBC030F /* ApiBodies.swift in Sources */,
 				18D0B8DB5BC1CAF3C827D9CD /* ApiConst.swift in Sources */,
+				A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */,
+				A11CE525A000000000000014 /* AccountDeleteModel.swift in Sources */,
 				DAD8889AA7A896FF8920A993 /* ApiEnv.swift in Sources */,
 				27FDF26B13866927F9D26C8F /* ApiFault.swift in Sources */,
 				4635C33FE95842105863F723 /* ApiScreenMapper.swift in Sources */,
@@ -1638,6 +1649,7 @@
 				81754C4C9427A2E42A0E6051 /* HomeReviewFixTests.swift in Sources */,
 				3D3FCAD890923ACC7EFEDBE9 /* ImageColorTests.swift in Sources */,
 				A11CE525A000000000000008 /* InviteFlowTests.swift in Sources */,
+				A11CE525A000000000000016 /* AccountDeleteTests.swift in Sources */,
 				7C1E3F7591E67390546308D3 /* JourneyTests.swift in Sources */,
 				00394318B9C0781B5EEC595A /* OnboardingTests.swift in Sources */,
 				E39C39AE2721AE489E5A0CE2 /* PairFitAPIOperationTests.swift in Sources */,

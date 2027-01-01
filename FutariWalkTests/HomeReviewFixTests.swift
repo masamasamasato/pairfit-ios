@@ -483,6 +483,8 @@ private final class FailingCoupleSyncService: CoupleSyncService {
         throw CoupleSyncError.persistenceFailed
     }
 
+    func clearStoredSnapshot() async throws {}
+
     func saveSnapshot(_ snapshot: CoupleSnapshot) async throws {}
 
     func sendCheer(_ stamp: CheerStamp) async throws {}

@@ -21,6 +21,9 @@ struct DataManagementView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editor: DataManagementEditor?
     @State private var showJourneyResetDialog = false
+    @State private var showAccountDeleteExplain = false
+    @State private var showAccountDeleteConfirm = false
+    @State private var showAccountDeleteFailed = false
 
     var body: some View {
         NavigationStack {
@@ -85,6 +88,18 @@ struct DataManagementView: View {
                         ) {
                             showJourneyResetDialog = true
                         }
+                        ProfileSettingsDivider()
+                        ProfileSettingsRow(
+                            title: AccountDeleteConst.rowTitle,
+                            valueText: "",
+                            icon: "trash",
+                            tint: Color(hex: 0xC2410C),
+                            id: "button_account_delete",
+                            destructive: true
+                        ) {
+                            model.accountDeleteStep = AccountDeleteModel.stepAfterTapDelete()
+                            showAccountDeleteExplain = true
+                        }
                     }
                 }
                 .padding(.horizontal, DS.Space.screen)
@@ -135,6 +150,50 @@ struct DataManagementView: View {
                 Button("キャンセル", role: .cancel) {}
             } message: {
                 Text("個別のコースは距離だけ消えます。全コースをリセットすると、体重と散歩の記録も消えます。")
+            }
+            .alert(AccountDeleteConst.firstTitle, isPresented: $showAccountDeleteExplain) {
+                Button(AccountDeleteConst.firstContinue) {
+                    model.accountDeleteStep = AccountDeleteModel.stepAfterExplainContinue()
+                    showAccountDeleteConfirm = true
+                }
+                Button(AccountDeleteConst.cancel, role: .cancel) {
+                    model.accountDeleteStep = AccountDeleteModel.stepAfterCancel()
+                }
+            } message: {
+                Text(AccountDeleteConst.firstMessage)
+            }
+            .alert(AccountDeleteConst.secondTitle, isPresented: $showAccountDeleteConfirm) {
+                Button(AccountDeleteConst.secondConfirm, role: .destructive) {
+                    Task {
+                        await model.deleteAccount()
+                        if model.accountDeleteStep == .failed {
+                            showAccountDeleteFailed = true
+                        } else if !model.snapshot.hasCompletedOnboarding {
+                            dismiss()
+                        }
+                    }
+                }
+                Button(AccountDeleteConst.cancel, role: .cancel) {
+                    model.accountDeleteStep = AccountDeleteModel.stepAfterCancel()
+                }
+            } message: {
+                Text(AccountDeleteConst.secondMessage)
+            }
+            .alert(AccountDeleteConst.failedTitle, isPresented: $showAccountDeleteFailed) {
+                Button(AccountDeleteConst.retry) {
+                    model.accountDeleteStep = .confirm
+                    Task {
+                        await model.deleteAccount()
+                        if model.accountDeleteStep == .failed {
+                            showAccountDeleteFailed = true
+                        } else if !model.snapshot.hasCompletedOnboarding {
+                            dismiss()
+                        }
+                    }
+                }
+                Button(AccountDeleteConst.cancel, role: .cancel) {
+                    model.accountDeleteStep = AccountDeleteModel.stepAfterCancel()
+                }
             }
         }
         .presentationDetents([.large])

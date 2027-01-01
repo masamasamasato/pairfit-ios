@@ -22,6 +22,7 @@ final class AppModel: ObservableObject {
     @Published var inviteIssueFailed = false
     var inviteIssueID = 0
     @Published var statusMessage: String?
+    @Published var accountDeleteStep: AccountDeleteStep = .idle
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
@@ -344,6 +345,54 @@ final class AppModel: ObservableObject {
         snapshot.hasCompletedOnboarding = true
         selectedTab = .home
         saveProfile(includeCurrentWeight: true)
+    }
+
+    /// API 成功後だけ端末データを消し、ウェルカムへ戻す。失敗時は何も消さない。
+    func deleteAccount(apiSucceeded: Bool? = nil) async {
+        guard AccountDeleteModel.shouldCallAPI(step: accountDeleteStep) || apiSucceeded != nil else { return }
+        let succeeded: Bool
+        if let apiSucceeded {
+            succeeded = apiSucceeded
+        } else if skipsApi {
+            succeeded = true
+        } else {
+            do {
+                try await api.deleteAccount()
+                succeeded = true
+            } catch {
+                succeeded = false
+            }
+        }
+        guard AccountDeleteModel.shouldClearLocalData(apiSucceeded: succeeded) else {
+            accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: false)
+            statusMessage = AccountDeleteConst.failedTitle
+            return
+        }
+        await clearAccountLocalData()
+        accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
+    }
+
+    private func clearAccountLocalData() async {
+        photoStore.removeAllStoredPhotos()
+        LocalInviteStore.clear()
+        pendingInviteCode = nil
+        inviteCode = nil
+        inviteExpiresAt = nil
+        shouldOpenPartnerLink = false
+        pairStatus = .none
+        pairStatusReady = false
+        homeScreen = nil
+        shareURL = nil
+        var fresh = CoupleSnapshot.demo
+        fresh.hasCompletedOnboarding = false
+        snapshot = fresh
+        selectedTab = .home
+        do {
+            try await sync.clearStoredSnapshot()
+            try await sync.saveSnapshot(snapshot)
+        } catch {
+            statusMessage = ApiConst.deleteFailed
+        }
     }
 
     func persist() async {
