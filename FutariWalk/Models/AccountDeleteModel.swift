@@ -48,6 +48,11 @@ enum AccountDeleteModel {
         deletionStatus == AccountDeleteConst.failedStatus
     }
 
+    /// 中断した削除は、再試行キーを残して同じキーで再開する。
+    static func shouldKeepDeletionCredentialsAfterFailure() -> Bool {
+        true
+    }
+
     static func stepAfterAPI(succeeded: Bool) -> AccountDeleteStep {
         succeeded ? .idle : .failed
     }

@@ -461,8 +461,8 @@ final class AppModel: ObservableObject {
                 return
             }
             if AccountDeleteModel.isFailed(deletionStatus: job.status) {
-                discardFailedDeletionCredentials()
-                throw ApiFault.badBody
+                receipt = try await resumeFailedAccountDeletion()
+                continue
             }
             guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
                 throw ApiFault.badBody
@@ -494,7 +494,6 @@ final class AppModel: ObservableObject {
             job = try await api.requestAccountDeletion(requestKey: requestKey, includeAuthorization: false)
         }
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
-            discardFailedDeletionCredentials()
             throw ApiFault.badBody
         }
         guard let receipt = job.deletion_receipt, !receipt.isEmpty else { throw ApiFault.badBody }
@@ -508,9 +507,21 @@ final class AppModel: ObservableObject {
         return receipt
     }
 
-    private func discardFailedDeletionCredentials() {
-        inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
-        inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
+    /// 開始後に中断した削除は、同じ再試行キーで DELETE を送り直して再開する。
+    private func resumeFailedAccountDeletion() async throws -> String {
+        let requestKey = inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? ""
+        guard !requestKey.isEmpty else { throw ApiFault.badBody }
+        let job = try await api.requestAccountDeletion(requestKey: requestKey)
+        if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+            throw ApiFault.badBody
+        }
+        if let receipt = job.deletion_receipt, !receipt.isEmpty {
+            inviteDefaults.set(receipt, forKey: AccountDeleteConst.receiptDefaultsKey)
+            return receipt
+        }
+        let saved = inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? ""
+        guard !saved.isEmpty else { throw ApiFault.badBody }
+        return saved
     }
 
     func noteRemoteWriteFailure(_ error: Swift.Error, fallback: String = ApiConst.saveFailed) {
@@ -663,7 +674,8 @@ final class AppModel: ObservableObject {
                 return
             }
             if AccountDeleteModel.isFailed(deletionStatus: job.status) {
-                throw ApiFault.badBody
+                _ = try await resumeFailedAccountDeletion()
+                continue
             }
             guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
                 throw ApiFault.badBody

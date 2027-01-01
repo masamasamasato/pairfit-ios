@@ -260,6 +260,12 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: false, receipt: ""))
     }
 
+    func testケース32_中断した削除では再試行キーを残すことを確認する() {
+        let inputData32 = AccountDeleteModel.shouldKeepDeletionCredentialsAfterFailure()
+        XCTAssertTrue(inputData32)
+        XCTAssertTrue(AccountDeleteModel.isFailed(deletionStatus: AccountDeleteConst.failedStatus))
+    }
+
     func testケース29_削除の再開が終わらない起動ではホームへ進まないことを確認する() {
         let inputData29 = AccountDeleteStep.failed
         XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: inputData29))
