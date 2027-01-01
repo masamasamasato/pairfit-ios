@@ -280,6 +280,7 @@ final class InviteFlowTests: XCTestCase {
         XCTAssertEqual(InviteConst.issueRetryTitle, "再発行")
     }
 
+    @MainActor
     func testケース21_招待コードを捨てたとき連携シートの表示要求も消えることを確認する() {
         XCTAssertEqual(InviteConst.pairStatusCancelTitle, "キャンセル")
         XCTAssertFalse(
@@ -300,6 +301,12 @@ final class InviteFlowTests: XCTestCase {
                 inFlightCount: 0
             )
         )
+        let model = AppModel()
+        model.pendingInviteCode = "PF-7K2M9Q"
+        model.shouldOpenPartnerLink = true
+        model.clearPendingInviteCode()
+        XCTAssertNil(model.pendingInviteCode)
+        XCTAssertFalse(model.shouldOpenPartnerLink)
     }
 
     func testケース8_有効期限の文言を作ったとき日付だけを小さく出すことを確認する() {
