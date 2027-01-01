@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     private var homeLoadID = 0
     private(set) var keepsStoredSnapshot = false
     @Published private(set) var deletionResumeBlocked = false
+    private var bootstrapInFlight = false
+    private var bootstrapWaiters: [CheckedContinuation<Void, Never>] = []
     var creatingWalkIDs = Set<UUID>()
     private var deletedWhileCreating = Set<UUID>()
     var creatingSpotIDs = Set<UUID>()
@@ -114,6 +116,23 @@ final class AppModel: ObservableObject {
     }
 
     func bootstrap() async {
+        if bootstrapInFlight {
+            await withCheckedContinuation { continuation in
+                bootstrapWaiters.append(continuation)
+            }
+            return
+        }
+        bootstrapInFlight = true
+        await performBootstrap()
+        bootstrapInFlight = false
+        let waiters = bootstrapWaiters
+        bootstrapWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
+
+    private func performBootstrap() async {
         accountDeleteServerDone = inviteDefaults.bool(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         let shouldResumeDeletion = AccountDeleteModel.shouldResume(
             receipt: AccountDeleteCredentialStore.receipt(),
@@ -443,11 +462,13 @@ final class AppModel: ObservableObject {
         guard AccountDeleteCredentialStore.clear() else {
             accountDeleteStep = .failed
             statusMessage = AccountDeleteConst.failedTitle
+            deletionResumeBlocked = true
             return
         }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteServerDone = false
+        deletionResumeBlocked = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
 
@@ -718,11 +739,13 @@ final class AppModel: ObservableObject {
         guard AccountDeleteCredentialStore.clear() else {
             accountDeleteStep = .failed
             statusMessage = AccountDeleteConst.failedTitle
+            deletionResumeBlocked = true
             return
         }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteServerDone = false
+        deletionResumeBlocked = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
 
@@ -1058,6 +1081,11 @@ final class AppModel: ObservableObject {
                 return
             }
             await waitForSpotCreates(credited.spotIDs)
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                creatingWalkIDs.remove(credited.id)
+                deletedWhileCreating.remove(credited.id)
+                return
+            }
             let latest = snapshot.routes.first(where: { $0.id == credited.id }) ?? credited
             let spotIDs = latest.spotIDs.compactMap { spotRemoteID(for: $0) }
             let body = ApiScreenMapper.walkInput(from: latest, spotIDs: spotIDs)

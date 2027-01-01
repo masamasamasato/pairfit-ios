@@ -312,6 +312,45 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース34_起動の再試行が重なっても保存データの読み込みは一度だけ進むことを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("account-delete-boot-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = CountingSnapshotSync(
+            inner: LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        )
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "account-delete-boot-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        AccountDeleteCredentialStore.clear()
+        let inputData34 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        async let first: Void = inputData34.bootstrap()
+        async let second: Void = inputData34.bootstrap()
+        _ = await (first, second)
+        XCTAssertEqual(sync.loadCount, 1)
+        XCTAssertTrue(inputData34.isLoaded)
+    }
+
+    @MainActor
+    func testケース35_Keychain消去に失敗したとき再試行画面を残し再試行で完了することを確認する() async throws {
+        let inputData35 = try Self.makeModel()
+        inputData35.snapshot.hasCompletedOnboarding = true
+        inputData35.accountDeleteStep = .confirm
+        AccountDeleteCredentialStore.clearSucceedsForTests = false
+        await inputData35.deleteAccount(apiSucceeded: true)
+        XCTAssertTrue(inputData35.accountDeleteServerDone)
+        XCTAssertTrue(inputData35.deletionResumeBlocked)
+        XCTAssertEqual(inputData35.accountDeleteStep, .failed)
+        XCTAssertFalse(inputData35.snapshot.hasCompletedOnboarding)
+        AccountDeleteCredentialStore.clearSucceedsForTests = true
+        await inputData35.deleteAccount(apiSucceeded: false)
+        XCTAssertFalse(inputData35.accountDeleteServerDone)
+        XCTAssertFalse(inputData35.deletionResumeBlocked)
+        XCTAssertEqual(inputData35.accountDeleteStep, .idle)
+    }
+
+    @MainActor
     private static func makeModel() throws -> AppModel {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-\(UUID().uuidString)", isDirectory: true)
@@ -321,7 +360,39 @@ final class AccountDeleteTests: XCTestCase {
         let suite = "account-delete-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
+        AccountDeleteCredentialStore.clearSucceedsForTests = true
         AccountDeleteCredentialStore.clear()
         return AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+    }
+}
+
+private final class CountingSnapshotSync: CoupleSyncService {
+    private let inner: LocalCoupleSyncService
+    private(set) var loadCount = 0
+
+    init(inner: LocalCoupleSyncService) {
+        self.inner = inner
+    }
+
+    func loadSnapshot() async throws -> CoupleSnapshot {
+        loadCount += 1
+        try await Task.sleep(nanoseconds: 80_000_000)
+        return try await inner.loadSnapshot()
+    }
+
+    func clearStoredSnapshot() async throws {
+        try await inner.clearStoredSnapshot()
+    }
+
+    func saveSnapshot(_ snapshot: CoupleSnapshot) async throws {
+        try await inner.saveSnapshot(snapshot)
+    }
+
+    func sendCheer(_ stamp: CheerStamp) async throws {
+        try await inner.sendCheer(stamp)
+    }
+
+    func makeShareURL() async throws -> URL {
+        try await inner.makeShareURL()
     }
 }

@@ -4,6 +4,10 @@ import Security
 /// 削除再開に使う再試行キーと receipt。UserDefaults ではなく ThisDeviceOnly の Keychain に置く。
 enum AccountDeleteCredentialStore {
     private static let service = "app.pairfit.ios.account-deletion"
+#if DEBUG
+    /// テストだけが、Keychain 消去の失敗を再現する。
+    static var clearSucceedsForTests = true
+#endif
 
     static func receipt() -> String {
         read(account: AccountDeleteConst.receiptDefaultsKey)
@@ -25,6 +29,9 @@ enum AccountDeleteCredentialStore {
 
     @discardableResult
     static func clear() -> Bool {
+#if DEBUG
+        if !clearSucceedsForTests { return false }
+#endif
         let receiptCleared = delete(account: AccountDeleteConst.receiptDefaultsKey)
         let keyCleared = delete(account: AccountDeleteConst.requestKeyDefaultsKey)
         return receiptCleared && keyCleared
