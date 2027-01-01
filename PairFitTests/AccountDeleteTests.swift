@@ -2524,6 +2524,117 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース106_リセット前の削除追跡がリセット後に再開しても再登録後は旧receiptを送らないことを確認する() async throws {
+        let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let inputData106 = try Self.makeAPIModel()
+        inputData106.snapshot.hasCompletedOnboarding = true
+        inputData106.snapshot.weightLogs = [WeightLog(weightKg: 60)]
+        await inputData106.persist()
+        XCTAssertTrue(AccountDeleteCredentialStore.setReceipt(receipt))
+        let startedGeneration = inputData106.resetGeneration
+        let trackingHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                trackingHold.waitUntilOpen()
+                return (200, Self.jobJSON(status: "completed", receipt: nil))
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, #"{"reset":true}"#)
+            }
+            return (200, "{}")
+        }
+        let tracking = Task {
+            await inputData106.resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration)
+        }
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.accountDeletionPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(AccountDeleteURLProtocol.records.contains(where: { $0.receipt == receipt }))
+        inputData106.resetAllJourneyCourses()
+        for _ in 0..<80 where inputData106.isResetting {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData106.isResetting)
+        await inputData106.clearLocalDataAfterAccountDeleted(expectedGeneration: inputData106.resetGeneration)
+        XCTAssertFalse(inputData106.snapshot.hasCompletedOnboarding)
+        inputData106.completeOnboarding(
+            OnboardingProfileInput(
+                displayName: "みお",
+                gender: .female,
+                imageColor: ImageColor.defaultColor(for: .female),
+                imageColorManuallySet: false,
+                heightCm: 160,
+                weightKg: 52,
+                targetWeightKg: 50,
+                residence: .unset
+            )
+        )
+        let deletesBefore = AccountDeleteURLProtocol.records.filter {
+            $0.method == "DELETE" && $0.path.hasSuffix(ApiConst.accountPath)
+        }.count
+        let receiptGetsBefore = AccountDeleteURLProtocol.records.filter {
+            $0.path.hasSuffix(ApiConst.accountDeletionPath) && $0.receipt == receipt
+        }.count
+        trackingHold.open()
+        await tracking.value
+        await inputData106.resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration)
+        try await Task.sleep(nanoseconds: 80_000_000)
+        let deletesAfter = AccountDeleteURLProtocol.records.filter {
+            $0.method == "DELETE" && $0.path.hasSuffix(ApiConst.accountPath)
+        }.count
+        let receiptGetsAfter = AccountDeleteURLProtocol.records.filter {
+            $0.path.hasSuffix(ApiConst.accountDeletionPath) && $0.receipt == receipt
+        }.count
+        XCTAssertEqual(deletesAfter, deletesBefore)
+        XCTAssertEqual(receiptGetsAfter, receiptGetsBefore)
+        XCTAssertTrue(inputData106.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData106.snapshot.profile.displayName, "みお")
+        XCTAssertNotEqual(inputData106.accountDeleteStep, .confirm)
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
+    func testケース107_リセット前の削除追跡はリセット後も同じアカウントのreceiptで照会を続けることを確認する() async throws {
+        let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let inputData107 = try Self.makeAPIModel()
+        inputData107.snapshot.hasCompletedOnboarding = true
+        await inputData107.persist()
+        XCTAssertTrue(AccountDeleteCredentialStore.setReceipt(receipt))
+        let startedGeneration = inputData107.resetGeneration
+        let trackingHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                trackingHold.waitUntilOpen()
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, #"{"reset":true}"#)
+            }
+            return (200, "{}")
+        }
+        let tracking = Task {
+            await inputData107.resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration)
+        }
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.accountDeletionPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData107.resetAllJourneyCourses()
+        for _ in 0..<80 where inputData107.isResetting {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData107.isResetting)
+        trackingHold.open()
+        await tracking.value
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertTrue(AccountDeleteURLProtocol.records.contains(where: {
+            $0.path.hasSuffix(ApiConst.accountDeletionPath) && $0.receipt == receipt
+        }))
+        XCTAssertTrue(inputData107.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData107.accountDeleteStep, .confirm)
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)

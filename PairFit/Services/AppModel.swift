@@ -498,13 +498,18 @@ final class AppModel: ObservableObject {
 
     /// 削除ジョブが completed になってから端末データを消し、ウェルカムへ戻す。失敗時は何も消さない。
     func deleteAccount() async {
-        await performAccountDeletion(injectedSuccess: nil)
+        await performAccountDeletion(injectedSuccess: nil, trackingGeneration: nil)
+    }
+
+    /// 削除追跡は、始めた世代のまま receipt を送る。
+    private func deleteAccount(trackingGeneration: Int) async {
+        await performAccountDeletion(injectedSuccess: nil, trackingGeneration: trackingGeneration)
     }
 
 #if DEBUG
     /// テストだけが、サーバー結果を注入して端末消去を確かめる。
     func deleteAccount(apiSucceeded: Bool?) async {
-        await performAccountDeletion(injectedSuccess: apiSucceeded)
+        await performAccountDeletion(injectedSuccess: apiSucceeded, trackingGeneration: nil)
     }
 
     /// テストだけが、削除 API の応答を差し替える。
@@ -513,7 +518,8 @@ final class AppModel: ObservableObject {
     }
 #endif
 
-    private func performAccountDeletion(injectedSuccess: Bool?) async {
+    private func performAccountDeletion(injectedSuccess: Bool?, trackingGeneration: Int?) async {
+        if let trackingGeneration, !isCurrentDeletionTracking(trackingGeneration) { return }
         guard !accountDeleteInFlight else { return }
         guard AccountDeleteModel.shouldStartDelete(
             step: accountDeleteStep,
@@ -523,10 +529,7 @@ final class AppModel: ObservableObject {
         else { return }
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
-        if !isResetting {
-            invalidateInFlightAccountWork()
-        }
-        let startedGeneration = resetGeneration
+        guard let startedGeneration = deletionGenerationToExecute(trackingGeneration: trackingGeneration) else { return }
 
         let succeeded: Bool
         if accountDeleteServerDone {
@@ -818,7 +821,7 @@ final class AppModel: ObservableObject {
         guard isCurrentDeletionTracking(generation) else { return }
         if accountDeleteServerDone {
             accountDeleteStep = .confirm
-            await deleteAccount()
+            await deleteAccount(trackingGeneration: generation)
             return
         }
         let receipt = AccountDeleteCredentialStore.receipt()
@@ -828,14 +831,14 @@ final class AppModel: ObservableObject {
             receipt: receipt,
             serverDone: accountDeleteServerDone
         ) {
-            await followDeletionStartedElsewhere()
+            await followDeletionStartedElsewhere(trackingGeneration: generation)
             return
         }
         if hasAccountDeletionCredentials {
-            await deleteAccount()
+            await deleteAccount(trackingGeneration: generation)
             return
         }
-        await followDeletionStartedElsewhere()
+        await followDeletionStartedElsewhere(trackingGeneration: generation)
     }
 
     /// 削除の再開が終わっていない起動では、ホームへ進まず再試行を出す。
@@ -875,16 +878,14 @@ final class AppModel: ObservableObject {
     }
 
     /// 別の端末で始まった削除を、保存済みの receipt がなくても JWT で照会する。
-    private func followDeletionStartedElsewhere() async {
+    private func followDeletionStartedElsewhere(trackingGeneration: Int? = nil) async {
+        if let trackingGeneration, !isCurrentDeletionTracking(trackingGeneration) { return }
         guard !skipsApi else { return }
         guard !accountDeleteInFlight else { return }
         inviteDefaults.set(true, forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
-        if !isResetting {
-            invalidateInFlightAccountWork()
-        }
-        let startedGeneration = resetGeneration
+        guard let startedGeneration = deletionGenerationToExecute(trackingGeneration: trackingGeneration) else { return }
         accountDeleteStep = .confirm
         do {
             _ = try await acceptAccountDeletion(startedGeneration: startedGeneration)
@@ -1146,6 +1147,25 @@ final class AppModel: ObservableObject {
         let code = (await appleAuthorizationCodeProvider())?.trimmingCharacters(in: .whitespacesAndNewlines)
         lastAppleAuthorizationCode = (code?.isEmpty == false) ? code : nil
         return lastAppleAuthorizationCode
+    }
+
+    /// 画面からの削除は実行時の世代を使う。リセット前から続く追跡は、始めた世代のまま送る直前まで確かめる。
+    private func deletionGenerationToExecute(trackingGeneration: Int?) -> Int? {
+        let generationBefore = resetGeneration
+        if let trackingGeneration {
+            guard isCurrentDeletionTracking(trackingGeneration) else { return nil }
+            if trackingGeneration != generationBefore {
+                if !isResetting {
+                    invalidateInFlightAccountWork()
+                }
+                guard isCurrentDeletionTracking(trackingGeneration) else { return nil }
+                return trackingGeneration
+            }
+        }
+        if !isResetting {
+            invalidateInFlightAccountWork()
+        }
+        return resetGeneration
     }
 
     private func invalidateInFlightAccountWork() {
