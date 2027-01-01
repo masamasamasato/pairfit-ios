@@ -218,7 +218,7 @@ public enum Leader: String, Codable, Sendable, CaseIterable {
     case tie = "tie"
 }
 
-/// 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。last_week で締めの前も null とし、未確定を表す。
+/// 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。last_week で確定の前も null とし、未確定を表す。
 public enum HomeWeeklyResult: String, Codable, Sendable, CaseIterable {
     case me = "me"
     case partner = "partner"
@@ -235,7 +235,7 @@ public struct HomeSummary: Codable, Sendable, Equatable {
     /// 未連携なら null
     public var partner: HomeMember?
     public var lead: Lead
-    /// last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で締めの前も null。
+    /// last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で確定の前も null。
     public var weekly_result: HomeWeeklyResult?
     /// 体重変化の2本折れ線グラフ用データ（期間開始時点からの差分）
     public var weight_series: [WeightSeriesItem]

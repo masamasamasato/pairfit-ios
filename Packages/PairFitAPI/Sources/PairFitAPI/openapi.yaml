@@ -344,7 +344,7 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
-        last_week は、直前の月曜 0 時から日曜までの確定した距離を返す。
+        last_week は、確定して保存した先週の距離と勝敗を返す。週は日本時間（Asia/Tokyo）の月曜から日曜。先週の勝敗は、ペアのふたりとも日本時間のその月曜の日付の距離を 1 回でも送った時点、または月曜 12:00（日本時間、定数 WEEKLY_RESULT_CUTOFF）の早いほうで確定する。確定の前は weekly_result を null にし、iOS は null のあいだ勝ち負けのポップアップを出さない。途中のペア成立、解除、相手のアカウント削除は none。確定のあとでは前週の日付の登録と上書きを受け付けず、409 WEEKLY_RESULT_CLOSED を返す。iOS はこの応答を受けたら再送しない。
 
         '
       parameters:
@@ -1199,7 +1199,7 @@ components:
       name: period
       in: query
       required: false
-      description: ホームの比較期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定。省略時は week。
+      description: ホームの比較期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定。省略時は week。確定の前は weekly_result を null にする。最終確定は月曜 12:00（日本時間、定数 WEEKLY_RESULT_CUTOFF）。
       schema:
         type: string
         enum:
@@ -1511,7 +1511,7 @@ components:
       - tie
       - none
       - null
-      description: 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。last_week で締めの前も null とし、未確定を表す。
+      description: 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。last_week で確定の前も null とし、未確定を表す。
     HomeSummary:
       type: object
       description: S-01 ホーム画面の集計。生体重・BMI は含めない。
@@ -1566,7 +1566,7 @@ components:
         weekly_result:
           allOf:
           - $ref: '#/components/schemas/HomeWeeklyResult'
-          description: last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で締めの前も null。
+          description: last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で確定の前も null。
         weight_series:
           type: array
           description: 体重変化の2本折れ線グラフ用データ（期間開始時点からの差分）

@@ -76,6 +76,9 @@ final class WeeklyResultTests: XCTestCase {
         XCTAssertTrue(inputData10.contains("$ref: '#/components/parameters/HomePeriod'"))
         XCTAssertTrue(inputData10.contains("weekly_result:"))
         XCTAssertTrue(inputData10.contains("- none"))
+        XCTAssertTrue(inputData10.contains("月曜 12:00"))
+        XCTAssertTrue(inputData10.contains("WEEKLY_RESULT_CUTOFF"))
+        XCTAssertTrue(inputData10.contains("null のあいだ勝ち負けのポップアップを出さない"))
     }
 
     func testケース11_勝敗なしのとき表示しないことを確認する() {
@@ -265,6 +268,28 @@ final class WeeklyResultTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey), WeeklyResult.weekKey(now: now))
         await inputData22.prepareWeeklyResult(now: now)
         XCTAssertEqual(WeeklyResultURLProtocol.records.count, 2)
+    }
+
+    @MainActor
+    func testケース23_未確定のあと確定した応答では表示することを確認する() async throws {
+        let suite = "weekly-null-then-win-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData23 = try Self.makeAPIModel(defaults: defaults)
+        inputData23.applyPairStatus(.paired, inviteCheckID: inputData23.invitePairCheckID)
+        let now = Self.mondayMorning()
+        WeeklyResultURLProtocol.handler = { _ in
+            (200, Self.summaryJSON(weeklyResult: nil))
+        }
+        await inputData23.prepareWeeklyResult(now: now)
+        XCTAssertNil(inputData23.weeklyResultTitle)
+        XCTAssertNil(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey))
+        WeeklyResultURLProtocol.handler = { _ in
+            (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+        }
+        await inputData23.prepareWeeklyResult(now: now)
+        XCTAssertEqual(inputData23.weeklyResultTitle, WeeklyResultConst.winTitle)
+        XCTAssertEqual(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey), WeeklyResult.weekKey(now: now))
     }
 
     @MainActor
