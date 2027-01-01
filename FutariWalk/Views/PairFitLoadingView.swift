@@ -169,6 +169,7 @@ struct PairFitLoadingOverlay: View {
     }
 }
 
+#if DEBUG
 struct PairFitLoadingDemoView: View {
     var prefersDark: Bool
 
@@ -197,3 +198,4 @@ struct PairFitLoadingDemoView: View {
         }
     }
 }
+#endif

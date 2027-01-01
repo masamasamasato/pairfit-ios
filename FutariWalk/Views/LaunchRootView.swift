@@ -17,9 +17,13 @@ struct LaunchRootView: View {
 
     var body: some View {
         Group {
+            #if DEBUG
             if LoadingDemoLaunch.isEnabled() {
                 PairFitLoadingDemoView(prefersDark: LoadingDemoLaunch.prefersDark())
             } else if model.keepsStoredSnapshot {
+            #else
+            if model.keepsStoredSnapshot {
+            #endif
                 VStack(spacing: 16) {
                     Text(model.statusMessage ?? "保存データを読み込めませんでした")
                     Button("再試行") {
