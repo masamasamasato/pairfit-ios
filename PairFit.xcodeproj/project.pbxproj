@@ -10,6 +10,11 @@
 		W1A1525A00000000000006 /* WeeklyResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1A1525A00000000000005 /* WeeklyResultTests.swift */; };
 		W1A1525A00000000000004 /* WeeklyResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1A1525A00000000000003 /* WeeklyResult.swift */; };
 		W1A1525A00000000000002 /* WeeklyResultConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1A1525A00000000000001 /* WeeklyResultConst.swift */; };
+		N1A1525A0000000000000A /* NotificationSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000009 /* NotificationSettingsTests.swift */; };
+		N1A1525A00000000000008 /* NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000007 /* NotificationSettingsView.swift */; };
+		N1A1525A00000000000006 /* LocalNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000005 /* LocalNotificationService.swift */; };
+		N1A1525A00000000000004 /* NotificationSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000003 /* NotificationSettings.swift */; };
+		N1A1525A00000000000002 /* NotificationConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000001 /* NotificationConst.swift */; };
 		A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000011 /* AccountDeleteConst.swift */; };
 		A11CE525A000000000000014 /* AccountDeleteModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000013 /* AccountDeleteModel.swift */; };
 		A11CE525A000000000000016 /* AccountDeleteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE525A000000000000015 /* AccountDeleteTests.swift */; };
@@ -388,6 +393,11 @@
 		W1A1525A00000000000005 /* WeeklyResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyResultTests.swift; sourceTree = "<group>"; };
 		W1A1525A00000000000003 /* WeeklyResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyResult.swift; sourceTree = "<group>"; };
 		W1A1525A00000000000001 /* WeeklyResultConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyResultConst.swift; sourceTree = "<group>"; };
+		N1A1525A00000000000009 /* NotificationSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsTests.swift; sourceTree = "<group>"; };
+		N1A1525A00000000000007 /* NotificationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsView.swift; sourceTree = "<group>"; };
+		N1A1525A00000000000005 /* LocalNotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotificationService.swift; sourceTree = "<group>"; };
+		N1A1525A00000000000003 /* NotificationSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettings.swift; sourceTree = "<group>"; };
+		N1A1525A00000000000001 /* NotificationConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationConst.swift; sourceTree = "<group>"; };
 		A11CE525A000000000000011 /* AccountDeleteConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteConst.swift; sourceTree = "<group>"; };
 		A11CE525A000000000000013 /* AccountDeleteModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteModel.swift; sourceTree = "<group>"; };
 		A11CE525A000000000000015 /* AccountDeleteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeleteTests.swift; sourceTree = "<group>"; };
@@ -823,6 +833,7 @@
 				03E387F871DE1899CD62100D /* LocalCoupleSyncService.swift */,
 				F1E9E7FFBAFD6F8F8A001EC6 /* SpotPhotoStore.swift */,
 				C15B1F8BB179509F0A64A1C3 /* WalkTrackingService.swift */,
+				N1A1525A00000000000005 /* LocalNotificationService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -871,6 +882,7 @@
 				29049827CF7871BF180FBC2A /* WalkHistoryTests.swift */,
 				933DC5F8BC636B7E1F33C577 /* WalkSessionTests.swift */,
 				W1A1525A00000000000005 /* WeeklyResultTests.swift */,
+				N1A1525A00000000000009 /* NotificationSettingsTests.swift */,
 			);
 			path = PairFitTests;
 			sourceTree = "<group>";
@@ -904,6 +916,8 @@
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
 				W1A1525A00000000000001 /* WeeklyResultConst.swift */,
 				W1A1525A00000000000003 /* WeeklyResult.swift */,
+				N1A1525A00000000000001 /* NotificationConst.swift */,
+				N1A1525A00000000000003 /* NotificationSettings.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -1273,6 +1287,7 @@
 				02A5911F77C38731F89B253A /* WalkMapView.swift */,
 				1BCD596688422B5543991853 /* WalkSummaryView.swift */,
 				80105CC95372B0222A84403F /* WelcomeView.swift */,
+				N1A1525A00000000000007 /* NotificationSettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -1647,6 +1662,10 @@
 			files = (
 				W1A1525A00000000000004 /* WeeklyResult.swift in Sources */,
 				W1A1525A00000000000002 /* WeeklyResultConst.swift in Sources */,
+				N1A1525A00000000000008 /* NotificationSettingsView.swift in Sources */,
+				N1A1525A00000000000006 /* LocalNotificationService.swift in Sources */,
+				N1A1525A00000000000004 /* NotificationSettings.swift in Sources */,
+				N1A1525A00000000000002 /* NotificationConst.swift in Sources */,
 				050EB7AA49CEAF161DBC030F /* ApiBodies.swift in Sources */,
 				18D0B8DB5BC1CAF3C827D9CD /* ApiConst.swift in Sources */,
 				A11CE525A000000000000012 /* AccountDeleteConst.swift in Sources */,
@@ -1732,6 +1751,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				W1A1525A00000000000006 /* WeeklyResultTests.swift in Sources */,
+				N1A1525A0000000000000A /* NotificationSettingsTests.swift in Sources */,
 				E1872FF232E04B3850096230 /* AvatarStillTests.swift in Sources */,
 				B61EBCDB7CAFC78EFFC1C44D /* BMICalculatorTests.swift in Sources */,
 				20795D066DC88463FBA73267 /* BMIStageTests.swift in Sources */,
