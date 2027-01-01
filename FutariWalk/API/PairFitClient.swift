@@ -30,8 +30,8 @@ final class PairFitClient {
         try await send(try resetMyDataRequest(), as: ResetResult.self, status: ApiConst.okStatus)
     }
 
-    func requestAccountDeletion() async throws -> AccountDeletionJob {
-        try await send(try deleteAccountRequest(), as: AccountDeletionJob.self, status: ApiConst.acceptedStatus)
+    func requestAccountDeletion(requestKey: String) async throws -> AccountDeletionJob {
+        try await send(try deleteAccountRequest(requestKey: requestKey), as: AccountDeletionJob.self, status: ApiConst.acceptedStatus)
     }
 
     func getAccountDeletion(receipt: String) async throws -> AccountDeletionJob {
@@ -127,7 +127,11 @@ final class PairFitClient {
     func getMeRequest() throws -> URLRequest { try urlRequest(getMeCall()) }
     func updateMeRequest(body: MeUpdate) throws -> URLRequest { try urlRequest(try updateMeCall(body: body)) }
     func resetMyDataRequest() throws -> URLRequest { try urlRequest(resetMyDataCall()) }
-    func deleteAccountRequest() throws -> URLRequest { try urlRequest(deleteAccountCall()) }
+    func deleteAccountRequest(requestKey: String) throws -> URLRequest {
+        var request = try urlRequest(deleteAccountCall())
+        request.setValue(requestKey, forHTTPHeaderField: ApiConst.deletionRequestKeyHeader)
+        return request
+    }
     func getAccountDeletionRequest(receipt: String) throws -> URLRequest {
         var request = try urlRequest(getAccountDeletionCall())
         request.setValue(receipt, forHTTPHeaderField: ApiConst.deletionReceiptHeader)

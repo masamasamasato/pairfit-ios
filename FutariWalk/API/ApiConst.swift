@@ -47,6 +47,7 @@ enum ApiConst {
     static let accountPath = "/v1/account"
     static let accountDeletionPath = "/v1/account/deletion"
     static let deletionReceiptHeader = "Deletion-Receipt"
+    static let deletionRequestKeyHeader = "Deletion-Request-Key"
     static let deletionInProgressCode = "ACCOUNT_DELETION_IN_PROGRESS"
     static let pairPath = "/v1/pair"
     static let pairInvitePath = "/v1/pair/invite"

@@ -16,6 +16,7 @@ enum AccountDeleteConst {
     static let apiPath = "/v1/account"
     static let deletionPath = "/v1/account/deletion"
     static let receiptDefaultsKey = "pairfit.accountDeletion.receipt"
+    static let requestKeyDefaultsKey = "pairfit.accountDeletion.requestKey"
     static let serverDoneDefaultsKey = "pairfit.accountDeletion.serverDone"
     static let pollIntervalNanoseconds: UInt64 = 2_000_000_000
     static let completedStatus = "completed"

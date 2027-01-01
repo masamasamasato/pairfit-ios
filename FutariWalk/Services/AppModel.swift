@@ -132,6 +132,7 @@ final class AppModel: ObservableObject {
             let cleared = await clearAccountLocalData()
             if cleared {
                 inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
+                inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
                 inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
                 accountDeleteServerDone = false
             } else {
@@ -411,6 +412,7 @@ final class AppModel: ObservableObject {
             return
         }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         accountDeleteServerDone = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
@@ -444,16 +446,21 @@ final class AppModel: ObservableObject {
     }
 
     private func acceptAccountDeletion() async throws -> String {
-        let job = try await api.requestAccountDeletion()
-        guard !job.deletion_receipt.isEmpty else { throw ApiFault.badBody }
-        inviteDefaults.set(job.deletion_receipt, forKey: AccountDeleteConst.receiptDefaultsKey)
+        var requestKey = inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? ""
+        if requestKey.isEmpty {
+            requestKey = UUID().uuidString
+            inviteDefaults.set(requestKey, forKey: AccountDeleteConst.requestKeyDefaultsKey)
+        }
+        let job = try await api.requestAccountDeletion(requestKey: requestKey)
+        guard let receipt = job.deletion_receipt, !receipt.isEmpty else { throw ApiFault.badBody }
+        inviteDefaults.set(receipt, forKey: AccountDeleteConst.receiptDefaultsKey)
         if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
-            return job.deletion_receipt
+            return receipt
         }
         guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
             throw ApiFault.badBody
         }
-        return job.deletion_receipt
+        return receipt
     }
 
     private func invalidateAccountWork() {

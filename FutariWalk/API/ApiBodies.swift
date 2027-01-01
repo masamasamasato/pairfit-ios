@@ -18,10 +18,10 @@ struct PairJoinInput: Codable, Equatable {
     var invite_code: String
 }
 
-/// DELETE /v1/account と GET /v1/account/deletion の削除ジョブ。
+/// DELETE /v1/account の削除ジョブ。GET /v1/account/deletion は receipt を返さない。
 struct AccountDeletionJob: Codable, Equatable {
     var deletion_id: String
-    var deletion_receipt: String
+    var deletion_receipt: String?
     var status: String
 }
 

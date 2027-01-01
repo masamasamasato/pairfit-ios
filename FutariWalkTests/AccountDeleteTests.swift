@@ -106,10 +106,11 @@ final class AccountDeleteTests: XCTestCase {
     func testケース13_削除受付と状態照会のリクエストを組み立てたとき202とreceiptヘッダーが合うことを確認する() throws {
         let inputData13 = "rcpt_01J8ZK9A1B"
         let client = PairFitClient(env: .localMock, token: ApiConst.dummyToken)
-        let deleteRequest = try client.deleteAccountRequest()
+        let deleteRequest = try client.deleteAccountRequest(requestKey: "req_01J8ZK9A1B")
         XCTAssertEqual(deleteRequest.httpMethod, "DELETE")
         XCTAssertEqual(deleteRequest.url?.path, "/v1/account")
         XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
+        XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.deletionRequestKeyHeader), "req_01J8ZK9A1B")
         XCTAssertNil(deleteRequest.httpBody)
         let statusRequest = try client.getAccountDeletionRequest(receipt: inputData13)
         XCTAssertEqual(statusRequest.httpMethod, "GET")
@@ -126,6 +127,12 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(job.deletion_receipt, "rcpt_01J8ZK9A1B")
         XCTAssertEqual(job.status, AccountDeleteConst.pendingStatus)
         XCTAssertFalse(AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status))
+        let statusJSON = """
+        {"deletion_id":"del_01J8ZK9A1B","status":"completed"}
+        """
+        let status = try JSONDecoder().decode(AccountDeletionJob.self, from: Data(statusJSON.utf8))
+        XCTAssertNil(status.deletion_receipt)
+        XCTAssertEqual(status.status, AccountDeleteConst.completedStatus)
     }
 
     func testケース15_削除中の409を削除処理中として扱うことを確認する() {
