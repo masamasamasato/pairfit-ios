@@ -115,6 +115,14 @@ enum AccountDeleteModel {
         step == .idle && hasCredentials
     }
 
+    /// Apple の code が無効、または利用者が一致しない起動では、再試行画面で止めない。
+    static func shouldDeferLaunchWhenAppleCodeRejected(
+        isLaunchResume: Bool,
+        keepsStoredSnapshot: Bool
+    ) -> Bool {
+        isLaunchResume && !keepsStoredSnapshot
+    }
+
     /// receipt は 32〜128 文字の英数字と `_` `-` だけ。形式が違う値は照会に使わない。
     static func isWellFormedDeletionSecret(_ value: String) -> Bool {
         guard (32...128).contains(value.count) else { return false }

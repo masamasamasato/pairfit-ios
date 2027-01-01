@@ -269,9 +269,16 @@ final class PairFitClient {
             throw ApiFault.deletionInProgress
         }
         if http.statusCode == 400,
-           let error = try? JSONDecoder().decode(PairFitAPI.Error.self, from: data),
-           error.code == ApiConst.appleAuthorizationCodeRequired {
-            throw ApiFault.appleAuthorizationCodeRequired
+           let error = try? JSONDecoder().decode(PairFitAPI.Error.self, from: data) {
+            if error.code == ApiConst.appleAuthorizationCodeRequired {
+                throw ApiFault.appleAuthorizationCodeRequired
+            }
+            if error.code == ApiConst.appleAuthorizationCodeInvalid {
+                throw ApiFault.appleAuthorizationCodeInvalid
+            }
+            if error.code == ApiConst.appleSubjectMismatch {
+                throw ApiFault.appleSubjectMismatch
+            }
         }
         if http.statusCode == ApiConst.unauthorizedStatus,
            let error = try? JSONDecoder().decode(PairFitAPI.Error.self, from: data),
