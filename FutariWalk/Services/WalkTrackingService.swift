@@ -10,6 +10,7 @@ final class WalkTrackingService: NSObject, ObservableObject {
     @Published private(set) var startedAt: Date?
     @Published private(set) var currentLocation: GeoPoint?
     @Published var authorizationDenied = false
+    private var updateGeneration = 0
 
     static let fallbackLocation = GeoPoint(latitude: 35.681236, longitude: 139.767125)
 
@@ -97,9 +98,11 @@ final class WalkTrackingService: NSObject, ObservableObject {
         )
         if useSimulation {
             appendSimulatedPoint()
+            let generation = updateGeneration
             timer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
                 Task { @MainActor in
-                    self?.appendSimulatedPoint()
+                    guard let self, generation == self.updateGeneration else { return }
+                    self.appendSimulatedPoint()
                 }
             }
         } else {
@@ -131,6 +134,7 @@ final class WalkTrackingService: NSObject, ObservableObject {
 
     /// 記録を保存せず止め、残っている点と距離を消す。
     func discard() {
+        updateGeneration += 1
         timer?.invalidate()
         timer = nil
         manager.stopUpdatingLocation()
@@ -147,6 +151,7 @@ final class WalkTrackingService: NSObject, ObservableObject {
     }
 
     private func appendSimulatedPoint() {
+        guard isTracking else { return }
         let point = simulatedCourse[simulationIndex % simulatedCourse.count]
         simulationIndex += 1
         append(point)
@@ -199,7 +204,9 @@ extension WalkTrackingService: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
+            let generation = self.updateGeneration
             for location in locations {
+                guard generation == self.updateGeneration else { return }
                 let point = GeoPoint(location.coordinate)
                 if self.isTracking, !self.useSimulation {
                     guard Self.acceptsRecordedLocation(

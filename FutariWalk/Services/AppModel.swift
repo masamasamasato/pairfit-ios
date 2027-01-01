@@ -24,7 +24,7 @@ final class AppModel: ObservableObject {
     @Published var statusMessage: String?
     @Published var accountDeleteStep: AccountDeleteStep = .idle
     @Published private(set) var accountDeleteInFlight = false
-    private(set) var accountDeleteServerDone = false
+    @Published private(set) var accountDeleteServerDone = false
     private let inviteDefaults: UserDefaults
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
@@ -33,6 +33,7 @@ final class AppModel: ObservableObject {
     let healthKit = HealthKitService()
     let tracker = WalkTrackingService()
     let photoStore: SpotPhotoStore
+    var photoStoreDirectoryForTests: URL { photoStore.directory }
     private let sync: CoupleSyncService
     let api: PairFitClient
     var mapWalkID: [UUID: String] = [:]
@@ -126,6 +127,20 @@ final class AppModel: ObservableObject {
         }
         restoreDemoPhotosIfNeeded()
         restoreRemoteIDs()
+        accountDeleteServerDone = inviteDefaults.bool(forKey: AccountDeleteConst.serverDoneDefaultsKey)
+        if accountDeleteServerDone {
+            let cleared = await clearAccountLocalData()
+            if cleared {
+                inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
+                inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
+                accountDeleteServerDone = false
+            } else {
+                accountDeleteStep = .failed
+                statusMessage = AccountDeleteConst.failedTitle
+                isLoaded = true
+                return
+            }
+        }
         await loadMe()
         isLoaded = true
         Task {
@@ -318,10 +333,13 @@ final class AppModel: ObservableObject {
     }
 
     func refreshHealthDistance() async {
+        let generation = resetGeneration
         if !skipsApi {
             await loadWalks()
         }
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         let health = await healthKit.weeklyWalkingDistanceKm()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         lastHealthWeeklyKm = health.km
         lastHealthFallback = health.usedFallback
         snapshot.myWeeklyDistanceKm = health.km
@@ -330,10 +348,12 @@ final class AppModel: ObservableObject {
         snapshot.usedHealthKitFallback = health.usedFallback
         applyHealthKitWalkingDistance(weeklyKm: health.km, usedFallback: health.usedFallback)
         await loadTravel()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await persist()
     }
 
     func completeOnboarding(_ input: OnboardingProfileInput) {
+        guard !accountDeleteServerDone else { return }
         snapshot.profile.displayName = ProfileIdentity.normalizedDisplayName(input.displayName)
         snapshot.profile.gender = input.gender
         snapshot.profile.imageColor = input.imageColor
@@ -382,6 +402,7 @@ final class AppModel: ObservableObject {
             return
         }
         accountDeleteServerDone = true
+        inviteDefaults.set(true, forKey: AccountDeleteConst.serverDoneDefaultsKey)
         invalidateAccountWork()
         let cleared = await clearAccountLocalData()
         guard cleared else {
@@ -390,6 +411,7 @@ final class AppModel: ObservableObject {
             return
         }
         inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         accountDeleteServerDone = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
@@ -459,6 +481,10 @@ final class AppModel: ObservableObject {
         do {
             try photoStore.removeAllStoredPhotos()
             LocalInviteStore.clear(defaults: inviteDefaults)
+            var fresh = CoupleSnapshot.demo
+            fresh.hasCompletedOnboarding = false
+            try await sync.clearStoredSnapshot()
+            try await sync.saveSnapshot(fresh)
             pendingInviteCode = nil
             inviteCode = nil
             inviteExpiresAt = nil
@@ -467,12 +493,8 @@ final class AppModel: ObservableObject {
             pairStatusReady = false
             homeScreen = nil
             shareURL = nil
-            var fresh = CoupleSnapshot.demo
-            fresh.hasCompletedOnboarding = false
             snapshot = fresh
             selectedTab = .home
-            try await sync.clearStoredSnapshot()
-            try await sync.saveSnapshot(snapshot)
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle
@@ -481,7 +503,7 @@ final class AppModel: ObservableObject {
     }
 
     func persist() async {
-        if keepsStoredSnapshot { return }
+        if keepsStoredSnapshot || accountDeleteServerDone { return }
         let generation = resetGeneration
         guard generation == resetGeneration else { return }
         snapshot.remoteUUIDs = ApiId.exported()
@@ -593,6 +615,7 @@ final class AppModel: ObservableObject {
     }
 
     func restoreDeletedWeightIfIdle(_ log: WeightLog, day: String) {
+        guard !accountDeleteServerDone else { return }
         guard (pendingWeightDays[day] ?? 0) <= 1 else { return }
         hiddenWeightDays.remove(day)
         restoreWeightAfterDeleteFailure(log)
@@ -688,8 +711,10 @@ final class AppModel: ObservableObject {
             snapshot.myWeeklyDistanceKm = PrivacySharing.roundedTenth(snapshot.myWeeklyDistanceKm + credited.distanceKm)
         }
         creatingWalkIDs.insert(credited.id)
+        let generation = resetGeneration
         Task {
             await persist()
+            guard generation == resetGeneration, !accountDeleteServerDone else { return }
             guard !skipsApi else {
                 creatingWalkIDs.remove(credited.id)
                 return
@@ -700,6 +725,7 @@ final class AppModel: ObservableObject {
             let body = ApiScreenMapper.walkInput(from: latest, spotIDs: spotIDs)
             do {
                 let detail = try await api.createWalk(body: body)
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 if deletedWhileCreating.contains(credited.id) {
                     deletedWhileCreating.remove(credited.id)
                     hiddenWalkRemoteIDs.insert(detail.walk_id)
@@ -723,6 +749,7 @@ final class AppModel: ObservableObject {
                 absorbListedWalk(remoteID: detail.walk_id, localID: credited.id)
                 await persist()
             } catch {
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 creatingWalkIDs.remove(credited.id)
                 deletedWhileCreating.remove(credited.id)
                 statusMessage = ApiConst.saveFailed
@@ -765,18 +792,21 @@ final class AppModel: ObservableObject {
         snapshot.journey.holdDeletedWalkForHealthKit(route, weekStart: HealthKitService.currentWeekStart())
         noteWalkChange()
         Task { await persist() }
+        let generation = resetGeneration
         Task {
             do {
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     try await api.deleteWalk(walkId: walkId)
                     hiddenWalkRemoteIDs.insert(walkId)
                 }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 mapWalkID[id] = nil
                 deletingWalkIDs.remove(id)
                 dropHiddenRecords()
                 await loadTravel()
                 await persist()
             } catch {
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 deletingWalkIDs.remove(id)
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     hiddenWalkRemoteIDs.remove(walkId)
@@ -1081,8 +1111,10 @@ final class AppModel: ObservableObject {
         let spot = FavoriteSpot(name: name, memo: memo, point: point, photoFileNames: photoFileNames)
         snapshot.spots.insert(spot, at: 0)
         creatingSpotIDs.insert(spot.id)
+        let generation = resetGeneration
         Task {
             await persist()
+            guard generation == resetGeneration, !accountDeleteServerDone else { return }
             guard !skipsApi else {
                 creatingSpotIDs.remove(spot.id)
                 return
@@ -1092,6 +1124,7 @@ final class AppModel: ObservableObject {
                 let created = try await api.createSpot(
                     body: SpotInput(name: current.name, lat: point.latitude, lng: point.longitude, memo: current.memo)
                 )
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 if deletedWhileCreatingSpots.contains(spot.id) {
                     deletedWhileCreatingSpots.remove(spot.id)
                     hiddenSpotRemoteIDs.insert(created.spot_id)
@@ -1238,18 +1271,21 @@ final class AppModel: ObservableObject {
         beginSpotDelete(spot)
         snapshot.spots.removeAll { $0.id == id }
         Task { await persist() }
+        let generation = resetGeneration
         Task {
             do {
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     try await api.deleteSpot(spotId: spotId)
                     hiddenSpotRemoteIDs.insert(spotId)
                 }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 photoStore.deleteAll(spot.photoFileNames)
                 mapSpotID[id] = nil
                 deletingSpotIDs.remove(id)
                 dropHiddenRecords()
                 await persist()
             } catch {
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 deletingSpotIDs.remove(id)
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     hiddenSpotRemoteIDs.remove(spotId)

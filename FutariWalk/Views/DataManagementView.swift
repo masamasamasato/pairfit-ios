@@ -97,6 +97,7 @@ struct DataManagementView: View {
                             id: "button_account_delete",
                             destructive: true
                         ) {
+                            guard !model.accountDeleteInFlight else { return }
                             model.accountDeleteStep = AccountDeleteModel.stepAfterTapDelete()
                             showAccountDeleteExplain = true
                         }
@@ -105,6 +106,7 @@ struct DataManagementView: View {
                 .padding(.horizontal, DS.Space.screen)
                 .padding(.vertical, DS.Space.lg)
             }
+            .disabled(model.accountDeleteInFlight)
             .dsScreenCanvas()
             .navigationTitle("データ管理")
             .navigationBarTitleDisplayMode(.inline)

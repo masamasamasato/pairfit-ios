@@ -22,8 +22,13 @@ extension AppModel {
         profileSavePending += 1
         let body = ApiScreenMapper.meUpdate(from: snapshot.profile, includeCurrentWeight: includeCurrentWeight)
         let previous = profileSaveTask
+        let generation = resetGeneration
         profileSaveTask = Task {
             await previous?.value
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                profileSavePending -= 1
+                return
+            }
             await persist()
             guard !skipsApi else {
                 profileSavePending -= 1
@@ -31,8 +36,16 @@ extension AppModel {
             }
             do {
                 _ = try await api.updateMe(body: body)
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    profileSavePending -= 1
+                    return
+                }
                 await persist()
             } catch {
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    profileSavePending -= 1
+                    return
+                }
                 statusMessage = ApiConst.saveFailed
                 await persist()
             }
@@ -53,13 +66,26 @@ extension AppModel {
         }
         courseSelectPending += 1
         let previous = courseSelectTask
+        let generation = resetGeneration
         courseSelectTask = Task {
             await previous?.value
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                courseSelectPending -= 1
+                return
+            }
             do {
                 _ = try await api.selectTravelChallenge(courseId: id.rawValue)
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    courseSelectPending -= 1
+                    return
+                }
                 applyCourseSelection(id, displayed: displayed)
                 await persist()
             } catch {
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    courseSelectPending -= 1
+                    return
+                }
                 statusMessage = ApiConst.saveFailed
             }
             courseSelectPending -= 1

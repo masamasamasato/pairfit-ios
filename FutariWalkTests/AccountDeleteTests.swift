@@ -109,6 +109,8 @@ final class AccountDeleteTests: XCTestCase {
         let deleteRequest = try client.deleteAccountRequest()
         XCTAssertEqual(deleteRequest.httpMethod, "DELETE")
         XCTAssertEqual(deleteRequest.url?.path, "/v1/account")
+        XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
+        XCTAssertNil(deleteRequest.httpBody)
         let statusRequest = try client.getAccountDeletionRequest(receipt: inputData13)
         XCTAssertEqual(statusRequest.httpMethod, "GET")
         XCTAssertEqual(statusRequest.url?.path, "/v1/account/deletion")
@@ -141,6 +143,24 @@ final class AccountDeleteTests: XCTestCase {
         await inputData16.deleteAccount(apiSucceeded: false)
         XCTAssertFalse(inputData16.accountDeleteInFlight)
         XCTAssertEqual(inputData16.accountDeleteStep, .failed)
+    }
+
+    @MainActor
+    func testケース17_端末消去に失敗したあと再試行するとAPIを呼ばず端末消去だけで終わることを確認する() async throws {
+        let inputData17 = try Self.makeModel()
+        inputData17.snapshot.hasCompletedOnboarding = true
+        inputData17.accountDeleteStep = .confirm
+        let folder = inputData17.photoStoreDirectoryForTests
+        try FileManager.default.removeItem(at: folder)
+        await inputData17.deleteAccount(apiSucceeded: true)
+        XCTAssertTrue(inputData17.accountDeleteServerDone)
+        XCTAssertTrue(inputData17.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData17.accountDeleteStep, .failed)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        await inputData17.deleteAccount(apiSucceeded: false)
+        XCTAssertFalse(inputData17.accountDeleteServerDone)
+        XCTAssertFalse(inputData17.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData17.accountDeleteStep, .idle)
     }
 
     @MainActor

@@ -10,7 +10,7 @@ final class SpotPhotoStore {
         "demo_riverside_path"
     ]
 
-    private let directory: URL
+    let directory: URL
     private let fileManager: FileManager
 
     init(directory: URL? = nil, fileManager: FileManager = .default) {
@@ -85,7 +85,8 @@ final class SpotPhotoStore {
     func removeAllStoredPhotos() throws {
         let names = try fileManager.contentsOfDirectory(atPath: directory.path)
         for name in names {
-            try deleteThrowing(name)
+            let url = directory.appendingPathComponent(name)
+            try fileManager.removeItem(at: url)
         }
     }
 

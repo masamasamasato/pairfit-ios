@@ -72,6 +72,11 @@ struct LaunchRootView: View {
         .onChange(of: destination) { _, _ in
             presentPendingInviteIfNeeded()
         }
+        .onChange(of: model.snapshot.hasCompletedOnboarding) { _, completed in
+            if !completed {
+                showRegister = false
+            }
+        }
         .onChange(of: model.pendingInviteCode) { _, _ in
             presentPendingInviteIfNeeded()
         }
