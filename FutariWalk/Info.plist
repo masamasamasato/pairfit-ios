@@ -34,7 +34,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>今週の歩行距離バトルに使うため、ヘルスケアの歩行距離を読み取ります。</string>
+	<string>歩いた距離を自動で取り込むため、ヘルスケアの歩行距離を読み取ります。</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>記録した体重をヘルスケアへ保存できるようにします。</string>
 	<key>NSCameraUsageDescription</key>

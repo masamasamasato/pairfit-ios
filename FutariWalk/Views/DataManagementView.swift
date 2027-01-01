@@ -72,6 +72,19 @@ struct DataManagementView: View {
                         ) { color in
                             model.updateImageColor(color)
                         }
+                        ProfileSettingsDivider()
+                        ProfileSettingsRow(
+                            title: HealthDistanceConst.rowTitle,
+                            valueText: HealthDistanceImport.statusTitle(
+                                isAvailable: model.healthKit.isAvailable,
+                                authorized: model.healthDistanceAuthorized
+                            ),
+                            icon: "heart",
+                            tint: DS.ColorToken.sage,
+                            id: "row_data_health"
+                        ) {
+                            Task { await model.connectHealthDistance() }
+                        }
                     }
 
                     section(title: "データリセット") {

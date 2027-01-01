@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LaunchRootView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var splashFinished = false
     @State private var logoVisible = false
     @State private var showRegister = false
@@ -91,6 +92,10 @@ struct LaunchRootView: View {
             splashFinished = true
             await model.refreshPairStatus()
             presentPendingInviteIfNeeded()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, model.snapshot.hasCompletedOnboarding else { return }
+            Task { await model.refreshHealthDistance() }
         }
     }
 

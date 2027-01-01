@@ -2,7 +2,7 @@ import Foundation
 import HealthKit
 
 @MainActor
-final class HealthKitService {
+final class HealthKitService: WalkingDistanceReading {
     static let fallbackWeeklyKm = 18.4
 
     private let store = HKHealthStore()
@@ -14,6 +14,37 @@ final class HealthKitService {
     static func currentWeekStart(now: Date = Date(), calendar: Calendar = .current) -> Date {
         calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now))
             ?? now.addingTimeInterval(-7 * 24 * 3600)
+    }
+
+    func requestReadAuthorization() async -> Bool {
+        guard isAvailable else { return false }
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        do {
+            try await store.requestAuthorization(toShare: [], read: [distanceType])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func dailyWalkingDistanceKm(dayKey: String) async -> Double? {
+        guard isAvailable else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar.current
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = Calendar.current.timeZone
+        formatter.dateFormat = HealthDistanceConst.dayKeyFormat
+        guard let start = formatter.date(from: dayKey) else { return nil }
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        do {
+            let meters = try await fetchSum(type: distanceType, predicate: predicate, unit: .meter())
+            guard meters > 0 else { return 0 }
+            return HealthDistanceImport.roundedKm(meters / HealthDistanceConst.metersPerKm)
+        } catch {
+            return nil
+        }
     }
 
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool) {

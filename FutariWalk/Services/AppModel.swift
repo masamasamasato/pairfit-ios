@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     @Published var homeScreen: HomeScreenData?
 
     let healthKit = HealthKitService()
+    @Published var healthDistanceAuthorized = false
+    var healthDailyKm: [String: Double] = HealthDistanceStore.load()
     let tracker = WalkTrackingService()
     let photoStore: SpotPhotoStore
     private let sync: CoupleSyncService
@@ -323,8 +325,33 @@ final class AppModel: ObservableObject {
         snapshot.myLifetimeDistanceKm = max(snapshot.myLifetimeDistanceKm, snapshot.myMonthlyDistanceKm)
         snapshot.usedHealthKitFallback = health.usedFallback
         applyHealthKitWalkingDistance(weeklyKm: health.km, usedFallback: health.usedFallback)
+        await importDailyHealthDistance()
         await loadTravel()
         await persist()
+    }
+
+    func connectHealthDistance() async {
+        let allowed = await healthKit.requestReadAuthorization()
+        healthDistanceAuthorized = allowed && healthKit.isAvailable
+        guard healthDistanceAuthorized else { return }
+        await refreshHealthDistance()
+    }
+
+    func importDailyHealthDistance(now: Date = Date(), calendar: Calendar = .current) async {
+        guard healthKit.isAvailable else { return }
+        var stored = healthDailyKm
+        for offset in 0..<HealthDistanceConst.importDayCount {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: now) else { continue }
+            let key = HealthDistanceImport.dayKey(for: day, calendar: calendar)
+            guard let healthKm = await healthKit.dailyWalkingDistanceKm(dayKey: key) else { continue }
+            let walkKm = HealthDistanceImport.walkKm(on: key, routes: snapshot.routes, calendar: calendar)
+            stored[key] = HealthDistanceImport.creditedKm(walkKm: walkKm, healthKm: healthKm)
+        }
+        healthDailyKm = stored
+        HealthDistanceStore.save(stored)
+        if !stored.isEmpty {
+            healthDistanceAuthorized = true
+        }
     }
 
     func completeOnboarding(_ input: OnboardingProfileInput) {

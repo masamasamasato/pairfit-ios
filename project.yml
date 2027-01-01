@@ -82,7 +82,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UIRequiresFullScreen: true
-        NSHealthShareUsageDescription: 今週の歩行距離バトルに使うため、ヘルスケアの歩行距離を読み取ります。
+        NSHealthShareUsageDescription: 歩いた距離を自動で取り込むため、ヘルスケアの歩行距離を読み取ります。
         NSHealthUpdateUsageDescription: 記録した体重をヘルスケアへ保存できるようにします。
         NSLocationWhenInUseUsageDescription: 散歩ルートの記録とお気に入りスポットのピン留めに位置情報を使います。
         NSPhotoLibraryUsageDescription: スポットに散歩の写真を添付するため、写真ライブラリへアクセスします。
