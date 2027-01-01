@@ -600,7 +600,7 @@ final class AccountDeleteTests: XCTestCase {
         let inputData47 = try Self.makeAPIModel()
         inputData47.snapshot.hasCompletedOnboarding = true
         await inputData47.persist()
-        XCTAssertTrue(AccountDeleteCredentialStore.clear())
+        XCTAssertTrue(AccountDeleteCredentialStore.setRequestKey("req_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
         AccountDeleteURLProtocol.handler = { recorded in
             if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
                 return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除処理中です"}"#)
@@ -625,6 +625,7 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(inputData47.deletionResumeBlocked)
         XCTAssertEqual(inputData47.accountDeleteStep, .idle)
         XCTAssertTrue(inputData47.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(AccountDeleteCredentialStore.requestKey().isEmpty)
     }
 
     @MainActor
