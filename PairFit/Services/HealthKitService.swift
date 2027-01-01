@@ -1,19 +1,38 @@
 import Foundation
 import HealthKit
+import UIKit
+
+/// 歩行距離の読み取りとバックグラウンド配信。テストでは差し替える。
+@MainActor
+protocol HealthStore: AnyObject {
+    var isAvailable: Bool { get }
+    var isProtectedDataAvailable: Bool { get }
+    func requestReadAuthorization() async -> Bool
+    func dailyWalkingDistanceKm(dayKey: String) async -> Double?
+    func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool)
+    func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async
+    func stopBackgroundDelivery() async
+}
 
 @MainActor
-final class HealthKitService {
+final class HealthKitService: HealthStore {
     static let fallbackWeeklyKm = 18.4
 
     private let store = HKHealthStore()
+    private var observerQuery: HKObserverQuery?
+    private var updateHandler: (@MainActor () async -> Void)?
 
     var isAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()
     }
 
+    var isProtectedDataAvailable: Bool {
+        UIApplication.shared.isProtectedDataAvailable
+    }
+
     static func currentWeekStart(now: Date = Date(), calendar: Calendar = .current) -> Date {
         calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now))
-            ?? now.addingTimeInterval(-7 * 24 * 3600)
+            ?? now.addingTimeInterval(-Double(HealthDistanceConst.importDayCount) * HealthDistanceConst.daySeconds)
     }
 
     func requestReadAuthorization() async -> Bool {
@@ -28,7 +47,7 @@ final class HealthKitService {
     }
 
     func dailyWalkingDistanceKm(dayKey: String) async -> Double? {
-        guard isAvailable else { return nil }
+        guard isAvailable, isProtectedDataAvailable else { return nil }
         let formatter = DateFormatter()
         formatter.calendar = Calendar.current
         formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
@@ -68,9 +87,45 @@ final class HealthKitService {
             if meters <= 0 {
                 return (Self.fallbackWeeklyKm, true)
             }
-            return ((meters / 1000.0 * 10).rounded() / 10, false)
+            return ((meters / HealthDistanceConst.metersPerKm * HealthDistanceConst.kmScale).rounded() / HealthDistanceConst.kmScale, false)
         } catch {
             return (Self.fallbackWeeklyKm, true)
+        }
+    }
+
+    func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async {
+        guard isAvailable else { return }
+        updateHandler = onUpdate
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        if observerQuery == nil {
+            let query = HKObserverQuery(sampleType: distanceType, predicate: nil) { [weak self] _, completionHandler, _ in
+                Task { @MainActor in
+                    await self?.updateHandler?()
+                    completionHandler()
+                }
+            }
+            observerQuery = query
+            store.execute(query)
+        }
+        do {
+            try await store.enableBackgroundDelivery(for: distanceType, frequency: HealthDistanceConst.backgroundFrequency)
+        } catch {
+            return
+        }
+    }
+
+    func stopBackgroundDelivery() async {
+        if let observerQuery {
+            store.stop(observerQuery)
+        }
+        observerQuery = nil
+        updateHandler = nil
+        guard isAvailable else { return }
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        do {
+            try await store.disableBackgroundDelivery(for: distanceType)
+        } catch {
+            return
         }
     }
 

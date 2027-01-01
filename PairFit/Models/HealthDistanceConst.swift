@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 
 /// ヘルスケアと手入力の歩行距離。
 enum HealthDistanceConst {
@@ -26,4 +27,8 @@ enum HealthDistanceConst {
     static let posixLocale = "en_US_POSIX"
     static let sourceHealthKit = "healthkit"
     static let sourceManual = "manual"
+    static let backgroundPendingKey = "pairfit.health.backgroundUploadPending"
+    static let backgroundDeliveryEntitlement = "com.apple.developer.healthkit.background-delivery"
+    static let backgroundFrequency = HKUpdateFrequency.hourly
+    static let daySeconds: TimeInterval = 86_400
 }
