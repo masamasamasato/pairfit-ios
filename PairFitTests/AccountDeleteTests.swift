@@ -1636,14 +1636,19 @@ private final class AccountDeleteURLProtocol: URLProtocol {
         var receipt: String?
     }
 
-    static var records: [Recorded] = []
+    private static var storedRecords: [Recorded] = []
+    static var records: [Recorded] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedRecords
+    }
     static var handler: ((Recorded) -> (Int, String))?
     private static let lock = NSLock()
     private static let queue = DispatchQueue(label: "account-delete-url", attributes: .concurrent)
 
     static func reset() {
         lock.lock()
-        records = []
+        storedRecords = []
         handler = nil
         lock.unlock()
     }
@@ -1665,7 +1670,7 @@ private final class AccountDeleteURLProtocol: URLProtocol {
             receipt: request.value(forHTTPHeaderField: "Deletion-Receipt")
         )
         Self.lock.lock()
-        Self.records.append(recorded)
+        Self.storedRecords.append(recorded)
         let handler = Self.handler
         Self.lock.unlock()
         Self.queue.async { [weak self] in
