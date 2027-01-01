@@ -2386,7 +2386,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 歩行距離の送信を止め、削除追跡へ進める応答かどうか。
-    static func stopsWalkingUpload(_ error: Error) -> Bool {
+    static func stopsWalkingUpload(_ error: Swift.Error) -> Bool {
         let fault = error as? ApiFault
         return fault == .accountDeleted || fault == .deletionInProgress
     }
