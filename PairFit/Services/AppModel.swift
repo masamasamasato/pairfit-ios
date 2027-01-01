@@ -63,6 +63,7 @@ final class AppModel: ObservableObject {
     private var pendingDeletionSpotRestores: [FavoriteSpot] = []
     private(set) var isResetting = false
     private(set) var resetGeneration = 0
+    private var resetClearedRecords = false
     private var remoteDeletionClearTask: Task<Void, Never>?
     /// 端末消去が終わった世代。これより前の ACCOUNT_DELETED では、再登録後のデータを消さない。
     private var lastCompletedAccountDeletionGeneration: Int?
@@ -1000,6 +1001,11 @@ final class AppModel: ObservableObject {
         lastCompletedAccountDeletionGeneration = resetGeneration
         clearPendingDeletionRestores()
         clearWeightDayGeneration()
+        lastHealthWeeklyKm = nil
+        lastHealthFallback = true
+        hiddenWalkRemoteIDs = []
+        hiddenSpotRemoteIDs = []
+        hiddenWeightDays = []
     }
 
     private struct StaleAccountDeletion: Swift.Error {}
@@ -1247,7 +1253,8 @@ final class AppModel: ObservableObject {
         enqueueWeightSync(day) {
             guard AccountDeleteModel.shouldRestoreDeletedRecord(
                 generationMatches: generation == self.resetGeneration,
-                serverDone: self.accountDeleteServerDone
+                serverDone: self.accountDeleteServerDone,
+                resetClearedRecords: self.resetClearedRecords
             ), !Task.isCancelled else { return }
             do {
                 try await self.api.deleteWeight(recordedDate: day)
@@ -1263,7 +1270,8 @@ final class AppModel: ObservableObject {
                 }
                 guard AccountDeleteModel.shouldRestoreDeletedRecord(
                     generationMatches: generation == self.resetGeneration,
-                    serverDone: self.accountDeleteServerDone
+                    serverDone: self.accountDeleteServerDone,
+                    resetClearedRecords: self.resetClearedRecords
                 ), !Task.isCancelled else { return }
                 self.forgetWeightHiddenForDeletion(day: day, logID: log.id, dayGeneration: dayGeneration)
                 self.restoreDeletedWeightIfIdle(log, day: day)
@@ -1299,8 +1307,13 @@ final class AppModel: ObservableObject {
         weightSyncTasks[day] = Task {
             await previous?.value
             guard !Task.isCancelled else { return }
-            if generation == self.resetGeneration, !self.accountDeleteServerDone {
+            if !self.accountDeleteServerDone,
+               generation == self.resetGeneration || !self.resetClearedRecords {
                 await work()
+            } else if !self.accountDeleteServerDone,
+                      self.snapshot.hasCompletedOnboarding,
+                      !self.resetClearedRecords {
+                self.restoreRecordsHiddenDuringDeletionFailure()
             }
             guard !Task.isCancelled else { return }
             let left = (self.pendingWeightDays[day] ?? 1) - 1
@@ -1432,7 +1445,7 @@ final class AppModel: ObservableObject {
                             creatingWalkIDs.remove(credited.id)
                             return
                         }
-                        guard generation == resetGeneration, !accountDeleteServerDone else {
+                        guard shouldRestoreFailedDeletion(startedGeneration: generation) else {
                             creatingWalkIDs.remove(credited.id)
                             deletedWhileCreating.remove(credited.id)
                             return
@@ -1537,7 +1550,7 @@ final class AppModel: ObservableObject {
                     noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
                     return
                 }
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                guard shouldRestoreFailedDeletion(startedGeneration: generation) else { return }
                 forgetWalkHiddenForDeletion(id)
                 if let walkId = mapWalkID[id] ?? route.remoteID {
                     hiddenWalkRemoteIDs.remove(walkId)
@@ -1626,6 +1639,14 @@ final class AppModel: ObservableObject {
 
     private func isCurrentDeletionTracking(_ startedGeneration: Int) -> Bool {
         startedGeneration == resetGeneration
+    }
+
+    private func shouldRestoreFailedDeletion(startedGeneration: Int) -> Bool {
+        AccountDeleteModel.shouldRestoreDeletedRecord(
+            generationMatches: startedGeneration == resetGeneration,
+            serverDone: accountDeleteServerDone,
+            resetClearedRecords: resetClearedRecords
+        )
     }
 
     private func rememberWeightHiddenForDeletion(_ log: WeightLog, day: String) {
@@ -1813,6 +1834,7 @@ final class AppModel: ObservableObject {
         isResetting = true
         homeLoadID += 1
         resetGeneration += 1
+        resetClearedRecords = false
         if skipsApi, !hasPendingSaves {
             clearResetRecords()
             commitReset()
@@ -1961,6 +1983,7 @@ final class AppModel: ObservableObject {
                 return
             }
             isResetting = false
+            restoreRecordsHiddenDuringDeletionFailure()
             noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
         }
     }
@@ -1990,6 +2013,7 @@ final class AppModel: ObservableObject {
         weightDayGeneration = [:]
         persistWeightDayGeneration()
         clearPendingDeletionRestores()
+        resetClearedRecords = true
         refreshWeightFromLogs()
     }
 
@@ -2054,7 +2078,7 @@ final class AppModel: ObservableObject {
                             creatingSpotIDs.remove(spot.id)
                             return
                         }
-                        guard generation == resetGeneration, !accountDeleteServerDone else {
+                        guard shouldRestoreFailedDeletion(startedGeneration: generation) else {
                             creatingSpotIDs.remove(spot.id)
                             deletedWhileCreatingSpots.remove(spot.id)
                             return
@@ -2082,6 +2106,10 @@ final class AppModel: ObservableObject {
                                 body: SpotUpdate(name: latest.name, memo: latest.memo, photo_s3_keys: nil)
                             )
                         } catch {
+                            if (error as? ApiFault) == .accountDeleted {
+                                noteRemoteWriteFailure(error, generation: generation)
+                                return
+                            }
                             guard generation == resetGeneration, !accountDeleteServerDone else { return }
                             noteRemoteWriteFailure(error, generation: generation)
                         }
@@ -2091,6 +2119,10 @@ final class AppModel: ObservableObject {
             } catch {
                 creatingSpotIDs.remove(spot.id)
                 deletedWhileCreatingSpots.remove(spot.id)
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, generation: generation)
+                    return
+                }
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 noteRemoteWriteFailure(error, generation: generation)
                 await persist()
@@ -2155,6 +2187,10 @@ final class AppModel: ObservableObject {
             ) else { return false }
             return applySpotLocally(saved)
         } catch {
+            if (error as? ApiFault) == .accountDeleted {
+                noteRemoteWriteFailure(error, generation: generation)
+                return false
+            }
             guard AccountDeleteModel.shouldApplySpotUpdate(
                 generationMatches: generation == resetGeneration,
                 serverDone: accountDeleteServerDone
@@ -2246,7 +2282,7 @@ final class AppModel: ObservableObject {
                     noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
                     return
                 }
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                guard shouldRestoreFailedDeletion(startedGeneration: generation) else { return }
                 forgetSpotHiddenForDeletion(id)
                 if let spotId = mapSpotID[id] ?? spot.remoteID {
                     hiddenSpotRemoteIDs.remove(spotId)

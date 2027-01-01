@@ -166,7 +166,12 @@ enum AccountDeleteModel {
     }
 
     /// 削除で世代が進んだあとや、サーバー削除済みのときは、失敗した削除の記録を戻さない。
-    static func shouldRestoreDeletedRecord(generationMatches: Bool, serverDone: Bool) -> Bool {
-        generationMatches && !serverDone
+    /// リセットで世代が進んでも、リセットが記録を消していなければ戻す。
+    static func shouldRestoreDeletedRecord(
+        generationMatches: Bool,
+        serverDone: Bool,
+        resetClearedRecords: Bool = false
+    ) -> Bool {
+        !serverDone && (generationMatches || !resetClearedRecords)
     }
 }

@@ -1540,6 +1540,309 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース82_削除中のリセットが両方失敗したとき散歩を戻すことを確認する() async throws {
+        let inputData82 = try Self.makeAPIModel()
+        inputData82.snapshot.hasCompletedOnboarding = true
+        let route = WalkRoute(
+            name: "朝",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2B"
+        )
+        inputData82.snapshot.routes = [route]
+        await inputData82.persist()
+        let deleteHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasPrefix(ApiConst.walksPath) {
+                deleteHold.waitUntilOpen()
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData82.deleteRoute(id: route.id)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "DELETE" && $0.path.hasPrefix(ApiConst.walksPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData82.resetAllJourneyCourses()
+        deleteHold.open()
+        for _ in 0..<80 where inputData82.snapshot.routes.isEmpty || inputData82.isResetting {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(inputData82.snapshot.routes.map(\.id), [route.id])
+        XCTAssertFalse(inputData82.isResetting)
+    }
+
+    @MainActor
+    func testケース83_削除中のリセットが両方失敗したときスポットを戻すことを確認する() async throws {
+        let inputData83 = try Self.makeAPIModel()
+        inputData83.snapshot.hasCompletedOnboarding = true
+        let spot = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.68, longitude: 139.76),
+            remoteID: "spot_01J8ZM2C3D"
+        )
+        inputData83.snapshot.spots = [spot]
+        await inputData83.persist()
+        let deleteHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasPrefix(ApiConst.spotsPath) {
+                deleteHold.waitUntilOpen()
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData83.deleteSpot(id: spot.id)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "DELETE" && $0.path.hasPrefix(ApiConst.spotsPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData83.resetAllJourneyCourses()
+        deleteHold.open()
+        for _ in 0..<80 where inputData83.snapshot.spots.isEmpty || inputData83.isResetting {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(inputData83.snapshot.spots.map(\.id), [spot.id])
+        XCTAssertFalse(inputData83.isResetting)
+    }
+
+    @MainActor
+    func testケース84_削除中のリセットが両方失敗したとき体重を戻すことを確認する() async throws {
+        let inputData84 = try Self.makeAPIModel()
+        inputData84.snapshot.hasCompletedOnboarding = true
+        let log = WeightLog(date: Date(), weightKg: 61.0)
+        inputData84.snapshot.weightLogs = [log]
+        await inputData84.persist()
+        let deleteHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasPrefix(ApiConst.weightsPath) {
+                deleteHold.waitUntilOpen()
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData84.deleteWeight(log)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "DELETE" && $0.path.hasPrefix(ApiConst.weightsPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData84.resetAllJourneyCourses()
+        deleteHold.open()
+        for _ in 0..<80 where inputData84.snapshot.weightLogs.isEmpty || inputData84.isResetting {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(inputData84.snapshot.weightLogs.map(\.weightKg), [61.0])
+        XCTAssertFalse(inputData84.isResetting)
+    }
+
+    @MainActor
+    func testケース85_リセット中のプロフィール保存がACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData85 = try Self.makeAPIModel()
+        inputData85.snapshot.hasCompletedOnboarding = true
+        await inputData85.persist()
+        let saveHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "PUT", recorded.path.hasSuffix(ApiConst.mePath) {
+                saveHold.waitUntilOpen()
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, "{}")
+            }
+            return (200, "{}")
+        }
+        inputData85.saveProfile()
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "PUT" && $0.path.hasSuffix(ApiConst.mePath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData85.resetAllJourneyCourses()
+        saveHold.open()
+        for _ in 0..<50 where inputData85.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData85.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース86_リセット前に始めたコース選択がACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData86 = try Self.makeAPIModel()
+        inputData86.snapshot.hasCompletedOnboarding = true
+        await inputData86.persist()
+        let selectHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "PUT", recorded.path.contains(ApiConst.travelActivateSuffix) {
+                selectHold.waitUntilOpen()
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, "{}")
+            }
+            return (200, "{}")
+        }
+        inputData86.selectCourse(.kanto, displayed: true)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "PUT" && $0.path.contains(ApiConst.travelActivateSuffix) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData86.resetAllJourneyCourses()
+        selectHold.open()
+        for _ in 0..<50 where inputData86.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData86.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース87_リセット中のペア参加がACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData87 = try Self.makeAPIModel()
+        inputData87.snapshot.hasCompletedOnboarding = true
+        await inputData87.persist()
+        let joinHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "POST", recorded.path.hasSuffix(ApiConst.pairJoinPath) {
+                joinHold.waitUntilOpen()
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, "{}")
+            }
+            return (200, "{}")
+        }
+        let joining = Task { await inputData87.joinPair(code: "PF-ABC123") }
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "POST" && $0.path.hasSuffix(ApiConst.pairJoinPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData87.resetAllJourneyCourses()
+        joinHold.open()
+        _ = await joining.value
+        for _ in 0..<50 where inputData87.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData87.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース88_リセット中のペア解除がACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData88 = try Self.makeAPIModel()
+        inputData88.snapshot.hasCompletedOnboarding = true
+        await inputData88.persist()
+        let unlinkHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.pairPath) {
+                unlinkHold.waitUntilOpen()
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, "{}")
+            }
+            return (200, "{}")
+        }
+        inputData88.unlinkPair()
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "DELETE" && $0.path.hasSuffix(ApiConst.pairPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData88.resetAllJourneyCourses()
+        unlinkHold.open()
+        for _ in 0..<50 where inputData88.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData88.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース89_リセット中の写真アップロード準備がACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData89 = try Self.makeAPIModel()
+        inputData89.snapshot.hasCompletedOnboarding = true
+        await inputData89.persist()
+        let uploadHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "POST", recorded.path.hasSuffix(ApiConst.mediaUploadPath) {
+                uploadHold.waitUntilOpen()
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, "{}")
+            }
+            return (200, "{}")
+        }
+        let uploading = Task { await inputData89.requestPhotoUpload(spotID: nil) }
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "POST" && $0.path.hasSuffix(ApiConst.mediaUploadPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData89.resetAllJourneyCourses()
+        uploadHold.open()
+        _ = await uploading.value
+        for _ in 0..<50 where inputData89.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData89.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース90_リセット前に始めたスポット更新がACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData90 = try Self.makeAPIModel()
+        inputData90.snapshot.hasCompletedOnboarding = true
+        let spot = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.68, longitude: 139.76),
+            remoteID: "spot_01J8ZM2C3D"
+        )
+        inputData90.snapshot.spots = [spot]
+        await inputData90.persist()
+        let updateHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "PATCH", recorded.path.hasPrefix(ApiConst.spotsPath) {
+                updateHold.waitUntilOpen()
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, "{}")
+            }
+            return (200, "{}")
+        }
+        var edited = spot
+        edited.name = "川沿い"
+        inputData90.updateSpot(edited)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "PATCH" && $0.path.hasPrefix(ApiConst.spotsPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData90.resetAllJourneyCourses()
+        updateHold.open()
+        for _ in 0..<50 where inputData90.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData90.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース91_アカウント削除後にヘルスケアと非表示IDを残さないことを確認する() async throws {
+        let inputData91 = try Self.makeAPIModel()
+        inputData91.snapshot.hasCompletedOnboarding = true
+        inputData91.rememberHealthKit(weeklyKm: 4.2, usedFallback: false)
+        inputData91.hiddenWalkRemoteIDs.insert("walk_01J8ZM1A2B")
+        inputData91.hiddenSpotRemoteIDs.insert("spot_01J8ZM2C3D")
+        await inputData91.persist()
+        AccountDeleteURLProtocol.handler = { _ in
+            (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+        }
+        await inputData91.resumeAccountDeletionIfNeeded()
+        XCTAssertFalse(inputData91.snapshot.hasCompletedOnboarding)
+        XCTAssertTrue(inputData91.hiddenWalkRemoteIDs.isEmpty)
+        XCTAssertTrue(inputData91.hiddenSpotRemoteIDs.isEmpty)
+        inputData91.snapshot.myWeeklyDistanceKm = 0
+        inputData91.reapplyHealthKitIfNeeded()
+        XCTAssertEqual(inputData91.snapshot.myWeeklyDistanceKm, 0)
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)
