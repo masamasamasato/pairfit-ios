@@ -24,3 +24,25 @@ case "$url" in
     exit 1
     ;;
 esac
+
+host="${url#https://}"
+host="${host%%/*}"
+host="${host%%\?*}"
+host="${host%%#*}"
+if [ -z "$host" ]; then
+  echo "error: Release ビルドの本番 API URL にホストがありません。https:// のあとにホストを書いてください。"
+  exit 1
+fi
+case "$host" in
+  *[!A-Za-z0-9.-]*)
+    echo "error: Release ビルドの本番 API URL のホストが不正です。https:// のあとにホストを書いてください。"
+    exit 1
+    ;;
+esac
+case "$host" in
+  *[A-Za-z0-9]*) ;;
+  *)
+    echo "error: Release ビルドの本番 API URL にホストがありません。https:// のあとにホストを書いてください。"
+    exit 1
+    ;;
+esac

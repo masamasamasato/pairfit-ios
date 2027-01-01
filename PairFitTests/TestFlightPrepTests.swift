@@ -65,6 +65,7 @@ final class TestFlightPrepTests: XCTestCase {
         XCTAssertTrue(release.contains("https:/$()/"))
         let script = try String(contentsOf: Self.repoFile("scripts/check_release_api_url.sh"), encoding: .utf8)
         XCTAssertTrue(script.contains("https://?*"))
+        XCTAssertTrue(script.contains("host="))
     }
 
     private static func repoFile(_ relativePath: String) -> URL {
