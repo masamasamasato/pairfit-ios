@@ -261,12 +261,16 @@ final class AccountDeleteTests: XCTestCase {
     func testケース27_401だけでは端末データを消さないことを確認する() {
         let inputData27 = AccountDeleteModel.shouldClearLocalDataAfterUnauthorized()
         XCTAssertFalse(inputData27)
-        XCTAssertTrue(AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: true))
-        XCTAssertFalse(AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: false))
+        XCTAssertTrue(AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: true, sawDeletionJob: true))
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: true, sawDeletionJob: false))
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: false, sawDeletionJob: true))
         XCTAssertTrue(AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: AccountDeleteConst.pendingStatus))
         XCTAssertFalse(AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: AccountDeleteConst.failedStatus))
-        XCTAssertFalse(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: true, codeAvailable: false))
-        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: false, codeAvailable: false))
+        XCTAssertFalse(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: true, codeAvailable: false, keepsStoredSnapshot: false))
+        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: false, codeAvailable: false, keepsStoredSnapshot: false))
+        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: true, codeAvailable: false, keepsStoredSnapshot: true))
+        XCTAssertTrue(AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(step: .idle, hasCredentials: true))
+        XCTAssertFalse(AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(step: .idle, hasCredentials: false))
     }
 
     func testケース28_receipt未取得の削除追跡では再試行キーがあっても照会を続けることを確認する() {
@@ -502,15 +506,35 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
-    func testケース41_別端末の削除後に401が返ったら端末データを消すことを確認する() async throws {
+    func testケース41_別端末の削除ジョブを見たあと401なら端末データを消すことを確認する() async throws {
         let inputData41 = try Self.makeAPIModel()
         inputData41.snapshot.hasCompletedOnboarding = true
-        AccountDeleteURLProtocol.handler = { _ in
-            (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+        var getCount = 0
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            getCount += 1
+            if getCount == 1 {
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
         }
         await inputData41.resumeAccountDeletionIfNeeded()
         XCTAssertFalse(inputData41.snapshot.hasCompletedOnboarding)
         XCTAssertEqual(inputData41.accountDeleteStep, .idle)
+    }
+
+    @MainActor
+    func testケース43_削除ジョブを見ていない401では端末データを消さないことを確認する() async throws {
+        let inputData43 = try Self.makeAPIModel()
+        inputData43.snapshot.hasCompletedOnboarding = true
+        AccountDeleteURLProtocol.handler = { _ in
+            (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+        }
+        await inputData43.resumeAccountDeletionIfNeeded()
+        XCTAssertTrue(inputData43.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData43.accountDeleteStep, .failed)
     }
 
     @MainActor

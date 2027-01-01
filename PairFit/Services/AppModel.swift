@@ -171,7 +171,11 @@ final class AppModel: ObservableObject {
             accountDeleteStep = .confirm
             await resumeDeletionWork()
             noteDeletionResumeLaunchState()
-            if AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: true) {
+            if AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: true),
+               !AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(
+                step: accountDeleteStep,
+                hasCredentials: hasAccountDeletionCredentials
+               ) {
                 isLoaded = true
                 return
             }
@@ -462,8 +466,9 @@ final class AppModel: ObservableObject {
                 return
             } catch ApiFault.appleAuthorizationCodeRequired {
                 if !AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(
-                    isLaunchResume: !isLoaded,
-                    codeAvailable: lastAppleAuthorizationCode != nil
+                    isLaunchResume: bootstrapInFlight,
+                    codeAvailable: lastAppleAuthorizationCode != nil,
+                    keepsStoredSnapshot: keepsStoredSnapshot
                 ) {
                     accountDeleteStep = .idle
                     deletionResumeBlocked = false
@@ -725,6 +730,9 @@ final class AppModel: ObservableObject {
             do {
                 try await finishServerDeletion()
                 await clearLocalDataAfterRemoteDeletion()
+            } catch ApiFault.deletionStillPending {
+                accountDeleteStep = .confirm
+                statusMessage = AccountDeleteConst.deletingMessage
             } catch {
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
@@ -732,10 +740,12 @@ final class AppModel: ObservableObject {
             return
         }
         var pollAttempts = 0
+        var sawDeletionJob = false
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
             do {
                 let job = try await api.getAccountDeletion(receipt: "")
+                sawDeletionJob = true
                 if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                     await clearLocalDataAfterRemoteDeletion()
                     return
@@ -751,7 +761,10 @@ final class AppModel: ObservableObject {
                     return
                 }
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
-                if AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: true) {
+                if AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(
+                    remoteFollow: true,
+                    sawDeletionJob: sawDeletionJob
+                ) {
                     await clearLocalDataAfterRemoteDeletion()
                     return
                 }

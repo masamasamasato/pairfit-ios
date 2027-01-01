@@ -82,9 +82,9 @@ enum AccountDeleteModel {
         false
     }
 
-    /// 別端末の削除を追跡していて、JWT の状態照会が 401 なら、削除済みとして端末データを消す。
-    static func shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: Bool) -> Bool {
-        remoteFollow
+    /// 別端末の削除ジョブを一度確認したあと、JWT の状態照会が 401 なら端末データを消す。
+    static func shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: Bool, sawDeletionJob: Bool) -> Bool {
+        remoteFollow && sawDeletionJob
     }
 
     /// 照会が上限に達しても pending なら、失敗にせず次回の起動で照会を続ける。
@@ -93,8 +93,17 @@ enum AccountDeleteModel {
     }
 
     /// Apple の code をまだ取れない起動では、再試行画面で止めない。
-    static func shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: Bool, codeAvailable: Bool) -> Bool {
-        !(isLaunchResume && !codeAvailable)
+    static func shouldBlockLaunchWhenAppleCodeMissing(
+        isLaunchResume: Bool,
+        codeAvailable: Bool,
+        keepsStoredSnapshot: Bool
+    ) -> Bool {
+        keepsStoredSnapshot || !(isLaunchResume && !codeAvailable)
+    }
+
+    /// code 不足で資格情報だけ残した起動では、通常の初期同期へ進む。
+    static func shouldContinueBootstrapAfterDeferredDeletion(step: AccountDeleteStep, hasCredentials: Bool) -> Bool {
+        step == .idle && hasCredentials
     }
 
     /// receipt は 32〜128 文字の英数字と `_` `-` だけ。形式が違う値は照会に使わない。
