@@ -73,7 +73,9 @@ struct LaunchRootView: View {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
             }
             splashFinished = true
+            let generation = model.resetGeneration
             await model.refreshPairStatus()
+            guard generation == model.resetGeneration, !model.accountDeleteServerDone else { return }
             presentPendingInviteIfNeeded()
         }
     }

@@ -157,7 +157,9 @@ final class AppModel: ObservableObject {
         await loadMe()
         isLoaded = true
         Task {
+            let generation = resetGeneration
             await refreshRest()
+            guard generation == resetGeneration, !accountDeleteServerDone else { return }
             await persist()
         }
     }
@@ -549,10 +551,15 @@ final class AppModel: ObservableObject {
 
     /// receipt がまだない別端末の削除追跡では、再試行キーが残っていても JWT 照会へ進む。
     private func resumeDeletionWork() async {
+        if accountDeleteServerDone {
+            await deleteAccount()
+            return
+        }
         let receipt = inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? ""
         if AccountDeleteModel.shouldFollowRemoteDeletion(
             remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey),
-            receipt: receipt
+            receipt: receipt,
+            serverDone: accountDeleteServerDone
         ) {
             await followDeletionStartedElsewhere()
             return
@@ -687,6 +694,7 @@ final class AppModel: ObservableObject {
 
     private func invalidateAccountWork() {
         resetGeneration += 1
+        isResetting = false
         profileEditID += 1
         homeLoadID += 1
         pairFetchID += 1
@@ -886,10 +894,11 @@ final class AppModel: ObservableObject {
         let generation = resetGeneration
         weightSyncTasks[day] = Task {
             await previous?.value
-            guard !Task.isCancelled,
-                  generation == self.resetGeneration,
-                  !self.accountDeleteServerDone else { return }
-            await work()
+            guard !Task.isCancelled else { return }
+            if generation == self.resetGeneration, !self.accountDeleteServerDone {
+                await work()
+            }
+            guard !Task.isCancelled else { return }
             let left = (self.pendingWeightDays[day] ?? 1) - 1
             if left <= 0 {
                 self.pendingWeightDays[day] = nil
@@ -994,7 +1003,16 @@ final class AppModel: ObservableObject {
                     hiddenWalkRemoteIDs.insert(detail.walk_id)
                     do {
                         try await api.deleteWalk(walkId: detail.walk_id)
+                        guard generation == resetGeneration, !accountDeleteServerDone else {
+                            creatingWalkIDs.remove(credited.id)
+                            return
+                        }
                     } catch {
+                        guard generation == resetGeneration, !accountDeleteServerDone else {
+                            creatingWalkIDs.remove(credited.id)
+                            deletedWhileCreating.remove(credited.id)
+                            return
+                        }
                         hiddenWalkRemoteIDs.remove(detail.walk_id)
                         restoreWalkAfterDeleteFailure(credited, walkId: detail.walk_id)
                     }
@@ -1327,7 +1345,12 @@ final class AppModel: ObservableObject {
     }
 
     private func finishReset() async {
+        let generation = resetGeneration
         await waitForPendingSaves()
+        guard generation == resetGeneration, !accountDeleteServerDone else {
+            isResetting = false
+            return
+        }
         if skipsApi {
             clearResetRecords()
             commitReset()
@@ -1336,15 +1359,29 @@ final class AppModel: ObservableObject {
         }
         do {
             _ = try await api.resetMyData()
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                isResetting = false
+                return
+            }
             let health = await healthKit.weeklyWalkingDistanceKm()
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                isResetting = false
+                return
+            }
             clearResetRecords(healthKitWeeklyKm: health.km)
             rememberHealthKit(weeklyKm: health.km, usedFallback: health.usedFallback)
             snapshot.myWeeklyDistanceKm = health.km
             snapshot.usedHealthKitFallback = health.usedFallback
             commitReset()
+            let afterCommit = resetGeneration
             await loadTravel()
+            guard afterCommit == resetGeneration, !accountDeleteServerDone else { return }
             await persist()
         } catch {
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                isResetting = false
+                return
+            }
             isResetting = false
             noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
         }
@@ -1411,8 +1448,17 @@ final class AppModel: ObservableObject {
                     hiddenSpotRemoteIDs.insert(created.spot_id)
                     do {
                         try await api.deleteSpot(spotId: created.spot_id)
+                        guard generation == resetGeneration, !accountDeleteServerDone else {
+                            creatingSpotIDs.remove(spot.id)
+                            return
+                        }
                         photoStore.deleteAll(current.photoFileNames)
                     } catch {
+                        guard generation == resetGeneration, !accountDeleteServerDone else {
+                            creatingSpotIDs.remove(spot.id)
+                            deletedWhileCreatingSpots.remove(spot.id)
+                            return
+                        }
                         hiddenSpotRemoteIDs.remove(created.spot_id)
                         var restored = current
                         restored.remoteID = created.spot_id

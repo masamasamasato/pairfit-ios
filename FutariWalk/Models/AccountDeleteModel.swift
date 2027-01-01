@@ -83,8 +83,9 @@ enum AccountDeleteModel {
     }
 
     /// 別端末の削除を追跡中で receipt がまだないときは、再試行キーがあっても JWT 照会へ進む。
-    static func shouldFollowRemoteDeletion(remoteFollow: Bool, receipt: String) -> Bool {
-        remoteFollow && receipt.isEmpty
+    /// サーバー削除が済んで端末消去だけ残っているときは、照会ではなく端末消去を再試行する。
+    static func shouldFollowRemoteDeletion(remoteFollow: Bool, receipt: String, serverDone: Bool = false) -> Bool {
+        !serverDone && remoteFollow && receipt.isEmpty
     }
 
     static func shouldKeepPolling(attempt: Int, limit: Int = AccountDeleteConst.maxPollAttempts) -> Bool {

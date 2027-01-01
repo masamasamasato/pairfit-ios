@@ -258,6 +258,7 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: inputData28, receipt: ""))
         XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: true, receipt: "rcpt_01J8ZK9A1B"))
         XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: false, receipt: ""))
+        XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: true, receipt: "", serverDone: true))
     }
 
     func testケース32_中断した削除では再試行キーを残すことを確認する() {

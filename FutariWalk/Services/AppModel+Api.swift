@@ -10,10 +10,15 @@ extension AppModel {
 
     func refreshRest() async {
         if skipsApi { return }
+        let generation = resetGeneration
         await loadPair()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadWeights()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadWalks()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadSpots()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await loadTravel()
     }
 
@@ -113,16 +118,20 @@ extension AppModel {
             return false
         }
         if skipsApi { return true }
+        let generation = resetGeneration
         do {
             let pair = try await api.joinPair(body: PairJoinInput(invite_code: trimmed))
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             pairFetchID += 1
             pairStatusFetchSeq += 1
             ApiScreenMapper.applyPair(pair, to: &snapshot)
             applyPairStatus(pair.pair_status, inviteCheckID: invitePairCheckID)
             await persist()
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             Task { await refreshRest() }
             return true
         } catch {
+            guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             noteRemoteWriteFailure(error)
             return false
         }
@@ -130,9 +139,11 @@ extension AppModel {
 
     func unlinkPair() {
         if skipsApi { return }
+        let generation = resetGeneration
         Task {
             do {
                 let pair = try await api.deletePair()
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 pairFetchID += 1
                 pairStatusFetchSeq += 1
                 ApiScreenMapper.applyPair(pair, to: &snapshot)
@@ -152,6 +163,7 @@ extension AppModel {
                 }
                 await persist()
             } catch {
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
             }
         }
