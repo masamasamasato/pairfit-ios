@@ -899,6 +899,129 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース58_開いたままの保存がACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData58 = try Self.makeAPIModel()
+        inputData58.snapshot.hasCompletedOnboarding = true
+        await inputData58.persist()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.weightsPath) {
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData58.recordWeight(62.4)
+        for _ in 0..<50 where inputData58.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData58.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData58.accountDeleteStep, .idle)
+    }
+
+    @MainActor
+    func testケース59_開いたままの保存がUNAUTHORIZEDなら端末データを消さないことを確認する() async throws {
+        let inputData59 = try Self.makeAPIModel()
+        inputData59.snapshot.hasCompletedOnboarding = true
+        await inputData59.persist()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.weightsPath) {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData59.recordWeight(62.4)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(inputData59.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData59.statusMessage, ApiConst.saveFailed)
+    }
+
+    @MainActor
+    func testケース61_同じ世代のACCOUNT_DELETEDが重なっても再登録後のデータを消さないことを確認する() async throws {
+        let inputData61 = try Self.makeAPIModel()
+        inputData61.snapshot.hasCompletedOnboarding = true
+        await inputData61.persist()
+        inputData61.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        inputData61.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        for _ in 0..<50 where inputData61.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData61.snapshot.hasCompletedOnboarding)
+        inputData61.snapshot.hasCompletedOnboarding = true
+        await inputData61.persist()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(inputData61.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData61.accountDeleteStep, .idle)
+    }
+
+    @MainActor
+    func testケース62_開いたままの保存がACCOUNT_DELETEDで端末消去に失敗したら再試行画面を出すことを確認する() async throws {
+        let inputData62 = try Self.makeAPIModel()
+        inputData62.snapshot.hasCompletedOnboarding = true
+        await inputData62.persist()
+        let folder = inputData62.photoStoreDirectoryForTests
+        try FileManager.default.removeItem(at: folder)
+        inputData62.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        for _ in 0..<50 where inputData62.accountDeleteStep != .failed || !inputData62.deletionResumeBlocked {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(inputData62.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData62.accountDeleteStep, .failed)
+        XCTAssertTrue(inputData62.deletionResumeBlocked)
+        XCTAssertTrue(inputData62.accountDeleteServerDone)
+    }
+
+    @MainActor
+    func testケース63_保存時の消去中に削除を再開しても再登録後のデータを消さないことを確認する() async throws {
+        let inputData63 = try Self.makeAPIModel()
+        inputData63.snapshot.hasCompletedOnboarding = true
+        await inputData63.persist()
+        inputData63.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        await inputData63.deleteAccount(apiSucceeded: true)
+        for _ in 0..<50 where inputData63.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData63.snapshot.hasCompletedOnboarding)
+        inputData63.snapshot.hasCompletedOnboarding = true
+        await inputData63.persist()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(inputData63.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData63.accountDeleteStep, .idle)
+    }
+
+    @MainActor
+    func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let snapshotURL = folder.appendingPathComponent("couple-snapshot.json")
+        try Data("{".utf8).write(to: snapshotURL)
+        let sync = LocalCoupleSyncService(fileURL: snapshotURL)
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "account-delete-broken-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        AccountDeleteCredentialStore.clear()
+        XCTAssertTrue(AccountDeleteCredentialStore.setRequestKey("req_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+        let inputData60 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        AccountDeleteConst.pollIntervalNanosecondsForTests = 1_000_000
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AccountDeleteURLProtocol.self]
+        inputData60.forcesApiForTests = true
+        inputData60.replaceAPIForTests(
+            PairFitClient(session: URLSession(configuration: configuration), env: .localMock)
+        )
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (202, Self.jobJSON(status: "pending", receipt: "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+            }
+            return (200, Self.jobJSON(status: "pending", receipt: nil))
+        }
+        await inputData60.bootstrap()
+        XCTAssertTrue(inputData60.keepsStoredSnapshot)
+        XCTAssertEqual(inputData60.statusMessage, AccountDeleteConst.deletingMessage)
+        XCTAssertEqual(try String(contentsOf: snapshotURL, encoding: .utf8), "{")
+    }
+
+    @MainActor
     private static func makeAPIModel() throws -> AppModel {
         let model = try makeModel()
         AccountDeleteConst.pollIntervalNanosecondsForTests = 1_000_000
