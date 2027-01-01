@@ -93,6 +93,16 @@ final class WeeklyResultTests: XCTestCase {
         XCTAssertEqual(WeeklyResult.kind(from: inputData13), .win)
     }
 
+    func testケース14_週の始まりを日本時間の月曜0時にすることを確認する() {
+        let inputData14 = WeeklyResult.mondayCalendar()
+        XCTAssertEqual(inputData14.timeZone.identifier, WeeklyResultConst.timeZoneIdentifier)
+        let tokyo = WeeklyResult.mondayCalendar()
+        let sundayNight = tokyo.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 23))!
+        let monday = tokyo.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 0))!
+        XCTAssertEqual(WeeklyResult.weekStart(now: sundayNight), tokyo.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 0)))
+        XCTAssertEqual(WeeklyResult.weekStart(now: monday), monday)
+    }
+
     private static func bundledOpenAPI() -> URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

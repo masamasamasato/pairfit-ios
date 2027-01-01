@@ -407,6 +407,8 @@ final class AppModel: ObservableObject {
         guard let distances = await lastWeekDistances(now: now, pairID: pairID, generation: generation) else { return }
         guard acceptsRemoteFetch(generation) else { return }
         guard acceptsPairFetch(pairID) else { return }
+        let latestHasPartner = isPaired || (homeScreen?.hasPartner ?? false)
+        guard latestHasPartner else { return }
         let latestShown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
         guard latestShown != currentWeek else { return }
         guard let kind = WeeklyResult.kind(from: distances.weeklyResult) else { return }
@@ -414,7 +416,7 @@ final class AppModel: ObservableObject {
         inviteDefaults.set(distances.partner, forKey: WeeklyResultConst.previousPartnerDefaultsKey)
         inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.storedWeekDefaultsKey)
         guard WeeklyResult.shouldShow(
-            hasPartner: hasPartner,
+            hasPartner: latestHasPartner,
             shownWeek: latestShown,
             currentWeek: currentWeek,
             previousMineKm: distances.mine,

@@ -37,7 +37,7 @@ enum WeeklyResult {
         return formatter.string(from: weekStart(now: now, calendar: calendar))
     }
 
-    static func mondayCalendar(timeZone: TimeZone = .current) -> Calendar {
+    static func mondayCalendar(timeZone: TimeZone = WeeklyResultConst.timeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         calendar.firstWeekday = WeeklyResultConst.mondayWeekday

@@ -13,6 +13,8 @@ enum WeeklyResultConst {
     static let resultNone = "none"
     static let mondayWeekday = 2
     static let daysInWeek = 7
+    static let timeZoneIdentifier = "Asia/Tokyo"
+    static let timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
     static let winTitle = "先週は勝ちました"
     static let loseTitle = "先週は負けました"
     static let tieTitle = "先週は引き分けです"
