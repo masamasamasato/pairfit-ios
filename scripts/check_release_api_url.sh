@@ -41,7 +41,7 @@ port=""
 case "$authority" in
   *:*)
     host="${authority%%:*}"
-    port="${authority##*:}"
+    port="${authority#*:}"
     if [ -z "$port" ]; then
       echo "error: Release ビルドの本番 API URL のポートが不正です。https:// のあとにホストを書いてください。"
       exit 1
