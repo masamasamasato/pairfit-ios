@@ -162,7 +162,7 @@ final class AppModel: ObservableObject {
                 keepsStoredSnapshot = true
                 invalidateAccountWork()
                 accountDeleteStep = .confirm
-                await resumeDeletionWork()
+                await resumeDeletionWork(startedGeneration: resetGeneration)
                 noteDeletionResumeAfterLoadFailure()
                 noteDeletionResumeLaunchState()
                 isLoaded = true
@@ -178,7 +178,7 @@ final class AppModel: ObservableObject {
         loadPendingDeletionRestores()
         if shouldResumeDeletion {
             accountDeleteStep = .confirm
-            await resumeDeletionWork()
+            await resumeDeletionWork(startedGeneration: resetGeneration)
             noteDeletionResumeLaunchState()
             if AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: true),
                !AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(
@@ -711,9 +711,11 @@ final class AppModel: ObservableObject {
             return
         }
         if (error as? ApiFault) == .deletionInProgress {
-            if let generation, shouldSkipStaleAccountDeletionClear(generation) { return }
+            let startedGeneration = generation ?? resetGeneration
+            if shouldSkipStaleAccountDeletionClear(startedGeneration) { return }
+            guard startedGeneration == resetGeneration else { return }
             statusMessage = AccountDeleteConst.deletingMessage
-            Task { await resumeAccountDeletionIfNeeded() }
+            Task { await resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration) }
             return
         }
         statusMessage = fallback
@@ -727,20 +729,25 @@ final class AppModel: ObservableObject {
         )
     }
 
-    func resumeAccountDeletionIfNeeded() async {
+    func resumeAccountDeletionIfNeeded(startedGeneration: Int? = nil) async {
+        let generation = startedGeneration ?? resetGeneration
+        guard generation == resetGeneration else { return }
         guard !accountDeleteInFlight else { return }
         accountDeleteStep = .confirm
-        await resumeDeletionWork()
+        await resumeDeletionWork(startedGeneration: generation)
     }
 
     /// receipt がまだない別端末の削除追跡では、再試行キーが残っていても JWT 照会へ進む。
-    private func resumeDeletionWork() async {
+    private func resumeDeletionWork(startedGeneration: Int? = nil) async {
+        let generation = startedGeneration ?? resetGeneration
+        guard generation == resetGeneration else { return }
         if accountDeleteServerDone {
             accountDeleteStep = .confirm
             await deleteAccount()
             return
         }
         let receipt = AccountDeleteCredentialStore.receipt()
+        guard generation == resetGeneration else { return }
         if AccountDeleteModel.shouldFollowRemoteDeletion(
             remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey),
             receipt: receipt,

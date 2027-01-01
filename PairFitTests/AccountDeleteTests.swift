@@ -1462,6 +1462,43 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース80_再登録後に古い削除処理中の応答で削除追跡を始めないことを確認する() async throws {
+        let inputData80 = try Self.makeAPIModel()
+        inputData80.snapshot.hasCompletedOnboarding = true
+        await inputData80.persist()
+        let startedGeneration = inputData80.resetGeneration
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.accountPath) {
+                return (202, Self.jobJSON(status: "pending", receipt: "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+            }
+            return (200, Self.jobJSON(status: "pending", receipt: nil))
+        }
+        inputData80.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        for _ in 0..<50 where inputData80.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData80.snapshot.hasCompletedOnboarding)
+        inputData80.completeOnboarding(
+            OnboardingProfileInput(
+                displayName: "みお",
+                gender: .female,
+                imageColor: ImageColor.defaultColor(for: .female),
+                imageColorManuallySet: false,
+                heightCm: 160,
+                weightKg: 52,
+                targetWeightKg: 50,
+                residence: .unset
+            )
+        )
+        await inputData80.resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(inputData80.snapshot.hasCompletedOnboarding)
+        XCTAssertNotEqual(inputData80.accountDeleteStep, .confirm)
+        XCTAssertTrue(AccountDeleteCredentialStore.receipt().isEmpty)
+        XCTAssertFalse(AccountDeleteURLProtocol.records.contains(where: { $0.method == "DELETE" && $0.path.hasSuffix(ApiConst.accountPath) }))
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)
