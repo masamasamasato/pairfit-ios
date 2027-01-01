@@ -17,7 +17,9 @@ struct LaunchRootView: View {
 
     var body: some View {
         Group {
-            if model.keepsStoredSnapshot || model.deletionResumeBlocked {
+            if LoadingDemoLaunch.isEnabled() {
+                PairFitLoadingDemoView(prefersDark: LoadingDemoLaunch.prefersDark())
+            } else if model.keepsStoredSnapshot || model.deletionResumeBlocked {
                 VStack(spacing: 16) {
                     Text(model.statusMessage ?? (model.deletionResumeBlocked ? AccountDeleteConst.failedTitle : "保存データを読み込めませんでした"))
                     Button("再試行") {

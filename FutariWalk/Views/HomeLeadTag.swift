@@ -20,7 +20,7 @@ struct HomeLeadTag: View {
         Group {
             if presentation.side == .unavailable {
                 Text(LeadTagConst.unavailableLabel)
-                    .font(.system(size: LeadTagConst.suffixSize))
+                    .font(.japanese(size: LeadTagConst.suffixSize))
                     .foregroundStyle(Color(hex: LeadTagConst.suffixHex))
                     .padding(.horizontal, LeadTagConst.trailingPadding)
                     .frame(height: LeadTagConst.height)
@@ -48,29 +48,29 @@ struct HomeLeadTag: View {
             faces
             if presentation.side == .tie {
                 Text(LeadTagConst.tieLabel)
-                    .font(.system(size: LeadTagConst.tieSize))
+                    .font(.japanese(size: LeadTagConst.tieSize))
                     .foregroundStyle(Color(hex: LeadTagConst.suffixHex))
                     .fixedSize(horizontal: true, vertical: false)
             } else {
                 if showsName {
                     Text(presentation.name ?? "")
-                        .font(.system(size: LeadTagConst.nameSize, weight: .bold))
+                        .font(.japanese(size: LeadTagConst.nameSize, weight: .bold))
                         .foregroundStyle(Color(hex: LeadTagConst.nameHex))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 Text(presentation.deltaText)
-                    .font(.system(size: LeadTagConst.valueSize, weight: .bold))
+                    .font(.japanese(size: LeadTagConst.valueSize, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color(hex: valueHex))
                     .fixedSize(horizontal: true, vertical: false)
                 Text(presentation.unit)
-                    .font(.system(size: LeadTagConst.unitSize, weight: .bold))
+                    .font(.japanese(size: LeadTagConst.unitSize, weight: .bold))
                     .foregroundStyle(Color(hex: valueHex))
                     .fixedSize(horizontal: true, vertical: false)
                 if showsSuffix {
                     Text(LeadTagConst.leadSuffix)
-                        .font(.system(size: LeadTagConst.suffixSize))
+                        .font(.japanese(size: LeadTagConst.suffixSize))
                         .foregroundStyle(Color(hex: LeadTagConst.suffixHex))
                         .fixedSize(horizontal: true, vertical: false)
                 }
@@ -142,7 +142,7 @@ private struct LeadTagFace: View {
             } else if didLoad {
                 Circle().fill(Color(hex: LeadTagConst.valueHex(forBorder: person.colorHex)))
                 Text(DashboardMetrics.initial(from: person.name))
-                    .font(.system(size: LeadTagConst.initialSize, weight: .bold))
+                    .font(.japanese(size: LeadTagConst.initialSize, weight: .bold))
                     .foregroundStyle(.white)
             }
         }

@@ -149,6 +149,7 @@ struct HomeView: View {
                 let scrollViewport = geo.frame(in: .global)
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Space.sm) {
+                        JapaneseGlyphSampleStrip()
                         pairAvatars(side: avatarSide, viewport: scrollViewport)
                         battleFocusCard
                         if showsJourneyCard {
@@ -163,7 +164,7 @@ struct HomeView: View {
                 .accessibilityIdentifier("scroll_home")
             }
             .background(DS.ColorToken.canvas)
-            .navigationTitle(AppIdentity.displayName)
+            .japaneseNavigationTitle(AppIdentity.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -347,7 +348,7 @@ struct HomeView: View {
                     }
                 } label: {
                     Text(mode.title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.japanese(size: 13, weight: .semibold))
                         .foregroundStyle(selected ? DS.ColorToken.homeInk : DS.ColorToken.homeMuted)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
@@ -381,7 +382,7 @@ struct HomeView: View {
                     }
                 } label: {
                     Text(period.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.japanese(size: 12, weight: .semibold))
                         .foregroundStyle(selected ? DS.ColorToken.homeInk : DS.ColorToken.homeMuted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
@@ -416,7 +417,7 @@ struct HomeView: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Circle().fill(tint).frame(width: 8, height: 8)
                 Text(value)
-                    .font(.system(size: 32, weight: .semibold))
+                    .font(.japanese(size: 32, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(DS.ColorToken.homeInk)
                     .accessibilityIdentifier(id)
@@ -483,7 +484,7 @@ struct HomeView: View {
                         .foregroundStyle(DS.ColorToken.homeInk)
                     Spacer(minLength: DS.Space.xs)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.japanese(size: 13, weight: .semibold))
                         .foregroundStyle(DS.ColorToken.homeMuted)
                 }
                 .padding(.vertical, 2)
@@ -522,7 +523,7 @@ struct HomeView: View {
                     .font(DS.FontToken.caption)
                     .foregroundStyle(DS.ColorToken.homeInk)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.japanese(size: 9, weight: .semibold))
                     .foregroundStyle(DS.ColorToken.homeMuted)
             }
             .padding(.horizontal, 8)

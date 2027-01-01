@@ -15,7 +15,7 @@ struct WelcomeView: View {
 
             VStack(spacing: DS.Space.xs) {
                 Text(AppIdentity.displayName)
-                    .font(.system(size: 32, weight: .bold))
+                    .font(.japanese(size: 32, weight: .bold))
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .tracking(-0.5)
                 Text("二人で続けて、二人で変わる。")
@@ -140,7 +140,7 @@ struct InviteCodeSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle("招待コード")
+            .japaneseNavigationTitle("招待コード")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

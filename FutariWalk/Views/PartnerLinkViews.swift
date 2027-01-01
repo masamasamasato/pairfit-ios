@@ -42,7 +42,7 @@ struct PartnerLinkSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle(InviteConst.partnerTitle)
+            .japaneseNavigationTitle(InviteConst.partnerTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -147,7 +147,7 @@ struct InviteIssueView: View {
         VStack(alignment: .leading, spacing: DS.Space.lg) {
             if let code = model.inviteCode {
                 Text(code)
-                    .font(.system(size: InviteConst.codeFontSize, weight: .bold))
+                    .font(.japanese(size: InviteConst.codeFontSize, weight: .bold))
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .monospaced()
                     .accessibilityIdentifier("label_invite_code")
@@ -192,7 +192,7 @@ struct InviteIssueView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .accessibilityIdentifier("button_invite_reissue")
             } else {
-                ProgressView()
+                PairFitLoadingView(size: .medium)
                     .accessibilityIdentifier("progress_invite_issue")
             }
 
@@ -202,7 +202,7 @@ struct InviteIssueView: View {
         .padding(.vertical, DS.Space.lg)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .dsScreenCanvas()
-        .navigationTitle(InviteConst.inviteTitle)
+        .japaneseNavigationTitle(InviteConst.inviteTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await model.issueInvite()

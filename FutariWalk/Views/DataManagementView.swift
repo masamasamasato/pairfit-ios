@@ -108,7 +108,7 @@ struct DataManagementView: View {
             }
             .disabled(model.accountDeleteInFlight)
             .dsScreenCanvas()
-            .navigationTitle("データ管理")
+            .japaneseNavigationTitle("データ管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -233,7 +233,7 @@ struct ImageColorPicker: View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             HStack(spacing: DS.Space.sm) {
                 Image(systemName: "paintpalette")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.japanese(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 28, height: 28)
                     .background(selected.color)
@@ -287,7 +287,7 @@ struct ImageColorPicker: View {
                 .frame(width: 28, height: 28)
             if isSelected {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.japanese(size: 11, weight: .bold))
                     .foregroundStyle(.white)
             }
         }
@@ -326,7 +326,7 @@ struct GenderEditSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle("性別")
+            .japaneseNavigationTitle("性別")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

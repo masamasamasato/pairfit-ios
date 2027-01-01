@@ -41,7 +41,7 @@ struct DisplayNameEditSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle("ユーザー名")
+            .japaneseNavigationTitle("ユーザー名")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -72,7 +72,7 @@ struct ProfileView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
                 .clipped()
             }
-            .navigationTitle("プロフィール")
+            .japaneseNavigationTitle("プロフィール")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.avatarSurface, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
