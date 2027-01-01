@@ -11,6 +11,9 @@
 		C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */; };
 		C0A1525A00000000000008 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000007 /* InfoPlist.strings */; };
 		C0A1525A00000000000009 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A0000000000000A /* Localizable.strings */; };
+		C0AD525A00000000000002 /* LoadingConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000001 /* LoadingConst.swift */; };
+		C0AD525A00000000000004 /* PairFitLoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000003 /* PairFitLoadingView.swift */; };
+		C0AD525A00000000000006 /* LoadingIndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AD525A00000000000005 /* LoadingIndicatorTests.swift */; };
 		C0DE525A00000000000002 /* LegalDocumentConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000001 /* LegalDocumentConst.swift */; };
 		C0DE525A00000000000004 /* LegalDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000003 /* LegalDocument.swift */; };
 		C0DE525A00000000000006 /* LegalDocumentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000005 /* LegalDocumentView.swift */; };
@@ -379,6 +382,9 @@
 		C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseLocalizationTests.swift; sourceTree = "<group>"; };
 		C0A1525A00000000000005 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C0A1525A00000000000006 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C0AD525A00000000000001 /* LoadingConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingConst.swift; sourceTree = "<group>"; };
+		C0AD525A00000000000003 /* PairFitLoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairFitLoadingView.swift; sourceTree = "<group>"; };
+		C0AD525A00000000000005 /* LoadingIndicatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingIndicatorTests.swift; sourceTree = "<group>"; };
 		C0DE525A00000000000001 /* LegalDocumentConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentConst.swift; sourceTree = "<group>"; };
 		C0DE525A00000000000003 /* LegalDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocument.swift; sourceTree = "<group>"; };
 		C0DE525A00000000000005 /* LegalDocumentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentView.swift; sourceTree = "<group>"; };
@@ -840,6 +846,7 @@
 				D15A1A7E0C0FFEE000000002 /* DisplayNameTests.swift */,
 				D15A1A7E0C0FFEE000000005 /* BodyStageConsistencyTests.swift */,
 				B1EAD7A60000000000000009 /* LeadTagTests.swift */,
+				C0AD525A00000000000005 /* LoadingIndicatorTests.swift */,
 				C0FFEE525A00000000000003 /* SplashMarkTests.swift */,
 				C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */,
 				0691456A73C5B4A72436F805 /* ResidenceAreaTests.swift */,
@@ -874,6 +881,7 @@
 				C0DE525A00000000000001 /* LegalDocumentConst.swift */,
 				C0DE525A00000000000003 /* LegalDocument.swift */,
 				B1EAD7A60000000000000003 /* LeadTagModel.swift */,
+				C0AD525A00000000000001 /* LoadingConst.swift */,
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
 			);
 			path = Models;
@@ -1235,6 +1243,7 @@
 				3FAC7721DCC93189BF8D57CE /* ResidenceAreaMapPickerSheet.swift */,
 				B73D0D8C62343DEC15AA8063 /* RootTabView.swift */,
 				A4E4585FB20CB778B2254699 /* SplashView.swift */,
+				C0AD525A00000000000003 /* PairFitLoadingView.swift */,
 				07BC3F3102C8C9C0294E4551 /* SpotDetailSheet.swift */,
 				3E6D6A6B814B1792CA437E90 /* SpotMapPin.swift */,
 				64B27A14C978127ED1EB1AB2 /* SpotPhotoView.swift */,
@@ -1684,6 +1693,8 @@
 				E98419B1F67F793E79EBDB20 /* WalkTrackingService.swift in Sources */,
 				B27219C8E47842557DADEE27 /* WelcomeView.swift in Sources */,
 				C0A1525A00000000000002 /* JapaneseGlyphFont.swift in Sources */,
+				C0AD525A00000000000002 /* LoadingConst.swift in Sources */,
+				C0AD525A00000000000004 /* PairFitLoadingView.swift in Sources */,
 				C0DE525A00000000000002 /* LegalDocumentConst.swift in Sources */,
 				C0DE525A00000000000004 /* LegalDocument.swift in Sources */,
 				C0DE525A00000000000006 /* LegalDocumentView.swift in Sources */,
@@ -1722,6 +1733,7 @@
 				698B6F5F41ADDE39FE75950D /* WalkHistoryTests.swift in Sources */,
 				8C413A67B0A3F28712B3F174 /* WalkSessionTests.swift in Sources */,
 				C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */,
+				C0AD525A00000000000006 /* LoadingIndicatorTests.swift in Sources */,
 				C0DE525A00000000000008 /* LegalDocumentTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

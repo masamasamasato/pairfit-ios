@@ -192,8 +192,7 @@ struct ResidenceAreaMapPickerSheet: View {
                     .accessibilityIdentifier("label_residence_draft")
                 Spacer()
                 if isResolving {
-                    ProgressView()
-                        .controlSize(.small)
+                    PairFitLoadingView(size: .small)
                 }
             }
         }
