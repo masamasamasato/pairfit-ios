@@ -1502,7 +1502,7 @@ components:
       - partner
       - tie
       description: リードしている側
-    WeeklyResult:
+    HomeWeeklyResult:
       type: string
       nullable: true
       enum:
@@ -1565,7 +1565,7 @@ components:
                   type: number
         weekly_result:
           allOf:
-          - $ref: '#/components/schemas/WeeklyResult'
+          - $ref: '#/components/schemas/HomeWeeklyResult'
           description: last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で締めの前も null。
         weight_series:
           type: array

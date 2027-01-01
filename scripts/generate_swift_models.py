@@ -127,6 +127,8 @@ class Generator:
         lines = doc_lines(schema.get("description"), indent)
         lines.append(f"{indent}public enum {ident(name)}: String, Codable, Sendable, CaseIterable {{")
         for value in schema["enum"]:
+            if value is None:
+                continue
             case = self.case_name(value)
             lines.append(f"{indent}    case {ident(case)} = {swift_string(str(value))}")
         lines.append(f"{indent}}}")
