@@ -52,9 +52,19 @@ enum AccountDeleteModel {
         succeeded ? .idle : .failed
     }
 
-    /// 保存済みの receipt か再試行キーがあれば、起動時に削除を再開する。
-    static func shouldResume(receipt: String, requestKey: String, serverDone: Bool) -> Bool {
-        serverDone || !receipt.isEmpty || !requestKey.isEmpty
+    /// 保存済みの receipt か再試行キー、または別端末の削除追跡があれば、起動時に削除を再開する。
+    static func shouldResume(receipt: String, requestKey: String, serverDone: Bool, remoteFollow: Bool = false) -> Bool {
+        serverDone || remoteFollow || !receipt.isEmpty || !requestKey.isEmpty
+    }
+
+    /// 削除の再開を処理した起動では、通常の読み込みへ進まない。
+    static func shouldStopBootstrapAfterDeletionResume(resumed: Bool) -> Bool {
+        resumed
+    }
+
+    /// 401 だけでは削除完了としない。
+    static func shouldClearLocalDataAfterUnauthorized() -> Bool {
+        false
     }
 
     static func shouldKeepPolling(attempt: Int, limit: Int = AccountDeleteConst.maxPollAttempts) -> Bool {

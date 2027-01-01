@@ -18,6 +18,7 @@ enum AccountDeleteConst {
     static let receiptDefaultsKey = "pairfit.accountDeletion.receipt"
     static let requestKeyDefaultsKey = "pairfit.accountDeletion.requestKey"
     static let serverDoneDefaultsKey = "pairfit.accountDeletion.serverDone"
+    static let remoteFollowDefaultsKey = "pairfit.accountDeletion.remoteFollow"
     static let pollIntervalNanoseconds: UInt64 = 2_000_000_000
     static let maxPollAttempts = 45
     static let maxAcceptAttempts = 3

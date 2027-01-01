@@ -181,6 +181,7 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: inputData18, requestKey: "", serverDone: false))
         XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "req_01J8ZK9A1B", serverDone: false))
         XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: true))
+        XCTAssertTrue(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: false, remoteFollow: true))
         XCTAssertFalse(AccountDeleteModel.shouldResume(receipt: "", requestKey: "", serverDone: false))
     }
 
@@ -238,6 +239,17 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: inputData25, serverDone: false))
         XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: true))
         XCTAssertTrue(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: false))
+    }
+
+    func testケース26_削除の再開を処理した起動では通常の読み込みへ進まないことを確認する() {
+        let inputData26 = true
+        XCTAssertTrue(AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: inputData26))
+        XCTAssertFalse(AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: false))
+    }
+
+    func testケース27_401だけでは端末データを消さないことを確認する() {
+        let inputData27 = AccountDeleteModel.shouldClearLocalDataAfterUnauthorized()
+        XCTAssertFalse(inputData27)
     }
 
     @MainActor

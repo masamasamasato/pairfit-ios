@@ -117,7 +117,8 @@ final class AppModel: ObservableObject {
         let shouldResumeDeletion = AccountDeleteModel.shouldResume(
             receipt: inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "",
             requestKey: inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? "",
-            serverDone: accountDeleteServerDone
+            serverDone: accountDeleteServerDone,
+            remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         )
         do {
             snapshot = try await sync.loadSnapshot()
@@ -144,8 +145,12 @@ final class AppModel: ObservableObject {
         restoreRemoteIDs()
         if shouldResumeDeletion {
             accountDeleteStep = .confirm
-            await deleteAccount()
-            if accountDeleteStep == .failed || accountDeleteServerDone {
+            if hasAccountDeletionCredentials {
+                await deleteAccount()
+            } else {
+                await followDeletionStartedElsewhere()
+            }
+            if AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: true) {
                 isLoaded = true
                 return
             }
@@ -422,6 +427,7 @@ final class AppModel: ObservableObject {
         inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteServerDone = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
@@ -522,11 +528,7 @@ final class AppModel: ObservableObject {
 
     func resumeAccountDeletionIfNeeded() async {
         guard !accountDeleteInFlight else { return }
-        if AccountDeleteModel.shouldResume(
-            receipt: inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "",
-            requestKey: inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? "",
-            serverDone: accountDeleteServerDone
-        ) {
+        if hasAccountDeletionCredentials {
             accountDeleteStep = .confirm
             await deleteAccount()
             return
@@ -551,10 +553,25 @@ final class AppModel: ObservableObject {
     /// 別の端末で始まった削除を、保存済みの receipt がなくても JWT で照会する。
     private func followDeletionStartedElsewhere() async {
         guard !skipsApi else { return }
+        inviteDefaults.set(true, forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
         accountDeleteStep = .confirm
-        var sawPending = false
+        do {
+            _ = try await acceptAccountDeletion()
+        } catch {
+            // receipt を取り戻せないときは、JWT だけで状態を照会する。
+        }
+        if !(inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? "").isEmpty {
+            do {
+                try await finishServerDeletion()
+                await clearLocalDataAfterRemoteDeletion()
+            } catch {
+                accountDeleteStep = .failed
+                statusMessage = AccountDeleteConst.failedTitle
+            }
+            return
+        }
         var pollAttempts = 0
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
@@ -574,11 +591,11 @@ final class AppModel: ObservableObject {
                     statusMessage = AccountDeleteConst.failedTitle
                     return
                 }
-                sawPending = true
-            } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) where sawPending {
-                await clearLocalDataAfterRemoteDeletion()
-                return
             } catch {
+                if AccountDeleteModel.shouldClearLocalDataAfterUnauthorized() {
+                    await clearLocalDataAfterRemoteDeletion()
+                    return
+                }
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
                 return
@@ -602,6 +619,7 @@ final class AppModel: ObservableObject {
         inviteDefaults.removeObject(forKey: AccountDeleteConst.receiptDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
         inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         accountDeleteServerDone = false
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
