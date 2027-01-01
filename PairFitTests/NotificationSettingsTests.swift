@@ -415,6 +415,12 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(result, .permissionRequestFailed)
         XCTAssertNotEqual(result, .permissionDenied)
     }
+
+    func testケース20_通知モードを選択値に使えることを確認する() {
+        let inputData20: Set<NotificationMode> = [.off, .daily, .weekly]
+        XCTAssertEqual(inputData20.count, 3)
+        XCTAssertTrue(inputData20.contains(.weekly))
+    }
 }
 
 private enum NotificationTestError: Error {

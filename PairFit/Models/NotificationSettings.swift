@@ -1,6 +1,6 @@
 import Foundation
 
-enum NotificationMode: String, Codable, Equatable {
+enum NotificationMode: String, Codable, Hashable {
     case off
     case daily
     case weekly
