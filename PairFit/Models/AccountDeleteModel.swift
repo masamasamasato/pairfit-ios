@@ -170,7 +170,7 @@ enum AccountDeleteModel {
     static func shouldRestoreDeletedRecord(
         generationMatches: Bool,
         serverDone: Bool,
-        resetClearedRecords: Bool = false
+        resetClearedRecords: Bool = true
     ) -> Bool {
         !serverDone && (generationMatches || !resetClearedRecords)
     }

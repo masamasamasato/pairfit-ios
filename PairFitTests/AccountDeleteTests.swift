@@ -250,6 +250,16 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: inputData25, serverDone: false))
         XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: true))
         XCTAssertTrue(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: false))
+        XCTAssertTrue(AccountDeleteModel.shouldRestoreDeletedRecord(
+            generationMatches: false,
+            serverDone: false,
+            resetClearedRecords: false
+        ))
+        XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(
+            generationMatches: false,
+            serverDone: false,
+            resetClearedRecords: true
+        ))
     }
 
     func testケース26_削除の再開を処理した起動では通常の読み込みへ進まないことを確認する() {
