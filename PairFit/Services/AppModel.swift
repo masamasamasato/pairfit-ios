@@ -976,7 +976,7 @@ final class AppModel: ObservableObject {
         pendingDeletionSpotRestores = []
     }
 
-    private struct StaleAccountDeletion: Error {}
+    private struct StaleAccountDeletion: Swift.Error {}
 
     private func abandonIfStaleDeletion(_ startedGeneration: Int) throws {
         if shouldSkipStaleAccountDeletionClear(startedGeneration) {
