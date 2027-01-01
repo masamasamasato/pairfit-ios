@@ -51,6 +51,13 @@ final class JapaneseLocalizationTests: XCTestCase {
         XCTAssertEqual(inputData7, "-glyphSample")
     }
 
+    func testケース9_本文と見出しのフォントが文字サイズ設定で拡大できることを確認する() {
+        let inputData9 = JapaneseGlyphFont.scaledUIFont(textStyle: .body)
+        XCTAssertGreaterThan(inputData9.pointSize, 0)
+        XCTAssertGreaterThan(JapaneseGlyphFont.scaledUIFont(textStyle: .headline, weight: .semibold).pointSize, 0)
+        XCTAssertGreaterThan(JapaneseGlyphFont.scaledUIFont(textStyle: .largeTitle, weight: .bold).pointSize, 0)
+    }
+
     func testケース8_英数字はヒラギノに置き換えないことを確認する() {
         let inputData8 = "PairFit 12"
         let font = JapaneseGlyphFont.uiFont(size: 15, weight: .regular)

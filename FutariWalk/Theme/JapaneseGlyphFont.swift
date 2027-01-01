@@ -26,6 +26,20 @@ enum JapaneseGlyphFont {
         return UIFont(descriptor: descriptor, size: size)
     }
 
+    /// 文字サイズ設定に合わせて、日本語の字形を保ったまま拡大する。
+    static func scaledUIFont(
+        textStyle: UIFont.TextStyle,
+        weight: UIFont.Weight = .regular,
+        design: UIFontDescriptor.SystemDesign = .default
+    ) -> UIFont {
+        let baseSize = UIFont.preferredFont(
+            forTextStyle: textStyle,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+        ).pointSize
+        let base = uiFont(size: baseSize, weight: weight, design: design)
+        return UIFontMetrics(forTextStyle: textStyle).scaledFont(for: base)
+    }
+
     /// その文字を実際に描くフォント名。漢字ならヒラギノになる。
     static func postScriptName(drawing text: String, font: UIFont) -> String {
         let drawn = CTFontCreateForString(font as CTFont, text as CFString, CFRange(location: 0, length: text.utf16.count))
@@ -34,8 +48,8 @@ enum JapaneseGlyphFont {
 
     static func applyChrome() {
         let tab = uiFont(size: 10, weight: .medium)
-        let title = uiFont(size: 17, weight: .semibold)
-        let large = uiFont(size: 34, weight: .bold)
+        let title = scaledUIFont(textStyle: .headline, weight: .semibold)
+        let large = scaledUIFont(textStyle: .largeTitle, weight: .bold)
         let tabAttributes = chromeAttributes(font: tab)
         let navTitleAttributes = chromeAttributes(font: title)
         let largeAttributes = chromeAttributes(font: large)
