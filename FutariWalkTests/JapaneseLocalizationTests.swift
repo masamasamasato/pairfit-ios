@@ -45,4 +45,9 @@ final class JapaneseLocalizationTests: XCTestCase {
         XCTAssertNotNil(inputData6)
         XCTAssertNotNil(UIFont(name: "HiraginoSans-W6", size: 12))
     }
+
+    func testケース7_字形確認の起動引数名を確認する() {
+        let inputData7 = JapaneseGlyphFont.sampleArgument
+        XCTAssertEqual(inputData7, "-glyphSample")
+    }
 }

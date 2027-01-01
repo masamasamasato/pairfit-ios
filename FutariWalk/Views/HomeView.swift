@@ -149,6 +149,7 @@ struct HomeView: View {
                 let scrollViewport = geo.frame(in: .global)
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Space.sm) {
+                        JapaneseGlyphSampleStrip()
                         pairAvatars(side: avatarSide, viewport: scrollViewport)
                         battleFocusCard
                         if showsJourneyCard {
