@@ -147,4 +147,233 @@ final class WeeklyResultTests: XCTestCase {
             previousPartnerKm: 11.4
         ))
     }
+
+    @MainActor
+    func testケース17_勝敗なしの応答では表示せず表示済みにもしないことを確認する() async throws {
+        let suite = "weekly-none-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData17 = try Self.makeAPIModel(defaults: defaults)
+        inputData17.applyPairStatus(.paired, inviteCheckID: inputData17.invitePairCheckID)
+        WeeklyResultURLProtocol.handler = { _ in
+            (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultNone))
+        }
+        await inputData17.prepareWeeklyResult(now: Self.mondayMorning())
+        XCTAssertNil(inputData17.weeklyResultTitle)
+        XCTAssertNil(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey))
+    }
+
+    @MainActor
+    func testケース18_未確定の応答では表示せず表示済みにもしないことを確認する() async throws {
+        let suite = "weekly-null-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData18 = try Self.makeAPIModel(defaults: defaults)
+        inputData18.applyPairStatus(.paired, inviteCheckID: inputData18.invitePairCheckID)
+        WeeklyResultURLProtocol.handler = { _ in
+            (200, Self.summaryJSON(weeklyResult: nil))
+        }
+        await inputData18.prepareWeeklyResult(now: Self.mondayMorning())
+        XCTAssertNil(inputData18.weeklyResultTitle)
+        XCTAssertNil(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey))
+    }
+
+    @MainActor
+    func testケース19_勝ちの応答では表示してその週を表示済みにすることを確認する() async throws {
+        let suite = "weekly-win-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData19 = try Self.makeAPIModel(defaults: defaults)
+        inputData19.applyPairStatus(.paired, inviteCheckID: inputData19.invitePairCheckID)
+        let now = Self.mondayMorning()
+        WeeklyResultURLProtocol.handler = { _ in
+            (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+        }
+        await inputData19.prepareWeeklyResult(now: now)
+        XCTAssertEqual(inputData19.weeklyResultTitle, WeeklyResultConst.winTitle)
+        XCTAssertEqual(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey), WeeklyResult.weekKey(now: now))
+    }
+
+    @MainActor
+    func testケース20_取得中にペアでなくなったとき表示せず表示済みにもしないことを確認する() async throws {
+        let suite = "weekly-unlink-fetch-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData20 = try Self.makeAPIModel(defaults: defaults)
+        inputData20.applyPairStatus(.paired, inviteCheckID: inputData20.invitePairCheckID)
+        let hold = WeeklyResultResponseHold()
+        WeeklyResultURLProtocol.handler = { _ in
+            hold.waitUntilOpen()
+            return (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+        }
+        async let prepared: Void = inputData20.prepareWeeklyResult(now: Self.mondayMorning())
+        for _ in 0..<50 where WeeklyResultURLProtocol.records.isEmpty {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData20.applyPairStatus(.none, inviteCheckID: inputData20.invitePairCheckID)
+        hold.open()
+        await prepared
+        XCTAssertNil(inputData20.weeklyResultTitle)
+        XCTAssertNil(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey))
+    }
+
+    @MainActor
+    func testケース21_取得中に週が変わったとき表示せず表示済みにもしないことを確認する() async throws {
+        let suite = "weekly-boundary-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData21 = try Self.makeAPIModel(defaults: defaults)
+        inputData21.applyPairStatus(.paired, inviteCheckID: inputData21.invitePairCheckID)
+        let hold = WeeklyResultResponseHold()
+        WeeklyResultURLProtocol.handler = { _ in
+            hold.waitUntilOpen()
+            return (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+        }
+        async let prepared: Void = inputData21.prepareWeeklyResult(now: Self.sundayNight())
+        for _ in 0..<50 where WeeklyResultURLProtocol.records.isEmpty {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        hold.open()
+        await prepared
+        XCTAssertNil(inputData21.weeklyResultTitle)
+        XCTAssertNil(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey))
+    }
+
+    @MainActor
+    func testケース22_並行取得のあと表示済みなら重ねて出さないことを確認する() async throws {
+        let suite = "weekly-concurrent-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData22 = try Self.makeAPIModel(defaults: defaults)
+        inputData22.applyPairStatus(.paired, inviteCheckID: inputData22.invitePairCheckID)
+        let hold = WeeklyResultResponseHold()
+        WeeklyResultURLProtocol.handler = { _ in
+            hold.waitUntilOpen()
+            return (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+        }
+        let now = Self.mondayMorning()
+        async let first: Void = inputData22.prepareWeeklyResult(now: now)
+        async let second: Void = inputData22.prepareWeeklyResult(now: now)
+        for _ in 0..<50 where WeeklyResultURLProtocol.records.count < 2 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        hold.open()
+        await first
+        await second
+        XCTAssertEqual(inputData22.weeklyResultTitle, WeeklyResultConst.winTitle)
+        XCTAssertEqual(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey), WeeklyResult.weekKey(now: now))
+        await inputData22.prepareWeeklyResult(now: now)
+        XCTAssertEqual(WeeklyResultURLProtocol.records.count, 2)
+    }
+
+    @MainActor
+    private static func makeAPIModel(defaults: UserDefaults) throws -> AppModel {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("weekly-api-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        WeeklyResultURLProtocol.reset()
+        let model = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [WeeklyResultURLProtocol.self]
+        model.forcesApiForTests = true
+        model.replaceAPIForTests(
+            PairFitClient(session: URLSession(configuration: configuration), env: .localMock)
+        )
+        return model
+    }
+
+    private static func mondayMorning() -> Date {
+        WeeklyResult.mondayCalendar().date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 9))!
+    }
+
+    private static func sundayNight() -> Date {
+        WeeklyResult.mondayCalendar().date(
+            from: DateComponents(year: 2027, month: 1, day: 3, hour: 23, minute: 59, second: 59)
+        )!
+    }
+
+    private static func summaryJSON(weeklyResult: String?) -> String {
+        let resultField: String
+        if let weeklyResult {
+            resultField = "\"\(weeklyResult)\""
+        } else {
+            resultField = "null"
+        }
+        return """
+        {"period":"last_week","me":{"user_id":"usr_01J8ZK3M9Q","body_stage":2,"distance_km":10.1},"partner":{"user_id":"usr_01J8ZK4P7B","body_stage":7,"distance_km":11.4},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":"me","diff_km":1.3}},"weekly_result":\(resultField),"weight_series":[],"distance_series":[]}
+        """
+    }
+}
+
+private final class WeeklyResultResponseHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened = false
+
+    func waitUntilOpen() {
+        while true {
+            lock.lock()
+            let done = opened
+            lock.unlock()
+            if done { return }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+    }
+
+    func open() {
+        lock.lock()
+        opened = true
+        lock.unlock()
+    }
+}
+
+private final class WeeklyResultURLProtocol: URLProtocol {
+    private static var storedRecords: [String] = []
+    static var records: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedRecords
+    }
+    static var handler: ((URLRequest) -> (Int, String))?
+    private static let lock = NSLock()
+    private static let queue = DispatchQueue(label: "weekly-result-url", attributes: .concurrent)
+
+    static func reset() {
+        lock.lock()
+        storedRecords = []
+        handler = nil
+        lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        Self.lock.lock()
+        Self.storedRecords.append(request.url?.path ?? "")
+        let handler = Self.handler
+        Self.lock.unlock()
+        Self.queue.async { [weak self] in
+            guard let self else { return }
+            let result = handler?(self.request) ?? (500, #"{"code":"UNHANDLED","message":"未処理"}"#)
+            let response = HTTPURLResponse(
+                url: self.request.url ?? URL(string: "http://localhost")!,
+                statusCode: result.0,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: Data(result.1.utf8))
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    override func stopLoading() {}
 }
