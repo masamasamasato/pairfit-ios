@@ -18,9 +18,6 @@ enum JapaneseGlyphFont {
         weight: UIFont.Weight = .regular,
         design: UIFontDescriptor.SystemDesign = .default
     ) -> UIFont {
-        if design == .default, let hiragino = hiraginoFont(size: size, weight: weight) {
-            return hiragino
-        }
         let base = systemFont(size: size, weight: weight, design: design)
         guard let hiragino = hiraginoFont(size: size, weight: weight) else { return base }
         let descriptor = base.fontDescriptor.addingAttributes([

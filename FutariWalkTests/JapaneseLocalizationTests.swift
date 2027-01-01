@@ -50,4 +50,12 @@ final class JapaneseLocalizationTests: XCTestCase {
         let inputData7 = JapaneseGlyphFont.sampleArgument
         XCTAssertEqual(inputData7, "-glyphSample")
     }
+
+    func testケース8_英数字はヒラギノに置き換えないことを確認する() {
+        let inputData8 = "PairFit 12"
+        let font = JapaneseGlyphFont.uiFont(size: 15, weight: .regular)
+        let drawn = JapaneseGlyphFont.postScriptName(drawing: inputData8, font: font)
+        XCTAssertFalse(drawn.contains("Hiragino"), drawn)
+        XCTAssertFalse(drawn.contains("PingFang"), drawn)
+    }
 }
