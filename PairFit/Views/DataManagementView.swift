@@ -152,7 +152,7 @@ struct DataManagementView: View {
             } message: {
                 Text(HealthDistanceConst.manualHint)
             }
-            .sheet(item: $editor) { item in }
+            .sheet(item: $editor) { item in
                 switch item {
                 case .displayName:
                     DisplayNameEditSheet(initialName: model.snapshot.profile.displayName) { name in
