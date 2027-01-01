@@ -273,6 +273,11 @@ final class PairFitClient {
            error.code == ApiConst.appleAuthorizationCodeRequired {
             throw ApiFault.appleAuthorizationCodeRequired
         }
+        if http.statusCode == ApiConst.unauthorizedStatus,
+           let error = try? JSONDecoder().decode(PairFitAPI.Error.self, from: data),
+           error.code == ApiConst.accountDeletedCode {
+            throw ApiFault.accountDeleted
+        }
         guard http.statusCode == status else { throw ApiFault.badStatus(http.statusCode) }
     }
 }

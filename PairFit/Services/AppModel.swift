@@ -175,6 +175,11 @@ final class AppModel: ObservableObject {
                !AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(
                 step: accountDeleteStep,
                 hasCredentials: hasAccountDeletionCredentials
+               ),
+               !AccountDeleteModel.shouldContinueBootstrapAfterPendingTimeout(
+                isLaunchResume: true,
+                step: accountDeleteStep,
+                statusMessage: statusMessage
                ) {
                 isLoaded = true
                 return
@@ -464,6 +469,9 @@ final class AppModel: ObservableObject {
                 accountDeleteStep = .confirm
                 statusMessage = AccountDeleteConst.deletingMessage
                 return
+            } catch ApiFault.accountDeleted {
+                await clearLocalDataAfterAccountDeleted()
+                return
             } catch ApiFault.appleAuthorizationCodeRequired {
                 if !AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(
                     isLaunchResume: bootstrapInFlight,
@@ -545,6 +553,8 @@ final class AppModel: ObservableObject {
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
                 receipt = try await reacceptAccountDeletion(attempts: &acceptAttempts)
                 continue
+            } catch ApiFault.accountDeleted {
+                return
             }
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                 return
@@ -692,6 +702,14 @@ final class AppModel: ObservableObject {
 
     /// 削除の再開が終わっていない起動では、ホームへ進まず再試行を出す。
     func noteDeletionResumeLaunchState() {
+        if AccountDeleteModel.shouldContinueBootstrapAfterPendingTimeout(
+            isLaunchResume: bootstrapInFlight,
+            step: accountDeleteStep,
+            statusMessage: statusMessage
+        ) {
+            deletionResumeBlocked = false
+            return
+        }
         if AccountDeleteModel.shouldBlockLaunchUntilDeletionFinishes(step: accountDeleteStep) {
             deletionResumeBlocked = true
             if statusMessage == nil || statusMessage?.isEmpty == true {
@@ -727,6 +745,9 @@ final class AppModel: ObservableObject {
         accountDeleteStep = .confirm
         do {
             _ = try await acceptAccountDeletion()
+        } catch ApiFault.accountDeleted {
+            await clearLocalDataAfterAccountDeleted()
+            return
         } catch ApiFault.appleAuthorizationCodeRequired {
             if !AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(
                 isLaunchResume: bootstrapInFlight,
@@ -747,6 +768,8 @@ final class AppModel: ObservableObject {
             } catch ApiFault.deletionStillPending {
                 accountDeleteStep = .confirm
                 statusMessage = AccountDeleteConst.deletingMessage
+            } catch ApiFault.accountDeleted {
+                await clearLocalDataAfterAccountDeleted()
             } catch {
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
@@ -779,14 +802,10 @@ final class AppModel: ObservableObject {
                     statusMessage = AccountDeleteConst.failedTitle
                     return
                 }
+            } catch ApiFault.accountDeleted {
+                await clearLocalDataAfterAccountDeleted()
+                return
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
-                if AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(
-                    remoteFollow: true,
-                    sawDeletionJob: sawDeletionJob
-                ) {
-                    await clearLocalDataAfterRemoteDeletion()
-                    return
-                }
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
                 return
@@ -803,6 +822,12 @@ final class AppModel: ObservableObject {
         }
         accountDeleteStep = .confirm
         statusMessage = AccountDeleteConst.deletingMessage
+    }
+
+    /// 削除済みアカウントの応答では、端末データを消す。
+    func clearLocalDataAfterAccountDeleted() async {
+        guard AccountDeleteModel.shouldClearLocalDataAfterAccountDeleted() else { return }
+        await clearLocalDataAfterRemoteDeletion()
     }
 
     private func clearLocalDataAfterRemoteDeletion() async {
@@ -838,13 +863,9 @@ final class AppModel: ObservableObject {
             let job: AccountDeletionJob
             do {
                 job = try await api.getAccountDeletion(receipt: "")
+            } catch ApiFault.accountDeleted {
+                return nil
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
-                if AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(
-                    remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey),
-                    sawDeletionJob: sawDeletionJob
-                ) {
-                    return nil
-                }
                 throw ApiFault.badStatus(ApiConst.unauthorizedStatus)
             }
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {

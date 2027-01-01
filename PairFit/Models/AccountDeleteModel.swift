@@ -82,9 +82,18 @@ enum AccountDeleteModel {
         false
     }
 
-    /// 別端末の削除ジョブを一度確認したあと、JWT の状態照会が 401 なら端末データを消す。
-    static func shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: Bool, sawDeletionJob: Bool) -> Bool {
-        remoteFollow && sawDeletionJob
+    /// 401 `ACCOUNT_DELETED` のときだけ、削除済みとして端末データを消す。
+    static func shouldClearLocalDataAfterAccountDeleted() -> Bool {
+        true
+    }
+
+    /// 起動時の再開が pending のまま時間切れになったら、削除中と出してホームへ進める。
+    static func shouldContinueBootstrapAfterPendingTimeout(
+        isLaunchResume: Bool,
+        step: AccountDeleteStep,
+        statusMessage: String?
+    ) -> Bool {
+        isLaunchResume && step == .confirm && statusMessage == AccountDeleteConst.deletingMessage
     }
 
     /// 照会が上限に達しても pending なら、失敗にせず次回の起動で照会を続ける。
