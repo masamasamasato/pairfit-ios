@@ -503,27 +503,7 @@ final class AppModel: ObservableObject {
             statusMessage = AccountDeleteConst.failedTitle
             return
         }
-        accountDeleteServerDone = true
-        inviteDefaults.set(true, forKey: AccountDeleteConst.serverDoneDefaultsKey)
-        invalidateAccountWork()
-        let cleared = await clearAccountLocalData()
-        guard cleared else {
-            accountDeleteStep = .failed
-            statusMessage = AccountDeleteConst.failedTitle
-            return
-        }
-        guard AccountDeleteCredentialStore.clear() else {
-            accountDeleteStep = .failed
-            statusMessage = AccountDeleteConst.failedTitle
-            deletionResumeBlocked = true
-            return
-        }
-        inviteDefaults.removeObject(forKey: AccountDeleteConst.serverDoneDefaultsKey)
-        inviteDefaults.removeObject(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
-        inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
-        accountDeleteServerDone = false
-        deletionResumeBlocked = false
-        accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
+        await clearLocalDataAfterRemoteDeletion()
     }
 
     /// 202 で受け付けたあと、GET /v1/account/deletion が completed を返すまで待つ。

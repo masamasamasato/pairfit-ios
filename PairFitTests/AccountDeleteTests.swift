@@ -960,13 +960,31 @@ final class AccountDeleteTests: XCTestCase {
         let folder = inputData62.photoStoreDirectoryForTests
         try FileManager.default.removeItem(at: folder)
         inputData62.noteRemoteWriteFailure(ApiFault.accountDeleted)
-        for _ in 0..<50 where inputData62.accountDeleteStep != .failed {
+        for _ in 0..<50 where inputData62.accountDeleteStep != .failed || !inputData62.deletionResumeBlocked {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertTrue(inputData62.snapshot.hasCompletedOnboarding)
         XCTAssertEqual(inputData62.accountDeleteStep, .failed)
         XCTAssertTrue(inputData62.deletionResumeBlocked)
         XCTAssertTrue(inputData62.accountDeleteServerDone)
+    }
+
+    @MainActor
+    func testケース63_保存時の消去中に削除を再開しても再登録後のデータを消さないことを確認する() async throws {
+        let inputData63 = try Self.makeAPIModel()
+        inputData63.snapshot.hasCompletedOnboarding = true
+        await inputData63.persist()
+        inputData63.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        await inputData63.deleteAccount(apiSucceeded: true)
+        for _ in 0..<50 where inputData63.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData63.snapshot.hasCompletedOnboarding)
+        inputData63.snapshot.hasCompletedOnboarding = true
+        await inputData63.persist()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(inputData63.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData63.accountDeleteStep, .idle)
     }
 
     @MainActor
