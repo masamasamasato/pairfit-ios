@@ -131,7 +131,7 @@ final class AppModel: ObservableObject {
                 keepsStoredSnapshot = true
                 invalidateAccountWork()
                 accountDeleteStep = .confirm
-                await deleteAccount()
+                await resumeDeletionWork()
                 noteDeletionResumeAfterLoadFailure()
                 isLoaded = true
                 return
@@ -145,11 +145,7 @@ final class AppModel: ObservableObject {
         restoreRemoteIDs()
         if shouldResumeDeletion {
             accountDeleteStep = .confirm
-            if hasAccountDeletionCredentials {
-                await deleteAccount()
-            } else {
-                await followDeletionStartedElsewhere()
-            }
+            await resumeDeletionWork()
             if AccountDeleteModel.shouldStopBootstrapAfterDeletionResume(resumed: true) {
                 isLoaded = true
                 return
@@ -528,8 +524,21 @@ final class AppModel: ObservableObject {
 
     func resumeAccountDeletionIfNeeded() async {
         guard !accountDeleteInFlight else { return }
+        accountDeleteStep = .confirm
+        await resumeDeletionWork()
+    }
+
+    /// receipt がまだない別端末の削除追跡では、再試行キーが残っていても JWT 照会へ進む。
+    private func resumeDeletionWork() async {
+        let receipt = inviteDefaults.string(forKey: AccountDeleteConst.receiptDefaultsKey) ?? ""
+        if AccountDeleteModel.shouldFollowRemoteDeletion(
+            remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey),
+            receipt: receipt
+        ) {
+            await followDeletionStartedElsewhere()
+            return
+        }
         if hasAccountDeletionCredentials {
-            accountDeleteStep = .confirm
             await deleteAccount()
             return
         }

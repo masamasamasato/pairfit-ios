@@ -252,6 +252,13 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(inputData27)
     }
 
+    func testケース28_receipt未取得の削除追跡では再試行キーがあっても照会を続けることを確認する() {
+        let inputData28 = true
+        XCTAssertTrue(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: inputData28, receipt: ""))
+        XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: true, receipt: "rcpt_01J8ZK9A1B"))
+        XCTAssertFalse(AccountDeleteModel.shouldFollowRemoteDeletion(remoteFollow: false, receipt: ""))
+    }
+
     @MainActor
     private static func makeModel() throws -> AppModel {
         let folder = FileManager.default.temporaryDirectory
