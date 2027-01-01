@@ -722,6 +722,7 @@ final class AppModel: ObservableObject {
             Task {
                 await resumeAccountDeletionIfNeeded(startedGeneration: resetGeneration)
                 deletionTrackingCount = max(0, deletionTrackingCount - 1)
+                if accountDeleteStep == .confirm || accountDeleteInFlight { return }
                 if !accountDeleteServerDone, snapshot.hasCompletedOnboarding, !isResetting {
                     restoreRecordsHiddenDuringDeletionFailure()
                 }
@@ -1309,10 +1310,12 @@ final class AppModel: ObservableObject {
         let generation = resetGeneration
         weightSyncTasks[day] = Task {
             await previous?.value
+            if self.shouldSkipStaleAccountDeletionClear(generation) { return }
             guard !Task.isCancelled else { return }
             if !self.accountDeleteServerDone, self.canContinueAfterGenerationChange(generation) {
                 await work()
             }
+            if self.shouldSkipStaleAccountDeletionClear(generation) { return }
             guard !Task.isCancelled else { return }
             let left = (self.pendingWeightDays[day] ?? 1) - 1
             if left <= 0 {
@@ -1598,6 +1601,7 @@ final class AppModel: ObservableObject {
     private func restoreRecordsHiddenDuringDeletionFailure() {
         guard snapshot.hasCompletedOnboarding else { return }
         guard deletionTrackingCount == 0 else { return }
+        guard accountDeleteStep != .confirm else { return }
         var restoredWeights: [PendingDeletionWeightRestore] = []
         for item in pendingDeletionWeightRestores {
             let currentGeneration = weightDayGeneration[item.day, default: 0]
@@ -1647,6 +1651,7 @@ final class AppModel: ObservableObject {
 
     private func shouldRestoreFailedDeletion(startedGeneration: Int) -> Bool {
         guard deletionTrackingCount == 0 else { return false }
+        if shouldSkipStaleAccountDeletionClear(startedGeneration) { return false }
         if let cleared = lastCompletedAccountDeletionGeneration, startedGeneration <= cleared {
             return false
         }

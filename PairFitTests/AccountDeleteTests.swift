@@ -1879,6 +1879,7 @@ final class AccountDeleteTests: XCTestCase {
         for _ in 0..<50 where inputData92.snapshot.hasCompletedOnboarding {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
+        try await Task.sleep(nanoseconds: 80_000_000)
         XCTAssertFalse(inputData92.snapshot.hasCompletedOnboarding)
         XCTAssertTrue(inputData92.snapshot.weightLogs.isEmpty)
         AccountDeleteCredentialStore.clear()
@@ -1964,6 +1965,85 @@ final class AccountDeleteTests: XCTestCase {
         try await Task.sleep(nanoseconds: 80_000_000)
         XCTAssertFalse(inputData94.snapshot.hasCompletedOnboarding)
         XCTAssertTrue(inputData94.snapshot.routes.isEmpty)
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
+    func testケース95_端末消去後に残った体重送信を再登録後のリセット中でも送らないことを確認する() async throws {
+        let inputData95 = try Self.makeAPIModel()
+        inputData95.snapshot.hasCompletedOnboarding = true
+        await inputData95.persist()
+        let saveHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "POST", recorded.path.hasPrefix(ApiConst.weightsPath) {
+                saveHold.waitUntilOpen()
+                return (200, "{}")
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) || recorded.path.hasSuffix(ApiConst.accountPath) {
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData95.recordWeight(61.0)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "POST" && $0.path.hasPrefix(ApiConst.weightsPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData95.recordWeight(62.0)
+        inputData95.recordWeight(63.0)
+        inputData95.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        for _ in 0..<50 where inputData95.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData95.snapshot.hasCompletedOnboarding)
+        inputData95.completeOnboarding(
+            OnboardingProfileInput(
+                displayName: "みお",
+                gender: .female,
+                imageColor: ImageColor.defaultColor(for: .female),
+                imageColorManuallySet: false,
+                heightCm: 160,
+                weightKg: 52,
+                targetWeightKg: 50,
+                residence: .unset
+            )
+        )
+        inputData95.resetAllJourneyCourses()
+        saveHold.open()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let weightPosts = AccountDeleteURLProtocol.records.filter { $0.method == "POST" && $0.path.hasPrefix(ApiConst.weightsPath) }
+        XCTAssertEqual(weightPosts.count, 1)
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
+    func testケース96_削除照会が上限まで処理中のときは隠した散歩を戻さないことを確認する() async throws {
+        let inputData96 = try Self.makeAPIModel()
+        inputData96.snapshot.hasCompletedOnboarding = true
+        let route = WalkRoute(
+            name: "朝",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2B"
+        )
+        inputData96.snapshot.routes = [route]
+        await inputData96.persist()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasPrefix(ApiConst.walksPath) {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            return (200, "{}")
+        }
+        inputData96.deleteRoute(id: route.id)
+        for _ in 0..<80 where inputData96.statusMessage != AccountDeleteConst.deletingMessage {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(inputData96.statusMessage, AccountDeleteConst.deletingMessage)
+        XCTAssertTrue(inputData96.snapshot.routes.isEmpty)
         AccountDeleteCredentialStore.clear()
     }
 
