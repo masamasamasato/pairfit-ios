@@ -27,7 +27,7 @@ struct WalkSummaryView: View {
                 .padding(.vertical, DS.Space.lg)
             }
             .dsScreenCanvas()
-            .navigationTitle("散歩の記録")
+            .japaneseNavigationTitle("散歩の記録")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: Binding(
                 get: { selectedSpotID != nil },
@@ -171,7 +171,7 @@ struct WalkSummaryView: View {
 
     private func endpointDot(color: Color, label: String) -> some View {
         Text(label)
-            .font(.system(size: 11, weight: .bold))
+            .font(.japanese(size: 11, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: 22, height: 22)
             .background(color)

@@ -38,7 +38,7 @@ struct WalkHistoryView: View {
             }
         }
         .background(DS.ColorToken.canvas.ignoresSafeArea())
-        .navigationTitle("過去の散歩")
+        .japaneseNavigationTitle("過去の散歩")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
         .task {
@@ -95,7 +95,7 @@ private struct WalkHistoryRow: View {
             ZStack {
                 DS.ColorToken.canvas
                 Image(systemName: "figure.walk")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.japanese(size: 18, weight: .semibold))
                     .foregroundStyle(DS.ColorToken.accent)
             }
             .frame(width: 56, height: 56)
@@ -134,7 +134,7 @@ struct WalkRouteDetailView: View {
             }
         }
         .dsScreenCanvas()
-        .navigationTitle(route?.name ?? "散歩")
+        .japaneseNavigationTitle(route?.name ?? "散歩")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: Binding(
             get: { selectedSpotID != nil },
@@ -217,7 +217,7 @@ struct WalkRouteDetailView: View {
                                 .foregroundStyle(DS.ColorToken.textPrimary)
                             Spacer()
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.japanese(size: 12, weight: .semibold))
                                 .foregroundStyle(DS.ColorToken.textTertiary)
                         }
                         .padding(DS.Space.md)

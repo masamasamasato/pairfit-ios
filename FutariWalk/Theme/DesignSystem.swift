@@ -72,13 +72,13 @@ enum DS {
     }
 
     enum FontToken {
-        static let displayHero = Font.system(size: 36, weight: .bold)
-        static let displayKPI = Font.system(size: 28, weight: .bold)
-        static let sectionTitle = Font.system(size: 17, weight: .semibold)
-        static let cardTitle = Font.system(size: 15, weight: .medium)
-        static let body = Font.system(size: 15, weight: .regular)
-        static let caption = Font.system(size: 12, weight: .medium)
-        static let unit = Font.system(size: 14, weight: .regular)
+        static let displayHero = Font.japanese(size: 36, weight: .bold)
+        static let displayKPI = Font.japanese(size: 28, weight: .bold)
+        static let sectionTitle = Font.japanese(size: 17, weight: .semibold)
+        static let cardTitle = Font.japanese(size: 15, weight: .medium)
+        static let body = Font.japanese(size: 15, weight: .regular)
+        static let caption = Font.japanese(size: 12, weight: .medium)
+        static let unit = Font.japanese(size: 14, weight: .regular)
     }
 
     enum Motion {
@@ -276,7 +276,7 @@ struct DSFloatingPillButton: View {
         Button(action: action) {
             HStack(spacing: DS.Space.xs) {
                 Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.japanese(size: 14, weight: .semibold))
                 Text(title)
                     .font(DS.FontToken.cardTitle)
             }

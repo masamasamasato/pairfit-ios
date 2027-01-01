@@ -66,7 +66,7 @@ struct WalkMapView: View {
                 }
             }
             .background(DS.ColorToken.canvas.ignoresSafeArea())
-            .navigationTitle("散歩")
+            .japaneseNavigationTitle("散歩")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(DS.ColorToken.canvas, for: .navigationBar)
             .sheet(isPresented: Binding(
@@ -227,7 +227,7 @@ struct WalkMapView: View {
                         .monospacedDigit()
                         .foregroundStyle(DS.ColorToken.textSecondary)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.japanese(size: 12, weight: .semibold))
                         .foregroundStyle(DS.ColorToken.textTertiary)
                 }
                 .padding(.horizontal, DS.Space.sm)
@@ -299,7 +299,7 @@ struct WalkMapView: View {
             VStack(spacing: DS.Space.lg) {
                 Spacer()
                 Text("\(remaining)")
-                    .font(.system(size: 96, weight: .bold, design: .rounded))
+                    .font(.japanese(size: 96, weight: .bold, design: .rounded))
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .monospacedDigit()
                     .accessibilityIdentifier("label_countdown_value")

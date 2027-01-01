@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C0A1525A00000000000002 /* JapaneseGlyphFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000001 /* JapaneseGlyphFont.swift */; };
+		C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */; };
+		C0A1525A00000000000008 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000005 /* InfoPlist.strings */; };
+		C0A1525A00000000000009 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0A1525A00000000000006 /* Localizable.strings */; };
 		B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000001 /* LeadTagConst.swift */; };
 		B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000003 /* LeadTagModel.swift */; };
 		B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */; };
@@ -364,6 +368,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C0A1525A00000000000001 /* JapaneseGlyphFont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseGlyphFont.swift; sourceTree = "<group>"; };
+		C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseLocalizationTests.swift; sourceTree = "<group>"; };
+		C0A1525A00000000000005 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		C0A1525A00000000000006 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B1EAD7A60000000000000001 /* LeadTagConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagConst.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000003 /* LeadTagModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagModel.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarFaceCrop.swift; sourceTree = "<group>"; };
@@ -735,6 +743,22 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		C0A1525A00000000000007 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C0A1525A00000000000005 /* InfoPlist.strings */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		C0A1525A0000000000000A /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C0A1525A00000000000006 /* Localizable.strings */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
 		07E6F238BD232CA8AFAF9E8F /* Packages */ = {
 			isa = PBXGroup;
 			children = (
@@ -792,6 +816,7 @@
 				D15A1A7E0C0FFEE000000005 /* BodyStageConsistencyTests.swift */,
 				B1EAD7A60000000000000009 /* LeadTagTests.swift */,
 				C0FFEE525A00000000000003 /* SplashMarkTests.swift */,
+				C0A1525A00000000000003 /* JapaneseLocalizationTests.swift */,
 				0691456A73C5B4A72436F805 /* ResidenceAreaTests.swift */,
 				F97C7A6E2B7682A641D3062A /* RestReviewFixTests.swift */,
 				94D72D497A150552F7835C61 /* SpotPersistenceTests.swift */,
@@ -1126,6 +1151,7 @@
 				465D3C6A8F595711B3D6F79E /* AppIdentity.swift */,
 				2214DA7B179E724B5A96EC7B /* AppTheme.swift */,
 				D1E1B9FBBD8697EC3E10371D /* DesignSystem.swift */,
+				C0A1525A00000000000001 /* JapaneseGlyphFont.swift */,
 			);
 			path = Theme;
 			sourceTree = "<group>";
@@ -1146,6 +1172,8 @@
 				05824E63E35BA5C4CB684EDC /* Assets.xcassets */,
 				C0FFEE525A00000000000005 /* LaunchScreen.storyboard */,
 				814003F791A241229E427689 /* FutariWalkApp.swift */,
+				C0A1525A00000000000007 /* InfoPlist.strings */,
+				C0A1525A0000000000000A /* Localizable.strings */,
 				48A21F458594BF9144A77997 /* API */,
 				C9B65BB10AE3DB928832E3E7 /* Avatar */,
 				307FB34B4D919EEA3FEF2365 /* Models */,
@@ -1298,6 +1326,8 @@
 			files = (
 				E02CE8C1C6419A855A31B217 /* Assets.xcassets in Resources */,
 				C0FFEE525A00000000000006 /* LaunchScreen.storyboard in Resources */,
+				C0A1525A00000000000008 /* InfoPlist.strings in Resources */,
+				C0A1525A00000000000009 /* Localizable.strings in Resources */,
 				DD08843B3F124D7205927585 /* 01_female_stage10_running.webp in Resources */,
 				8485B70C84730C4C8B4EDA66 /* 01_female_stage1_running.webp in Resources */,
 				87DB2AB939E7F130D431A383 /* 01_female_stage2_running.webp in Resources */,
@@ -1621,6 +1651,7 @@
 				F2CF86069E3C90CCC5901E83 /* WalkSummaryView.swift in Sources */,
 				E98419B1F67F793E79EBDB20 /* WalkTrackingService.swift in Sources */,
 				B27219C8E47842557DADEE27 /* WelcomeView.swift in Sources */,
+				C0A1525A00000000000002 /* JapaneseGlyphFont.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1655,6 +1686,7 @@
 				36B64CFDCA61C70C7D62B14E /* SpotPersistenceTests.swift in Sources */,
 				698B6F5F41ADDE39FE75950D /* WalkHistoryTests.swift in Sources */,
 				8C413A67B0A3F28712B3F174 /* WalkSessionTests.swift in Sources */,
+				C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

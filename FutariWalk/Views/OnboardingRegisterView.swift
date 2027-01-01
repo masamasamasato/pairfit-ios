@@ -47,7 +47,7 @@ struct OnboardingRegisterView: View {
         HStack(spacing: DS.Space.xs) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.japanese(size: 17, weight: .semibold))
                     .foregroundStyle(DS.ColorToken.textPrimary)
                     .frame(width: 44, height: 44)
             }
@@ -170,7 +170,7 @@ struct OnboardingRegisterView: View {
                         .font(DS.FontToken.body)
                         .foregroundStyle(DS.ColorToken.textSecondary)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.japanese(size: 12, weight: .semibold))
                         .foregroundStyle(DS.ColorToken.textTertiary)
                 }
                 .padding(.horizontal, DS.Space.md)
