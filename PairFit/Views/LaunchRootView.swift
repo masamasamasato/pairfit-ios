@@ -108,10 +108,29 @@ struct LaunchRootView: View {
                 RootTabView()
                     .accessibilityHidden(showsPairStatusRetry)
                     .task {
+                        model.prepareWeeklyResult()
                         await model.refreshHealthDistance()
+                    }
+                    .alert(model.weeklyResultTitle ?? "", isPresented: weeklyResultPresented) {
+                        Button(WeeklyResultConst.closeTitle) {
+                            model.dismissWeeklyResult()
+                        }
+                    } message: {
+                        Text(model.weeklyResultDetail ?? "")
                     }
             }
         }
+    }
+
+    private var weeklyResultPresented: Binding<Bool> {
+        Binding(
+            get: { model.weeklyResultTitle != nil },
+            set: { presented in
+                if !presented {
+                    model.dismissWeeklyResult()
+                }
+            }
+        )
     }
 
     private var showsPairStatusRetry: Bool {

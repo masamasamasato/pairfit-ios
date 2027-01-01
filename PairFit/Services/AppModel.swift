@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var accountDeleteServerDone = false
     private let inviteDefaults: UserDefaults
     @Published var selectedTab: RootTab = .home
+    @Published var weeklyResultTitle: String?
+    @Published var weeklyResultDetail: String?
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
 
@@ -392,6 +394,40 @@ final class AppModel: ObservableObject {
     func beginHomeLoad() -> Int {
         homeLoadID += 1
         return homeLoadID
+    }
+
+    func prepareWeeklyResult(now: Date = Date()) {
+        let currentWeek = WeeklyResult.weekKey(now: now)
+        let storedWeek = inviteDefaults.string(forKey: WeeklyResultConst.storedWeekDefaultsKey)
+        if storedWeek != currentWeek {
+            if storedWeek != nil {
+                inviteDefaults.set(snapshot.myWeeklyDistanceKm, forKey: WeeklyResultConst.previousMineDefaultsKey)
+                inviteDefaults.set(snapshot.partner.weeklyDistanceKm, forKey: WeeklyResultConst.previousPartnerDefaultsKey)
+            }
+            inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.storedWeekDefaultsKey)
+        }
+        let previousMine = inviteDefaults.object(forKey: WeeklyResultConst.previousMineDefaultsKey) as? Double
+        let previousPartner = inviteDefaults.object(forKey: WeeklyResultConst.previousPartnerDefaultsKey) as? Double
+        let shown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
+        let hasPartner = homeScreen?.hasPartner ?? (pairStatus == .paired)
+        guard WeeklyResult.shouldShow(
+            hasPartner: hasPartner,
+            shownWeek: shown,
+            currentWeek: currentWeek,
+            previousMineKm: previousMine,
+            previousPartnerKm: previousPartner
+        ) else { return }
+        let kind = WeeklyResult.kind(mineKm: previousMine ?? 0, partnerKm: previousPartner ?? 0)
+        weeklyResultTitle = WeeklyResult.title(for: kind)
+        weeklyResultDetail = String(format: WeeklyResultConst.kmFormat, previousMine ?? 0)
+            + " / "
+            + String(format: WeeklyResultConst.kmFormat, previousPartner ?? 0)
+        inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.shownWeekDefaultsKey)
+    }
+
+    func dismissWeeklyResult() {
+        weeklyResultTitle = nil
+        weeklyResultDetail = nil
     }
 
     func refreshHealthDistance() async {
@@ -1123,6 +1159,12 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
+            weeklyResultTitle = nil
+            weeklyResultDetail = nil
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.shownWeekDefaultsKey)
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.previousMineDefaultsKey)
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.previousPartnerDefaultsKey)
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.storedWeekDefaultsKey)
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle

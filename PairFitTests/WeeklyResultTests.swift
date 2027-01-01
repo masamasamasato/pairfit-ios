@@ -1,0 +1,62 @@
+import XCTest
+@testable import PairFit
+
+final class WeeklyResultTests: XCTestCase {
+    func testケース1_月曜0時を週の始まりにすることを確認する() {
+        var calendar = WeeklyResult.mondayCalendar(timeZone: TimeZone(secondsFromGMT: 0)!)
+        let monday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 0))!
+        let sunday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 10, hour: 23))!
+        let inputData1 = WeeklyResult.weekStart(now: sunday, calendar: calendar)
+        XCTAssertEqual(inputData1, monday)
+    }
+
+    func testケース2_自分の距離が長いとき勝ちにすることを確認する() {
+        let inputData2Mine = 5.0
+        let inputData2Partner = 3.0
+        XCTAssertEqual(WeeklyResult.kind(mineKm: inputData2Mine, partnerKm: inputData2Partner), .win)
+    }
+
+    func testケース3_相手の距離が長いとき負けにすることを確認する() {
+        let inputData3Mine = 2.0
+        let inputData3Partner = 4.0
+        XCTAssertEqual(WeeklyResult.kind(mineKm: inputData3Mine, partnerKm: inputData3Partner), .lose)
+    }
+
+    func testケース4_距離が同じとき引き分けにすることを確認する() {
+        let inputData4 = 3.5
+        XCTAssertEqual(WeeklyResult.kind(mineKm: inputData4, partnerKm: inputData4), .tie)
+    }
+
+    func testケース5_その週にまだ出していないとき表示することを確認する() {
+        let inputData5Shown: String? = nil
+        XCTAssertTrue(WeeklyResult.shouldShow(
+            hasPartner: true,
+            shownWeek: inputData5Shown,
+            currentWeek: "2027-01-04",
+            previousMineKm: 4,
+            previousPartnerKm: 3
+        ))
+    }
+
+    func testケース6_同じ週にすでに出したとき表示しないことを確認する() {
+        let inputData6Shown = "2027-01-04"
+        XCTAssertFalse(WeeklyResult.shouldShow(
+            hasPartner: true,
+            shownWeek: inputData6Shown,
+            currentWeek: inputData6Shown,
+            previousMineKm: 4,
+            previousPartnerKm: 3
+        ))
+    }
+
+    func testケース7_パートナーがいないとき表示しないことを確認する() {
+        let inputData7HasPartner = false
+        XCTAssertFalse(WeeklyResult.shouldShow(
+            hasPartner: inputData7HasPartner,
+            shownWeek: nil,
+            currentWeek: "2027-01-04",
+            previousMineKm: 4,
+            previousPartnerKm: 3
+        ))
+    }
+}

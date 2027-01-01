@@ -1,0 +1,59 @@
+import Foundation
+
+enum WeeklyResultKind: Equatable {
+    case win
+    case lose
+    case tie
+}
+
+enum WeeklyResult {
+    static func weekStart(now: Date, calendar: Calendar = WeeklyResult.mondayCalendar()) -> Date {
+        let startOfDay = calendar.startOfDay(for: now)
+        let weekday = calendar.component(.weekday, from: startOfDay)
+        let daysFromMonday = (weekday - WeeklyResultConst.mondayWeekday + WeeklyResultConst.daysInWeek) % WeeklyResultConst.daysInWeek
+        return calendar.date(byAdding: .day, value: -daysFromMonday, to: startOfDay) ?? startOfDay
+    }
+
+    static func weekKey(now: Date, calendar: Calendar = WeeklyResult.mondayCalendar()) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: weekStart(now: now, calendar: calendar))
+    }
+
+    static func mondayCalendar(timeZone: TimeZone = .current) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        calendar.firstWeekday = WeeklyResultConst.mondayWeekday
+        return calendar
+    }
+
+    static func kind(mineKm: Double, partnerKm: Double) -> WeeklyResultKind {
+        if mineKm > partnerKm { return .win }
+        if mineKm < partnerKm { return .lose }
+        return .tie
+    }
+
+    static func title(for kind: WeeklyResultKind) -> String {
+        switch kind {
+        case .win: return WeeklyResultConst.winTitle
+        case .lose: return WeeklyResultConst.loseTitle
+        case .tie: return WeeklyResultConst.tieTitle
+        }
+    }
+
+    static func shouldShow(
+        hasPartner: Bool,
+        shownWeek: String?,
+        currentWeek: String,
+        previousMineKm: Double?,
+        previousPartnerKm: Double?
+    ) -> Bool {
+        guard hasPartner else { return false }
+        guard shownWeek != currentWeek else { return false }
+        guard previousMineKm != nil, previousPartnerKm != nil else { return false }
+        return true
+    }
+}
