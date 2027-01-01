@@ -41,7 +41,7 @@ struct SpotDetailSheet: View {
                 .padding(.vertical, DS.Space.lg)
             }
             .dsScreenCanvas()
-            .navigationTitle("スポット")
+            .japaneseNavigationTitle("スポット")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -172,7 +172,7 @@ struct SpotDetailSheet: View {
                 removePhoto(fileName)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.japanese(size: 10, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
                     .background(Color(hex: 0x141416).opacity(0.55))

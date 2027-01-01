@@ -48,7 +48,7 @@ struct HeightEditSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle("身長")
+            .japaneseNavigationTitle("身長")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -112,7 +112,7 @@ struct WeightRecordSheet: View {
                         draft.value = BodyMetrics.clampedWeight(draft.value - BodyMetrics.weightStep)
                     } label: {
                         Image(systemName: "minus")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.japanese(size: 18, weight: .semibold))
                             .foregroundStyle(DS.ColorToken.textPrimary)
                             .frame(width: 56, height: 56)
                             .background(DS.ColorToken.accentTint)
@@ -130,7 +130,7 @@ struct WeightRecordSheet: View {
                         draft.value = BodyMetrics.clampedWeight(draft.value + BodyMetrics.weightStep)
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.japanese(size: 18, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 56, height: 56)
                             .background(DS.ColorToken.accent)
@@ -146,7 +146,7 @@ struct WeightRecordSheet: View {
             .padding(.horizontal, DS.Space.screen)
             .padding(.vertical, DS.Space.lg)
             .dsScreenCanvas()
-            .navigationTitle(title)
+            .japaneseNavigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

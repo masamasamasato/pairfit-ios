@@ -50,7 +50,7 @@ struct SpotMapPin: View {
                             .stroke(Color.white, lineWidth: 2.5)
                     )
                 Image(systemName: "mappin")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.japanese(size: 13, weight: .bold))
                     .foregroundStyle(.white)
             }
         }
@@ -58,7 +58,7 @@ struct SpotMapPin: View {
 
     private var badge: some View {
         Image(systemName: spot.hasPhotos ? "photo.fill" : "text.alignleft")
-            .font(.system(size: 8, weight: .bold))
+            .font(.japanese(size: 8, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: 16, height: 16)
             .background(DS.ColorToken.accent)

@@ -13,7 +13,7 @@ struct ProfileSettingsRow: View {
         Button(action: action) {
             HStack(spacing: DS.Space.sm) {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.japanese(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 28, height: 28)
                     .background(tint)
@@ -30,7 +30,7 @@ struct ProfileSettingsRow: View {
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.japanese(size: 12, weight: .semibold))
                     .foregroundStyle(DS.ColorToken.textTertiary)
             }
             .padding(.horizontal, DS.Space.md)

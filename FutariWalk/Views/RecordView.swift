@@ -84,7 +84,7 @@ struct RecordView: View {
                         }
                 }
             }
-            .navigationTitle("\(model.snapshot.profile.resolvedDisplayName)の記録")
+            .japaneseNavigationTitle("\(model.snapshot.profile.resolvedDisplayName)の記録")
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showWeightSheet) {
                 WeightRecordSheet(initialKg: model.snapshot.profile.weightKg) { kg in

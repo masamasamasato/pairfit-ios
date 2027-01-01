@@ -109,7 +109,7 @@ struct HomeJourneyMiniMap: View {
 
     private func markerLabel(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.japanese(size: 11, weight: .semibold))
             .foregroundStyle(DS.ColorToken.homeInk)
             .lineLimit(1)
             .truncationMode(.tail)
