@@ -37,7 +37,7 @@ struct CardBackground: ViewModifier {
 }
 
 extension View {
-    func futariCard() -> some View {
+    func pairCard() -> some View {
         modifier(CardBackground())
     }
 }
