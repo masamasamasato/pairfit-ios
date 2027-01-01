@@ -117,4 +117,18 @@ final class HealthDistanceTests: XCTestCase {
             HealthDistanceConst.unreadableTitle
         )
     }
+
+    func testケース14_削除処理中の応答では残りの歩行距離を送らないことを確認する() {
+        let inputData14Deleted = ApiFault.accountDeleted
+        let inputData14InProgress = ApiFault.deletionInProgress
+        XCTAssertTrue(AppModel.stopsWalkingUpload(inputData14Deleted))
+        XCTAssertTrue(AppModel.stopsWalkingUpload(inputData14InProgress))
+        XCTAssertFalse(AppModel.stopsWalkingUpload(ApiFault.emptyURL))
+    }
+
+    func testケース15_ホーム集計を読んだとき選んだ期間を残すことを確認する() async {
+        let inputData15 = AppModel()
+        await inputData15.loadHomeSummary(period: .month)
+        XCTAssertEqual(inputData15.homeBattlePeriod, .month)
+    }
 }

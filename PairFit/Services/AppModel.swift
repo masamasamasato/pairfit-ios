@@ -29,6 +29,7 @@ final class AppModel: ObservableObject {
     @Published var selectedTab: RootTab = .home
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
+    var homeBattlePeriod: HomeBattlePeriod = .week
 
     let healthKit = HealthKitService()
     let tracker = WalkTrackingService()
@@ -341,6 +342,7 @@ final class AppModel: ObservableObject {
     }
 
     func loadHomeSummary(period: HomeBattlePeriod) async {
+        homeBattlePeriod = period
         if ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil {
             return
         }
@@ -481,6 +483,10 @@ final class AppModel: ObservableObject {
         )
         if upload, !skipsApi {
             await uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                return (weekly, walkingByDay.isEmpty)
+            }
+            await loadHomeSummary(period: homeBattlePeriod)
         }
         let usedFallback = walkingByDay.isEmpty
         return (weekly, usedFallback)
@@ -504,7 +510,7 @@ final class AppModel: ObservableObject {
                 )
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
             } catch {
-                if (error as? ApiFault) == .accountDeleted {
+                if Self.stopsWalkingUpload(error) {
                     noteRemoteWriteFailure(error, generation: generation)
                     return
                 }
@@ -2377,6 +2383,12 @@ final class AppModel: ObservableObject {
 
     func prepareShare() async {
         await issueInvite()
+    }
+
+    /// 歩行距離の送信を止め、削除追跡へ進める応答かどうか。
+    static func stopsWalkingUpload(_ error: Error) -> Bool {
+        let fault = error as? ApiFault
+        return fault == .accountDeleted || fault == .deletionInProgress
     }
 }
 
