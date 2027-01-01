@@ -269,8 +269,13 @@ final class NotificationSettingsTests: XCTestCase {
             }
             throw NotificationTestError.scheduleFailed
         }
-        let firstSettings = NotificationSettings.default
-        var secondSettings = NotificationSettings.default
+        let firstSettings = NotificationSettings(
+            mode: .weekly,
+            weekday: NotificationTestConst.friday,
+            hour: NotificationTestConst.eveningHour,
+            minute: NotificationTestConst.halfHour
+        )
+        var secondSettings = firstSettings
         secondSettings.mode = .daily
         async let firstResult = inputData14.saveNotificationSettings(firstSettings)
         while releaseFirst == nil {
