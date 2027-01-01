@@ -26,4 +26,6 @@ enum HealthDistanceConst {
     static let posixLocale = "en_US_POSIX"
     static let sourceHealthKit = "healthkit"
     static let sourceManual = "manual"
+    static let closedDayDefaultsKey = "pairfit.health.closedWalkingDays"
+    static let closedWalkDefaultsKey = "pairfit.walk.closedCreates"
 }

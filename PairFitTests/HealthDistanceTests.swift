@@ -127,6 +127,25 @@ final class HealthDistanceTests: XCTestCase {
         XCTAssertFalse(AppModel.stopsWalkingUpload(ApiFault.emptyURL))
     }
 
+    func testケース16_締め後の応答を受けた日付は再送しないことを確認する() {
+        let suite = "pairfit.health.test.case16"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData16 = "2026-12-27"
+        HealthDistanceImport.rememberClosedDay(inputData16, defaults: defaults)
+        XCTAssertTrue(HealthDistanceImport.closedDays(defaults: defaults).contains(inputData16))
+        XCTAssertEqual(ApiConst.weeklyResultClosedCode, "WEEKLY_RESULT_CLOSED")
+    }
+
+    func testケース17_締め後の応答を受けた散歩は再送しないことを確認する() {
+        let suite = "pairfit.health.test.case17"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData17 = UUID()
+        HealthDistanceImport.rememberClosedWalk(inputData17, defaults: defaults)
+        XCTAssertTrue(HealthDistanceImport.closedWalks(defaults: defaults).contains(inputData17.uuidString))
+    }
+
     @MainActor
     func testケース15_ホーム集計を読んだとき選んだ期間を残すことを確認する() async {
         let inputData15 = AppModel()
