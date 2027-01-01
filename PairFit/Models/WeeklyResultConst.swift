@@ -20,4 +20,7 @@ enum WeeklyResultConst {
     static let tieTitle = "先週は引き分けです"
     static let closeTitle = "閉じる"
     static let kmFormat = "%.1f km"
+    static let mineDistancePrefix = "自分 "
+    static let partnerDistancePrefix = "相手 "
+    static let distanceSeparator = " ／ "
 }

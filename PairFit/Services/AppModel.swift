@@ -443,9 +443,7 @@ final class AppModel: ObservableObject {
             previousPartnerKm: distances.partner
         ) else { return }
         weeklyResultTitle = WeeklyResult.title(for: kind)
-        weeklyResultDetail = String(format: WeeklyResultConst.kmFormat, distances.mine)
-            + " / "
-            + String(format: WeeklyResultConst.kmFormat, distances.partner)
+        weeklyResultDetail = WeeklyResult.distanceDetail(mine: distances.mine, partner: distances.partner)
         pendingWeeklyResultWeek = currentWeek
         markWeeklyResultShownIfVisible()
     }

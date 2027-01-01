@@ -196,7 +196,13 @@ final class WeeklyResultTests: XCTestCase {
         }
         await inputData19.prepareWeeklyResult(now: now)
         XCTAssertEqual(inputData19.weeklyResultTitle, WeeklyResultConst.winTitle)
+        XCTAssertEqual(inputData19.weeklyResultDetail, "自分 10.1 km ／ 相手 11.4 km")
         XCTAssertEqual(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey), WeeklyResult.weekKey(now: now))
+    }
+
+    func testケース26_勝ち負けの距離に自分と相手を書くことを確認する() {
+        let inputData26 = WeeklyResult.distanceDetail(mine: 4.2, partner: 3.1)
+        XCTAssertEqual(inputData26, "自分 4.2 km ／ 相手 3.1 km")
     }
 
     @MainActor

@@ -74,6 +74,14 @@ enum WeeklyResult {
         }
     }
 
+    static func distanceDetail(mine: Double, partner: Double) -> String {
+        WeeklyResultConst.mineDistancePrefix
+            + String(format: WeeklyResultConst.kmFormat, mine)
+            + WeeklyResultConst.distanceSeparator
+            + WeeklyResultConst.partnerDistancePrefix
+            + String(format: WeeklyResultConst.kmFormat, partner)
+    }
+
     static func title(for kind: WeeklyResultKind) -> String {
         switch kind {
         case .win: return WeeklyResultConst.winTitle
