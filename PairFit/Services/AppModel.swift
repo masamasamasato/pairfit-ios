@@ -747,6 +747,8 @@ final class AppModel: ObservableObject {
         profileSaveTask?.cancel()
         courseSelectTask?.cancel()
         weightSyncTasks.values.forEach { $0.cancel() }
+        weightSyncTasks = [:]
+        pendingWeightDays = [:]
     }
 
     private func invalidateAccountWork() {
