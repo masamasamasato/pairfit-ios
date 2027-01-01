@@ -13,15 +13,18 @@ final class PairFitAPITests: XCTestCase {
         XCTAssertEqual(inputData2.baseURL, "")
     }
 
-    func testケース3_本番を選んだとき接続先URLが空であることを確認する() {
+    func testケース3_本番を選んだとき接続先が設定した本番URLであることを確認する() {
         let inputData3 = ApiEnv.production
-        XCTAssertEqual(inputData3.baseURL, "")
+        XCTAssertEqual(inputData3.baseURL, ApiConst.productionURL)
     }
 
     func testケース4_起動引数で接続先を指定したときその接続先になることを確認する() {
         let inputData4 = ["PairFit", ApiConst.envArg, ApiEnv.production.rawValue]
         XCTAssertEqual(ApiEnv.envFromArguments(inputData4), .production)
-        XCTAssertEqual(ApiEnv.current(arguments: inputData4, defaults: UserDefaults(suiteName: "pairfit.api.test.case4")!).baseURL, "")
+        XCTAssertEqual(
+            ApiEnv.current(arguments: inputData4, defaults: UserDefaults(suiteName: "pairfit.api.test.case4")!).baseURL,
+            ApiConst.productionURL
+        )
     }
 
     func testケース5_保存した接続先があるとき起動引数がなければその接続先になることを確認する() {
@@ -131,7 +134,8 @@ final class PairFitAPITests: XCTestCase {
     }
 
     func testケース10_接続先URLが空のときホーム集計URLを作れないことを確認する() {
-        let inputData10 = PairFitClient(env: .production)
+        let inputData10 = PairFitClient(env: .apiGatewayMock)
+        XCTAssertEqual(ApiEnv.apiGatewayMock.baseURL, "")
         XCTAssertThrowsError(try inputData10.homeSummaryURL(period: .month)) { error in
             XCTAssertEqual(error as? ApiFault, .emptyURL)
         }

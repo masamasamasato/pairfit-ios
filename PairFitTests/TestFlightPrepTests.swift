@@ -29,6 +29,9 @@ final class TestFlightPrepTests: XCTestCase {
                 "NSPrivacyCollectedDataTypeHealth",
                 "NSPrivacyCollectedDataTypePreciseLocation",
                 "NSPrivacyCollectedDataTypePhotosorVideos",
+                "NSPrivacyCollectedDataTypeName",
+                "NSPrivacyCollectedDataTypeFitness",
+                "NSPrivacyCollectedDataTypeOtherUserContent",
             ]
         )
     }
