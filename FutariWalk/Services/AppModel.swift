@@ -442,8 +442,10 @@ final class AppModel: ObservableObject {
                 receipt = try await acceptAccountDeletion()
                 acceptAttempts = 1
             } catch ApiFault.deletionInProgress {
-                try await pollDeletionStatusWithJWT()
-                return
+                guard let resumed = try await pollDeletionStatusWithJWT() else {
+                    return
+                }
+                receipt = resumed
             }
         }
         var pollAttempts = 0
@@ -515,7 +517,12 @@ final class AppModel: ObservableObject {
     private func resumeFailedAccountDeletion() async throws -> String {
         let requestKey = inviteDefaults.string(forKey: AccountDeleteConst.requestKeyDefaultsKey) ?? ""
         guard !requestKey.isEmpty else { throw ApiFault.badBody }
-        let job = try await api.requestAccountDeletion(requestKey: requestKey)
+        let job: AccountDeletionJob
+        do {
+            job = try await api.requestAccountDeletion(requestKey: requestKey)
+        } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+            job = try await api.requestAccountDeletion(requestKey: requestKey, includeAuthorization: false)
+        }
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
             throw ApiFault.badBody
         }
@@ -674,18 +681,17 @@ final class AppModel: ObservableObject {
         accountDeleteStep = AccountDeleteModel.stepAfterAPI(succeeded: true)
     }
 
-    /// receipt がないときは JWT だけで削除ジョブの完了を待つ。
-    private func pollDeletionStatusWithJWT() async throws {
+    /// receipt がないときは JWT だけで削除ジョブの完了を待つ。再開で receipt を得たら、その receipt を返す。
+    private func pollDeletionStatusWithJWT() async throws -> String? {
         var pollAttempts = 0
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
             let job = try await api.getAccountDeletion(receipt: "")
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
-                return
+                return nil
             }
             if AccountDeleteModel.isFailed(deletionStatus: job.status) {
-                _ = try await resumeFailedAccountDeletion()
-                continue
+                return try await resumeFailedAccountDeletion()
             }
             guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
                 throw ApiFault.badBody
