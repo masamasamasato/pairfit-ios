@@ -39,6 +39,8 @@ final class LegalDocumentTests: XCTestCase {
         }
         XCTAssertTrue(inputData5.contains("健康や医療の助言ではありません"))
         XCTAssertTrue(inputData5.contains("散歩中の事故"))
+        XCTAssertTrue(inputData5.contains("運営者の故意または重大な過失による場合を除き、"))
+        XCTAssertTrue(inputData5.contains("運営者は責任を負いません"))
         XCTAssertTrue(inputData5.contains("日本法"))
         XCTAssertTrue(inputData5.contains(LegalDocumentConst.operatorPlaceholder))
     }
@@ -56,7 +58,8 @@ final class LegalDocumentTests: XCTestCase {
         XCTAssertTrue(inputData6.contains("プロフィール、スポット、写真、パートナー連携は残ります"))
         XCTAssertTrue(inputData6.contains("広告や第三者のために使いません"))
         XCTAssertTrue(inputData6.contains(LegalDocumentConst.contactPlaceholder))
-        XCTAssertTrue(inputData6.contains(LegalDocumentConst.retentionPlaceholder))
+        XCTAssertTrue(inputData6.contains("アカウントを削除するまで保存し、削除したときに消去します。"))
+        XCTAssertFalse(inputData6.contains("（保存期間）"))
     }
 
     func testケース7_著作権表示と地図の扱いがライセンス文面にあることを確認する() {

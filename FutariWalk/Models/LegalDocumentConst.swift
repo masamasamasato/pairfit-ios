@@ -19,7 +19,6 @@ enum LegalDocumentConst {
 
     static let operatorPlaceholder = "（運営者名）"
     static let contactPlaceholder = "（問い合わせ先）"
-    static let retentionPlaceholder = "（保存期間）"
 
     static let copyrightNotice = "© 2027 PairFit"
     static let agreementLead = "利用規約とプライバシーポリシーに同意してはじめる"
