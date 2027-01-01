@@ -490,6 +490,10 @@ final class AppModel: ObservableObject {
 
     func saveManualWalkingDistance(km: Double, now: Date = Date()) async {
         let generation = resetGeneration
+        guard !isResetting else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
         guard HealthDistanceImport.isValidManualKm(km) else {
             statusMessage = ApiConst.saveFailed
             return
@@ -511,8 +515,9 @@ final class AppModel: ObservableObject {
         if authorized, healthKit.isAvailable {
             var healthByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
             var readable = false
+            let notBefore = inviteDefaults.object(forKey: HealthDistanceConst.importNotBeforeKey) as? Date
             for key in dayKeys {
-                let km = await healthKit.dailyWalkingDistanceKm(dayKey: key)
+                let km = await healthKit.dailyWalkingDistanceKm(dayKey: key, notBefore: notBefore)
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     return (0, true)
                 }
@@ -537,7 +542,7 @@ final class AppModel: ObservableObject {
             walkingByDay: walkingByDay
         )
         if upload, !skipsApi {
-            await uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+            await enqueueWalkingUpload(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
             guard generation == resetGeneration, !accountDeleteServerDone else {
                 return (weekly, walkingByDay.isEmpty)
             }
@@ -545,6 +550,26 @@ final class AppModel: ObservableObject {
         }
         let usedFallback = walkingByDay.isEmpty
         return (weekly, usedFallback)
+    }
+
+    private var walkingUploadTask: Task<Void, Never>?
+    private var walkingUploadSeq = 0
+
+    private func enqueueWalkingUpload(
+        dayKeys: [String],
+        walkingByDay: [String: Double],
+        source: WalkingDistanceInput.Source
+    ) async {
+        walkingUploadSeq += 1
+        let seq = walkingUploadSeq
+        let previous = walkingUploadTask
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self, seq == self.walkingUploadSeq else { return }
+            await self.uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+        }
+        walkingUploadTask = task
+        await task.value
     }
 
     private func uploadWalkingDistances(
@@ -1289,6 +1314,7 @@ final class AppModel: ObservableObject {
             snapshot = fresh
             selectedTab = .home
             HealthDistanceStore.clear(defaults: inviteDefaults)
+            inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
             notificationSettings = .off
             NotificationSettingsStore.save(.off, defaults: inviteDefaults)
             notificationApplySeq += 1
@@ -2171,6 +2197,7 @@ final class AppModel: ObservableObject {
         persistWeightDayGeneration()
         clearPendingDeletionRestores()
         HealthDistanceStore.clear(defaults: inviteDefaults)
+        inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
         refreshWeightFromLogs()
     }
 

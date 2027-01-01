@@ -28,4 +28,5 @@ enum HealthDistanceConst {
     static let sourceManual = "manual"
     static let closedDayDefaultsKey = "pairfit.health.closedWalkingDays"
     static let closedWalkDefaultsKey = "pairfit.walk.closedCreates"
+    static let importNotBeforeKey = "pairfit.health.importNotBefore"
 }
