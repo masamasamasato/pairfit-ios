@@ -82,6 +82,39 @@ enum AccountDeleteModel {
         false
     }
 
+    /// 401 `ACCOUNT_DELETED` のときだけ、削除済みとして端末データを消す。
+    static func shouldClearLocalDataAfterAccountDeleted() -> Bool {
+        true
+    }
+
+    /// 起動時の再開が pending のまま時間切れになったら、削除中と出してホームへ進める。
+    static func shouldContinueBootstrapAfterPendingTimeout(
+        isLaunchResume: Bool,
+        step: AccountDeleteStep,
+        statusMessage: String?
+    ) -> Bool {
+        isLaunchResume && step == .confirm && statusMessage == AccountDeleteConst.deletingMessage
+    }
+
+    /// 照会が上限に達しても pending なら、失敗にせず次回の起動で照会を続ける。
+    static func shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: String) -> Bool {
+        isPending(deletionStatus: deletionStatus)
+    }
+
+    /// Apple の code をまだ取れない起動では、再試行画面で止めない。
+    static func shouldBlockLaunchWhenAppleCodeMissing(
+        isLaunchResume: Bool,
+        codeAvailable: Bool,
+        keepsStoredSnapshot: Bool
+    ) -> Bool {
+        keepsStoredSnapshot || !(isLaunchResume && !codeAvailable)
+    }
+
+    /// code 不足で資格情報だけ残した起動では、通常の初期同期へ進む。
+    static func shouldContinueBootstrapAfterDeferredDeletion(step: AccountDeleteStep, hasCredentials: Bool) -> Bool {
+        step == .idle && hasCredentials
+    }
+
     /// receipt は 32〜128 文字の英数字と `_` `-` だけ。形式が違う値は照会に使わない。
     static func isWellFormedDeletionSecret(_ value: String) -> Bool {
         guard (32...128).contains(value.count) else { return false }
