@@ -67,6 +67,32 @@ final class TestFlightPrepTests: XCTestCase {
         XCTAssertTrue(script.contains("https://?*"))
         XCTAssertTrue(script.contains("host="))
         XCTAssertTrue(script.contains("port="))
+        XCTAssertTrue(script.contains("*\\?*|*\\#*"))
+    }
+
+    func testケース8_本番URLに問い合わせや断片があるときRelease検査が失敗することを確認する() throws {
+        let script = Self.repoFile("scripts/check_release_api_url.sh").path
+        let query = try Self.runReleaseURLCheck(script: script, url: "https://api.example.test?x=1")
+        let fragment = try Self.runReleaseURLCheck(script: script, url: "https://api.example.test#v1")
+        let hostOnly = try Self.runReleaseURLCheck(script: script, url: "https://api.example.test")
+        XCTAssertNotEqual(query, 0)
+        XCTAssertNotEqual(fragment, 0)
+        XCTAssertEqual(hostOnly, 0)
+    }
+
+    private static func runReleaseURLCheck(script: String, url: String) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [script]
+        process.environment = [
+            "CONFIGURATION": "Release",
+            "PAIRFIT_PRODUCTION_URL": url,
+        ]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
     }
 
     private static func repoFile(_ relativePath: String) -> URL {

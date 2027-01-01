@@ -25,10 +25,15 @@ case "$url" in
     ;;
 esac
 
+case "$url" in
+  *\?*|*\#*)
+    echo "error: Release ビルドの本番 API URL に問い合わせや断片は書けません。https:// のあとにホストだけを書いてください。"
+    exit 1
+    ;;
+esac
+
 authority="${url#https://}"
 authority="${authority%%/*}"
-authority="${authority%%\?*}"
-authority="${authority%%#*}"
 case "$authority" in
   *@*)
     echo "error: Release ビルドの本番 API URL のホストが不正です。https:// のあとにホストを書いてください。"
