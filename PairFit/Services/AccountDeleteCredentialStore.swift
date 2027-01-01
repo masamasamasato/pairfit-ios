@@ -13,11 +13,13 @@ enum AccountDeleteCredentialStore {
         read(account: AccountDeleteConst.requestKeyDefaultsKey)
     }
 
-    static func setReceipt(_ value: String) {
+    @discardableResult
+    static func setReceipt(_ value: String) -> Bool {
         write(value, account: AccountDeleteConst.receiptDefaultsKey)
     }
 
-    static func setRequestKey(_ value: String) {
+    @discardableResult
+    static func setRequestKey(_ value: String) -> Bool {
         write(value, account: AccountDeleteConst.requestKeyDefaultsKey)
     }
 
@@ -40,9 +42,10 @@ enum AccountDeleteCredentialStore {
         return String(data: data, encoding: .utf8) ?? ""
     }
 
-    private static func write(_ value: String, account: String) {
+    private static func write(_ value: String, account: String) -> Bool {
         delete(account: account)
-        guard !value.isEmpty, let data = value.data(using: .utf8) else { return }
+        guard !value.isEmpty else { return true }
+        guard let data = value.data(using: .utf8) else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -50,7 +53,7 @@ enum AccountDeleteCredentialStore {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: data
         ]
-        SecItemAdd(query as CFDictionary, nil)
+        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
     }
 
     private static func delete(account: String) {

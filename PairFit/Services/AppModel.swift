@@ -388,10 +388,24 @@ final class AppModel: ObservableObject {
     }
 
     /// 削除ジョブが completed になってから端末データを消し、ウェルカムへ戻す。失敗時は何も消さない。
-    func deleteAccount(apiSucceeded: Bool? = nil) async {
+    func deleteAccount() async {
+        await performAccountDeletion(injectedSuccess: nil)
+    }
+
+#if DEBUG
+    /// テストだけが、サーバー結果を注入して端末消去を確かめる。
+    func deleteAccount(apiSucceeded: Bool?) async {
+        await performAccountDeletion(injectedSuccess: apiSucceeded)
+    }
+#endif
+
+    private func performAccountDeletion(injectedSuccess: Bool?) async {
         guard !accountDeleteInFlight else { return }
-        guard AccountDeleteModel.shouldStartDelete(step: accountDeleteStep, inFlight: accountDeleteInFlight)
-            || apiSucceeded != nil
+        guard AccountDeleteModel.shouldStartDelete(
+            step: accountDeleteStep,
+            inFlight: accountDeleteInFlight,
+            serverDone: accountDeleteServerDone
+        ) || injectedSuccess != nil
         else { return }
         accountDeleteInFlight = true
         defer { accountDeleteInFlight = false }
@@ -400,8 +414,8 @@ final class AppModel: ObservableObject {
         let succeeded: Bool
         if accountDeleteServerDone {
             succeeded = true
-        } else if let apiSucceeded {
-            succeeded = apiSucceeded
+        } else if let injectedSuccess {
+            succeeded = injectedSuccess
         } else if skipsApi {
             succeeded = true
         } else {
@@ -505,7 +519,7 @@ final class AppModel: ObservableObject {
         var requestKey = AccountDeleteCredentialStore.requestKey()
         if requestKey.isEmpty {
             requestKey = UUID().uuidString
-            AccountDeleteCredentialStore.setRequestKey(requestKey)
+            guard AccountDeleteCredentialStore.setRequestKey(requestKey) else { throw ApiFault.badBody }
         }
         let job: AccountDeletionJob
         do {
@@ -519,7 +533,7 @@ final class AppModel: ObservableObject {
         guard let receipt = job.deletion_receipt,
               AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: ApiConst.acceptedStatus, receipt: receipt)
         else { return "" }
-        AccountDeleteCredentialStore.setReceipt(receipt)
+        guard AccountDeleteCredentialStore.setReceipt(receipt) else { throw ApiFault.badBody }
         if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
             return receipt
         }
@@ -549,7 +563,7 @@ final class AppModel: ObservableObject {
         }
         if let receipt = job.deletion_receipt,
            AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: ApiConst.acceptedStatus, receipt: receipt) {
-            AccountDeleteCredentialStore.setReceipt(receipt)
+            guard AccountDeleteCredentialStore.setReceipt(receipt) else { throw ApiFault.badBody }
             return receipt
         }
         let saved = AccountDeleteCredentialStore.receipt()
@@ -583,6 +597,7 @@ final class AppModel: ObservableObject {
     /// receipt がまだない別端末の削除追跡では、再試行キーが残っていても JWT 照会へ進む。
     private func resumeDeletionWork() async {
         if accountDeleteServerDone {
+            accountDeleteStep = .confirm
             await deleteAccount()
             return
         }

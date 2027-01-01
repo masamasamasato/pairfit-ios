@@ -26,8 +26,8 @@ enum AccountDeleteModel {
         step == .confirm && !serverAlreadyDeleted
     }
 
-    static func shouldStartDelete(step: AccountDeleteStep, inFlight: Bool) -> Bool {
-        !inFlight && (step == .confirm || step == .failed)
+    static func shouldStartDelete(step: AccountDeleteStep, inFlight: Bool, serverDone: Bool = false) -> Bool {
+        !inFlight && (serverDone || step == .confirm || step == .failed)
     }
 
     /// API が成功するまで端末データを消さない。

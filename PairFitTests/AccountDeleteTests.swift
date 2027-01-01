@@ -74,6 +74,7 @@ final class AccountDeleteTests: XCTestCase {
         let inputData9 = true
         XCTAssertFalse(AccountDeleteModel.shouldStartDelete(step: .confirm, inFlight: inputData9))
         XCTAssertTrue(AccountDeleteModel.shouldStartDelete(step: .confirm, inFlight: false))
+        XCTAssertTrue(AccountDeleteModel.shouldStartDelete(step: .idle, inFlight: false, serverDone: true))
     }
 
     func testケース10_サーバー削除済みのときAPIを再度呼ばないことを確認する() {
