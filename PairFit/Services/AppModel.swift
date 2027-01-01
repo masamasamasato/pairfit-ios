@@ -594,6 +594,7 @@ final class AppModel: ObservableObject {
             )
         }
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+            inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
             throw ApiFault.badBody
         }
         guard let receipt = job.deletion_receipt,
@@ -630,6 +631,7 @@ final class AppModel: ObservableObject {
             )
         }
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+            inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
             throw ApiFault.badBody
         }
         if let receipt = job.deletion_receipt,

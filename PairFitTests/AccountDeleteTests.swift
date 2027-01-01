@@ -633,6 +633,7 @@ final class AccountDeleteTests: XCTestCase {
         let inputData46 = try Self.makeAPIModel()
         inputData46.snapshot.hasCompletedOnboarding = true
         XCTAssertTrue(AccountDeleteCredentialStore.clear())
+        var deletionPolls = 0
         AccountDeleteURLProtocol.handler = { recorded in
             if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
                 return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
@@ -640,9 +641,14 @@ final class AccountDeleteTests: XCTestCase {
             guard recorded.path.hasSuffix(ApiConst.accountDeletionPath) else {
                 return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
             }
+            deletionPolls += 1
+            if deletionPolls == 1 {
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
             return (200, Self.jobJSON(status: "failed", receipt: nil))
         }
         await inputData46.resumeAccountDeletionIfNeeded()
+        XCTAssertGreaterThanOrEqual(deletionPolls, 2)
         XCTAssertTrue(inputData46.snapshot.hasCompletedOnboarding)
         XCTAssertEqual(inputData46.accountDeleteStep, .failed)
         AccountDeleteURLProtocol.handler = { recorded in
@@ -654,6 +660,37 @@ final class AccountDeleteTests: XCTestCase {
         await inputData46.resumeAccountDeletionIfNeeded()
         XCTAssertTrue(inputData46.snapshot.hasCompletedOnboarding)
         XCTAssertEqual(inputData46.accountDeleteStep, .failed)
+    }
+
+    @MainActor
+    func testケース48_pendingのあとDELETEがfailedなら401でも端末データを消さないことを確認する() async throws {
+        let inputData48 = try Self.makeAPIModel()
+        inputData48.snapshot.hasCompletedOnboarding = true
+        XCTAssertTrue(AccountDeleteCredentialStore.clear())
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            guard recorded.path.hasSuffix(ApiConst.accountDeletionPath) else {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            return (200, Self.jobJSON(status: "pending", receipt: nil))
+        }
+        await inputData48.resumeAccountDeletionIfNeeded()
+        XCTAssertTrue(inputData48.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData48.accountDeleteStep, .confirm)
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (202, Self.jobJSON(status: "failed", receipt: nil))
+            }
+            guard recorded.path.hasSuffix(ApiConst.accountDeletionPath) else {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+        }
+        await inputData48.resumeAccountDeletionIfNeeded()
+        XCTAssertTrue(inputData48.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData48.accountDeleteStep, .failed)
     }
 
     @MainActor
