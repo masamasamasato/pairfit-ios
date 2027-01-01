@@ -51,7 +51,7 @@ extension AppModel {
                     profileSavePending -= 1
                     return
                 }
-                noteRemoteWriteFailure(error)
+                noteRemoteWriteFailure(error, generation: generation)
                 await persist()
             }
             profileSavePending -= 1
@@ -91,7 +91,7 @@ extension AppModel {
                     courseSelectPending -= 1
                     return
                 }
-                noteRemoteWriteFailure(error)
+                noteRemoteWriteFailure(error, generation: generation)
             }
             courseSelectPending -= 1
         }
@@ -132,7 +132,7 @@ extension AppModel {
             return true
         } catch {
             guard generation == resetGeneration, !accountDeleteServerDone else { return false }
-            noteRemoteWriteFailure(error)
+            noteRemoteWriteFailure(error, generation: generation)
             return false
         }
     }
@@ -164,7 +164,7 @@ extension AppModel {
                 await persist()
             } catch {
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
-                noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed)
+                noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
             }
         }
     }
@@ -235,7 +235,7 @@ extension AppModel {
             return true
         } catch {
             guard generation == resetGeneration, !accountDeleteServerDone else { return false }
-            noteRemoteWriteFailure(error)
+            noteRemoteWriteFailure(error, generation: generation)
             return false
         }
     }
@@ -272,7 +272,8 @@ extension AppModel {
                 startedPairStatusSeq: fetchSeq
             )
         } catch ApiFault.accountDeleted {
-            await clearLocalDataAfterAccountDeleted()
+            await clearLocalDataAfterAccountDeleted(expectedGeneration: generation)
+            guard !shouldSkipStaleAccountDeletionClear(generation) else { return }
             noteDeletionResumeLaunchState()
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
