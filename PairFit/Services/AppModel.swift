@@ -67,8 +67,9 @@ final class AppModel: ObservableObject {
     private(set) var isResetting = false
     private(set) var resetGeneration = 0
     private var resetClearedRecords = false
+    private var resetClearedGeneration: Int?
     private var resetAllowsStaleGeneration = false
-    private var deletionTrackingCount = 0
+    private var deletionTrackingGenerations: [Int] = []
     private var remoteDeletionClearTask: Task<Void, Never>?
     /// 端末消去が終わった世代。これより前の ACCOUNT_DELETED では、再登録後のデータを消さない。
     private var lastCompletedAccountDeletionGeneration: Int?
@@ -775,15 +776,15 @@ final class AppModel: ObservableObject {
             if shouldSkipStaleAccountDeletionClear(startedGeneration) { return }
             guard startedGeneration == resetGeneration || resetAllowsStaleGeneration else { return }
             statusMessage = AccountDeleteConst.deletingMessage
-            deletionTrackingCount += 1
+            deletionTrackingGenerations.append(startedGeneration)
             Task {
                 guard !shouldSkipStaleAccountDeletionClear(startedGeneration),
                       isCurrentDeletionTracking(startedGeneration) else {
-                    deletionTrackingCount = max(0, deletionTrackingCount - 1)
+                    self.finishDeletionTracking(startedGeneration)
                     return
                 }
                 await resumeAccountDeletionIfNeeded(startedGeneration: startedGeneration)
-                deletionTrackingCount = max(0, deletionTrackingCount - 1)
+                self.finishDeletionTracking(startedGeneration)
                 if accountDeleteStep == .confirm || accountDeleteInFlight { return }
                 guard isCurrentDeletionTracking(startedGeneration) else { return }
                 if !accountDeleteServerDone, snapshot.hasCompletedOnboarding, !isResetting {
@@ -1670,7 +1671,7 @@ final class AppModel: ObservableObject {
 
     private func restoreRecordsHiddenDuringDeletionFailure() {
         guard snapshot.hasCompletedOnboarding else { return }
-        guard deletionTrackingCount == 0 else { return }
+        guard !hasActiveDeletionTracking else { return }
         guard accountDeleteStep != .confirm else { return }
         var restoredWeights: [PendingDeletionWeightRestore] = []
         for item in pendingDeletionWeightRestores {
@@ -1721,15 +1722,25 @@ final class AppModel: ObservableObject {
         return resetAllowsStaleGeneration && !resetClearedRecords
     }
 
+    private var hasActiveDeletionTracking: Bool {
+        deletionTrackingGenerations.contains { isCurrentDeletionTracking($0) }
+    }
+
+    private func finishDeletionTracking(_ startedGeneration: Int) {
+        guard let index = deletionTrackingGenerations.firstIndex(of: startedGeneration) else { return }
+        deletionTrackingGenerations.remove(at: index)
+    }
+
     private func shouldRestoreFailedDeletion(startedGeneration: Int) -> Bool {
-        guard deletionTrackingCount == 0 else { return false }
+        guard !hasActiveDeletionTracking else { return false }
         guard accountDeleteStep != .confirm else { return false }
         if shouldSkipStaleAccountDeletionClear(startedGeneration) { return false }
         if let cleared = lastCompletedAccountDeletionGeneration, startedGeneration <= cleared {
             return false
         }
+        let startedAfterResetClear = resetClearedGeneration.map { startedGeneration > $0 } ?? false
         return AccountDeleteModel.shouldRestoreDeletedRecord(
-            generationMatches: canContinueAfterGenerationChange(startedGeneration),
+            generationMatches: canContinueAfterGenerationChange(startedGeneration) || startedAfterResetClear,
             serverDone: accountDeleteServerDone,
             resetClearedRecords: resetClearedRecords
         )
@@ -2113,6 +2124,7 @@ final class AppModel: ObservableObject {
         persistWeightDayGeneration()
         clearPendingDeletionRestores()
         resetClearedRecords = true
+        resetClearedGeneration = resetGeneration
         refreshWeightFromLogs()
     }
 

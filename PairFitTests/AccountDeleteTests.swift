@@ -2150,7 +2150,7 @@ final class AccountDeleteTests: XCTestCase {
             }
             if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
                 resetHold.waitUntilOpen()
-                return (200, "{}")
+                return (200, #"{"reset":true}"#)
             }
             if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
                 trackingHold.waitUntilOpen()
@@ -2205,7 +2205,7 @@ final class AccountDeleteTests: XCTestCase {
             }
             if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
                 resetHold.waitUntilOpen()
-                return (200, "{}")
+                return (200, #"{"reset":true}"#)
             }
             if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
                 trackingHold.waitUntilOpen()
@@ -2306,7 +2306,7 @@ final class AccountDeleteTests: XCTestCase {
             }
             if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
                 resetHold.waitUntilOpen()
-                return (200, "{}")
+                return (200, #"{"reset":true}"#)
             }
             if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
                 trackingHold.waitUntilOpen()
@@ -2347,7 +2347,7 @@ final class AccountDeleteTests: XCTestCase {
         await inputData103.persist()
         AccountDeleteURLProtocol.handler = { recorded in
             if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
-                return (200, "{}")
+                return (200, #"{"reset":true}"#)
             }
             if recorded.method == "DELETE", recorded.path.hasPrefix(ApiConst.walksPath) {
                 return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
@@ -2377,6 +2377,149 @@ final class AccountDeleteTests: XCTestCase {
         }
         XCTAssertEqual(inputData103.accountDeleteStep, .failed)
         XCTAssertEqual(inputData103.snapshot.routes.map(\.id), [route.id])
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
+    func testケース104_リセット成功後に並行削除の一方が追跡失敗し他方が通信エラーでもその散歩を戻すことを確認する() async throws {
+        let inputData104 = try Self.makeAPIModel()
+        inputData104.snapshot.hasCompletedOnboarding = true
+        inputData104.snapshot.weightLogs = [WeightLog(weightKg: 60)]
+        await inputData104.persist()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (200, #"{"reset":true}"#)
+            }
+            return (200, "{}")
+        }
+        inputData104.resetAllJourneyCourses()
+        for _ in 0..<80 where inputData104.isResetting {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(inputData104.snapshot.weightLogs.isEmpty)
+        let first = WalkRoute(
+            name: "朝",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2B"
+        )
+        let second = WalkRoute(
+            name: "夜",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2C"
+        )
+        inputData104.snapshot.routes = [first, second]
+        await inputData104.persist()
+        let firstHold = ResponseHold()
+        let secondHold = ResponseHold()
+        let trackingHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.contains("walk_01J8ZM1A2B") {
+                firstHold.waitUntilOpen()
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.contains("walk_01J8ZM1A2C") {
+                secondHold.waitUntilOpen()
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                trackingHold.waitUntilOpen()
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData104.deleteRoute(id: first.id)
+        inputData104.deleteRoute(id: second.id)
+        for _ in 0..<50 where AccountDeleteURLProtocol.records.filter({ $0.method == "DELETE" && $0.path.hasPrefix(ApiConst.walksPath) }).count < 2 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        secondHold.open()
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.accountDeletionPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        trackingHold.open()
+        for _ in 0..<80 where inputData104.accountDeleteStep != .failed {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        firstHold.open()
+        for _ in 0..<80 where !inputData104.snapshot.routes.contains(where: { $0.id == first.id }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(inputData104.accountDeleteStep, .failed)
+        XCTAssertTrue(inputData104.snapshot.routes.contains(where: { $0.id == first.id }))
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
+    func testケース105_旧アカウントの削除追跡中に再登録したあと新しい散歩の削除失敗でその散歩を戻すことを確認する() async throws {
+        let inputData105 = try Self.makeAPIModel()
+        inputData105.snapshot.hasCompletedOnboarding = true
+        let oldRoute = WalkRoute(
+            name: "旧",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2D"
+        )
+        inputData105.snapshot.routes = [oldRoute]
+        await inputData105.persist()
+        let trackingHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.contains("walk_01J8ZM1A2D") {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                trackingHold.waitUntilOpen()
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData105.deleteRoute(id: oldRoute.id)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.accountDeletionPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let startedGeneration = inputData105.resetGeneration
+        await inputData105.clearLocalDataAfterAccountDeleted(expectedGeneration: startedGeneration)
+        XCTAssertFalse(inputData105.snapshot.hasCompletedOnboarding)
+        inputData105.completeOnboarding(
+            OnboardingProfileInput(
+                displayName: "みお",
+                gender: .female,
+                imageColor: ImageColor.defaultColor(for: .female),
+                imageColorManuallySet: false,
+                heightCm: 160,
+                weightKg: 52,
+                targetWeightKg: 50,
+                residence: .unset
+            )
+        )
+        let newRoute = WalkRoute(
+            name: "新",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2E"
+        )
+        inputData105.snapshot.routes = [newRoute]
+        await inputData105.persist()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.contains("walk_01J8ZM1A2E") {
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData105.deleteRoute(id: newRoute.id)
+        for _ in 0..<80 where !inputData105.snapshot.routes.contains(where: { $0.id == newRoute.id }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(inputData105.snapshot.routes.map(\.id), [newRoute.id])
+        trackingHold.open()
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(inputData105.snapshot.routes.map(\.id), [newRoute.id])
+        XCTAssertTrue(inputData105.snapshot.hasCompletedOnboarding)
         AccountDeleteCredentialStore.clear()
     }
 
