@@ -28,6 +28,8 @@ enum HealthDistanceConst {
     static let sourceHealthKit = "healthkit"
     static let sourceManual = "manual"
     static let backgroundPendingKey = "pairfit.health.backgroundUploadPending"
+    static let closedDayDefaultsKey = "pairfit.health.closedWalkingDays"
+    static let closedWalkDefaultsKey = "pairfit.walk.closedCreates"
     static let backgroundDeliveryEntitlement = "com.apple.developer.healthkit.background-delivery"
     static let backgroundFrequency = HKUpdateFrequency.hourly
     static let daySeconds: TimeInterval = 86_400

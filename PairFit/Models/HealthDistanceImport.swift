@@ -97,5 +97,27 @@ enum HealthDistanceStore {
         defaults.removeObject(forKey: HealthDistanceConst.authorizedDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.readableDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.backgroundPendingKey)
+        defaults.removeObject(forKey: HealthDistanceConst.closedDayDefaultsKey)
+        defaults.removeObject(forKey: HealthDistanceConst.closedWalkDefaultsKey)
+    }
+
+    static func closedDays(defaults: UserDefaults) -> Set<String> {
+        Set(defaults.stringArray(forKey: HealthDistanceConst.closedDayDefaultsKey) ?? [])
+    }
+
+    static func rememberClosedDay(_ day: String, defaults: UserDefaults) {
+        var days = closedDays(defaults: defaults)
+        days.insert(day)
+        defaults.set(Array(days), forKey: HealthDistanceConst.closedDayDefaultsKey)
+    }
+
+    static func closedWalks(defaults: UserDefaults) -> Set<String> {
+        Set(defaults.stringArray(forKey: HealthDistanceConst.closedWalkDefaultsKey) ?? [])
+    }
+
+    static func rememberClosedWalk(_ id: UUID, defaults: UserDefaults) {
+        var ids = closedWalks(defaults: defaults)
+        ids.insert(id.uuidString)
+        defaults.set(Array(ids), forKey: HealthDistanceConst.closedWalkDefaultsKey)
     }
 }

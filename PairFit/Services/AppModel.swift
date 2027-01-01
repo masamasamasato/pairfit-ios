@@ -595,6 +595,7 @@ final class AppModel: ObservableObject {
         for key in dayKeys {
             guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return }
             guard let km = walkingByDay[key] else { continue }
+            guard !HealthDistanceImport.closedDays(defaults: inviteDefaults).contains(key) else { continue }
             do {
                 _ = try await api.saveWalkingDistance(
                     recordedDate: key,
@@ -602,6 +603,10 @@ final class AppModel: ObservableObject {
                 )
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
             } catch {
+                if (error as? ApiFault) == .weeklyResultClosed {
+                    HealthDistanceImport.rememberClosedDay(key, defaults: inviteDefaults)
+                    continue
+                }
                 if Self.stopsWalkingUpload(error) {
                     noteRemoteWriteFailure(error, generation: generation)
                     return
@@ -1601,6 +1606,10 @@ final class AppModel: ObservableObject {
                 deletedWhileCreating.remove(credited.id)
                 return
             }
+            if HealthDistanceImport.closedWalks(defaults: inviteDefaults).contains(credited.id.uuidString) {
+                creatingWalkIDs.remove(credited.id)
+                return
+            }
             let latest = snapshot.routes.first(where: { $0.id == credited.id }) ?? credited
             let spotIDs = latest.spotIDs.compactMap { spotRemoteID(for: $0) }
             let body = ApiScreenMapper.walkInput(from: latest, spotIDs: spotIDs)
@@ -1661,6 +1670,10 @@ final class AppModel: ObservableObject {
             } catch {
                 creatingWalkIDs.remove(credited.id)
                 deletedWhileCreating.remove(credited.id)
+                if (error as? ApiFault) == .weeklyResultClosed {
+                    HealthDistanceImport.rememberClosedWalk(credited.id, defaults: inviteDefaults)
+                    return
+                }
                 if (error as? ApiFault) == .accountDeleted {
                     noteRemoteWriteFailure(error, generation: generation)
                     return
