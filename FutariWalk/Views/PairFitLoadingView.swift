@@ -36,6 +36,7 @@ struct PairFitLoadingMark: View {
     var side: CGFloat
     var reduceMotion: Bool
     var startedAt: Date
+    var usesDark: Bool = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { context in
@@ -58,7 +59,7 @@ struct PairFitLoadingMark: View {
             )
             ZStack {
                 PairFitBarShape()
-                    .fill(Color(hex: LoadingConst.barBlueHex))
+                    .fill(barColor)
                 PairFitArcShape()
                     .stroke(
                         Color(hex: LoadingConst.arcTerracottaHex),
@@ -70,7 +71,7 @@ struct PairFitLoadingMark: View {
             let progress = LoadingMotion.cycleProgress(elapsed: elapsed)
             ZStack {
                 PairFitBarShape()
-                    .fill(Color(hex: LoadingConst.barBlueHex))
+                    .fill(barColor)
                 PairFitArcShape()
                     .trim(from: 0, to: LoadingMotion.arcTrim(progress: progress))
                     .stroke(
@@ -80,6 +81,10 @@ struct PairFitLoadingMark: View {
                     .opacity(LoadingMotion.arcOpacity(progress: progress))
             }
         }
+    }
+
+    private var barColor: Color {
+        Color(hex: usesDark ? LoadingConst.barBlueOnDarkHex : LoadingConst.barBlueHex)
     }
 }
 
@@ -94,7 +99,7 @@ struct PairFitLoadingView: View {
     @State private var revealed = false
 
     var body: some View {
-        Group {
+        ZStack {
             if revealed {
                 content
             } else {
@@ -113,6 +118,7 @@ struct PairFitLoadingView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LoadingConst.accessibilityLabel)
         .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityHidden(!revealed)
     }
 
     private var content: some View {
@@ -120,7 +126,8 @@ struct PairFitLoadingView: View {
             PairFitLoadingMark(
                 side: size.side,
                 reduceMotion: reduceMotion,
-                startedAt: appearedAt
+                startedAt: appearedAt,
+                usesDark: usesDarkMessage || colorScheme == .dark
             )
             if let message, !message.isEmpty {
                 Text(message)

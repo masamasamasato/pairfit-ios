@@ -107,4 +107,10 @@ final class LoadingIndicatorTests: XCTestCase {
         XCTAssertEqual(inputData15, 0x1C1C1E)
         XCTAssertNotEqual(inputData15, 0xFFFFFF)
     }
+
+    func testケース16_ダーク表示の青がライトの青と違うことを確認する() {
+        let inputData16 = LoadingConst.barBlueOnDarkHex
+        XCTAssertEqual(inputData16, 0x5B8BB5)
+        XCTAssertNotEqual(inputData16, LoadingConst.barBlueHex)
+    }
 }

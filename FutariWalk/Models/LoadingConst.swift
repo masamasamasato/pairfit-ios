@@ -15,6 +15,8 @@ enum LoadingConst {
     static let largeSide: CGFloat = 56
 
     static let barBlueHex: UInt32 = 0x3A668C
+    /// ダーク背景 `#1C1C1E` で 3:1 以上になる青。
+    static let barBlueOnDarkHex: UInt32 = 0x5B8BB5
     static let arcTerracottaHex: UInt32 = 0xC25934
     static let darkCanvasHex: UInt32 = 0x1C1C1E
 
