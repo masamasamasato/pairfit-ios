@@ -375,6 +375,8 @@ final class NotificationSettingsTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         let inputData18 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        inputData18.notificationSettings = .off
+        NotificationSettingsStore.save(.off, defaults: defaults)
         center.status = .authorized
         var releaseFirst: CheckedContinuation<Void, Never>?
         center.addHandler = { [center] request in
