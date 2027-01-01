@@ -121,11 +121,15 @@ struct LaunchRootView: View {
                         Task { await model.prepareWeeklyResult() }
                     }
                     .onChange(of: scenePhase) { _, phase in
+                        model.setWeeklyResultSceneActive(phase == .active)
                         guard phase == .active else { return }
                         Task {
                             await model.refreshPairStatus()
                             await model.prepareWeeklyResult()
                         }
+                    }
+                    .onAppear {
+                        model.setWeeklyResultSceneActive(scenePhase == .active)
                     }
                     .alert(model.weeklyResultTitle ?? "", isPresented: weeklyResultPresented) {
                         Button(WeeklyResultConst.closeTitle) {

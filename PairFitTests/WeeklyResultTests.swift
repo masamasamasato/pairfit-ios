@@ -250,24 +250,65 @@ final class WeeklyResultTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         let inputData22 = try Self.makeAPIModel(defaults: defaults)
         inputData22.applyPairStatus(.paired, inviteCheckID: inputData22.invitePairCheckID)
-        let hold = WeeklyResultResponseHold()
+        let firstHold = WeeklyResultResponseHold()
+        let secondHold = WeeklyResultResponseHold()
+        WeeklyResultURLProtocol.holds = [firstHold, secondHold]
         WeeklyResultURLProtocol.handler = { _ in
-            hold.waitUntilOpen()
-            return (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+            (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
         }
         let now = Self.mondayMorning()
         async let first: Void = inputData22.prepareWeeklyResult(now: now)
+        for _ in 0..<50 where WeeklyResultURLProtocol.records.count < 1 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         async let second: Void = inputData22.prepareWeeklyResult(now: now)
         for _ in 0..<50 where WeeklyResultURLProtocol.records.count < 2 {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        hold.open()
+        firstHold.open()
         await first
-        await second
         XCTAssertEqual(inputData22.weeklyResultTitle, WeeklyResultConst.winTitle)
+        inputData22.dismissWeeklyResult()
+        secondHold.open()
+        await second
+        XCTAssertNil(inputData22.weeklyResultTitle)
         XCTAssertEqual(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey), WeeklyResult.weekKey(now: now))
-        await inputData22.prepareWeeklyResult(now: now)
-        XCTAssertEqual(WeeklyResultURLProtocol.records.count, 2)
+    }
+
+    @MainActor
+    func testケース24_ペア状態が確定して未連携なら古いホームの相手では表示しないことを確認する() async throws {
+        let suite = "weekly-stale-home-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData24 = try Self.makeAPIModel(defaults: defaults)
+        inputData24.homeScreen = Self.homeWithPartner()
+        inputData24.applyPairStatus(.none, inviteCheckID: inputData24.invitePairCheckID)
+        WeeklyResultURLProtocol.handler = { _ in
+            (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+        }
+        await inputData24.prepareWeeklyResult(now: Self.mondayMorning())
+        XCTAssertNil(inputData24.weeklyResultTitle)
+        XCTAssertNil(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey))
+        XCTAssertTrue(WeeklyResultURLProtocol.records.isEmpty)
+    }
+
+    @MainActor
+    func testケース25_画面が非アクティブのあいだは表示済みにしないことを確認する() async throws {
+        let suite = "weekly-inactive-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData25 = try Self.makeAPIModel(defaults: defaults)
+        inputData25.applyPairStatus(.paired, inviteCheckID: inputData25.invitePairCheckID)
+        inputData25.setWeeklyResultSceneActive(false)
+        let now = Self.mondayMorning()
+        WeeklyResultURLProtocol.handler = { _ in
+            (200, Self.summaryJSON(weeklyResult: WeeklyResultConst.resultMe))
+        }
+        await inputData25.prepareWeeklyResult(now: now)
+        XCTAssertEqual(inputData25.weeklyResultTitle, WeeklyResultConst.winTitle)
+        XCTAssertNil(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey))
+        inputData25.setWeeklyResultSceneActive(true)
+        XCTAssertEqual(defaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey), WeeklyResult.weekKey(now: now))
     }
 
     @MainActor
@@ -307,7 +348,34 @@ final class WeeklyResultTests: XCTestCase {
         model.replaceAPIForTests(
             PairFitClient(session: URLSession(configuration: configuration), env: .localMock)
         )
+        model.setWeeklyResultSceneActive(true)
         return model
+    }
+
+    private static func homeWithPartner() -> HomeScreenData {
+        HomeScreenData(
+            myName: "まさと",
+            partnerName: "なな",
+            myGender: .male,
+            partnerGender: .female,
+            myStage: 2,
+            partnerStage: 7,
+            myColorHex: 0x3A668C,
+            partnerColorHex: 0xC25934,
+            myWeightChangeKg: nil,
+            partnerWeightChangeKg: nil,
+            myDistanceKm: 10.1,
+            partnerDistanceKm: 11.4,
+            listMyWeightSeries: [],
+            listPartnerWeightSeries: [],
+            listMyDistanceSeries: [],
+            listPartnerDistanceSeries: [],
+            listSeriesDates: [],
+            hasPartner: true,
+            journeyCourseID: nil,
+            journeyMyKm: nil,
+            journeyPartnerKm: nil
+        )
     }
 
     private static func mondayMorning() -> Date {
@@ -362,6 +430,7 @@ private final class WeeklyResultURLProtocol: URLProtocol {
         return storedRecords
     }
     static var handler: ((URLRequest) -> (Int, String))?
+    static var holds: [WeeklyResultResponseHold] = []
     private static let lock = NSLock()
     private static let queue = DispatchQueue(label: "weekly-result-url", attributes: .concurrent)
 
@@ -369,6 +438,7 @@ private final class WeeklyResultURLProtocol: URLProtocol {
         lock.lock()
         storedRecords = []
         handler = nil
+        holds = []
         lock.unlock()
     }
 
@@ -384,9 +454,11 @@ private final class WeeklyResultURLProtocol: URLProtocol {
         Self.lock.lock()
         Self.storedRecords.append(request.url?.path ?? "")
         let handler = Self.handler
+        let hold = Self.holds.isEmpty ? nil : Self.holds.removeFirst()
         Self.lock.unlock()
         Self.queue.async { [weak self] in
             guard let self else { return }
+            hold?.waitUntilOpen()
             let result = handler?(self.request) ?? (500, #"{"code":"UNHANDLED","message":"未処理"}"#)
             let response = HTTPURLResponse(
                 url: self.request.url ?? URL(string: "http://localhost")!,

@@ -29,6 +29,8 @@ final class AppModel: ObservableObject {
     @Published var selectedTab: RootTab = .home
     @Published var weeklyResultTitle: String?
     @Published var weeklyResultDetail: String?
+    var weeklyResultSceneActive = true
+    private var pendingWeeklyResultWeek: String?
     @Published var notificationSettings = NotificationSettings.default
     private var notificationApplySeq = 0
     private var notificationApplyTask: Task<NotificationApplyResult, Never>?
@@ -412,7 +414,7 @@ final class AppModel: ObservableObject {
         let startedWall = Date()
         let currentWeek = WeeklyResult.weekKey(now: now)
         let shown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
-        let hasPartner = isPaired || (homeScreen?.hasPartner ?? false)
+        let hasPartner = weeklyResultHasPartner()
         let pairID = pairFetchID
         let generation = resetGeneration
         guard hasPartner else { return }
@@ -422,7 +424,7 @@ final class AppModel: ObservableObject {
         guard acceptsPairFetch(pairID) else { return }
         let finishedNow = now.addingTimeInterval(Date().timeIntervalSince(startedWall))
         guard WeeklyResult.isSameWeek(started: now, finished: finishedNow) else { return }
-        let latestHasPartner = isPaired || (homeScreen?.hasPartner ?? false)
+        let latestHasPartner = weeklyResultHasPartner()
         guard latestHasPartner else {
             dismissWeeklyResult()
             return
@@ -444,7 +446,26 @@ final class AppModel: ObservableObject {
         weeklyResultDetail = String(format: WeeklyResultConst.kmFormat, distances.mine)
             + " / "
             + String(format: WeeklyResultConst.kmFormat, distances.partner)
-        inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.shownWeekDefaultsKey)
+        pendingWeeklyResultWeek = currentWeek
+        markWeeklyResultShownIfVisible()
+    }
+
+    private func weeklyResultHasPartner() -> Bool {
+        if pairStatusReady {
+            return isPaired
+        }
+        return homeScreen?.hasPartner ?? isPaired
+    }
+
+    func setWeeklyResultSceneActive(_ active: Bool) {
+        weeklyResultSceneActive = active
+        markWeeklyResultShownIfVisible()
+    }
+
+    func markWeeklyResultShownIfVisible() {
+        guard weeklyResultSceneActive else { return }
+        guard weeklyResultTitle != nil, let week = pendingWeeklyResultWeek else { return }
+        inviteDefaults.set(week, forKey: WeeklyResultConst.shownWeekDefaultsKey)
     }
 
     private func lastWeekDistances(
@@ -478,6 +499,7 @@ final class AppModel: ObservableObject {
     func dismissWeeklyResult() {
         weeklyResultTitle = nil
         weeklyResultDetail = nil
+        pendingWeeklyResultWeek = nil
     }
 
     func saveNotificationSettings(_ settings: NotificationSettings) async {
@@ -1260,6 +1282,7 @@ final class AppModel: ObservableObject {
             weeklyResultTitle = nil
             weeklyResultDetail = nil
             inviteDefaults.removeObject(forKey: WeeklyResultConst.shownWeekDefaultsKey)
+            pendingWeeklyResultWeek = nil
             inviteDefaults.removeObject(forKey: WeeklyResultConst.previousMineDefaultsKey)
             inviteDefaults.removeObject(forKey: WeeklyResultConst.previousPartnerDefaultsKey)
             inviteDefaults.removeObject(forKey: WeeklyResultConst.storedWeekDefaultsKey)
