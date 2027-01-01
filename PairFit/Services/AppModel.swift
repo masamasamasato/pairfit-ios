@@ -400,15 +400,21 @@ final class AppModel: ObservableObject {
         let currentWeek = WeeklyResult.weekKey(now: now)
         let shown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
         let hasPartner = isPaired || (homeScreen?.hasPartner ?? false)
+        let pairID = pairFetchID
+        let generation = resetGeneration
         guard hasPartner else { return }
         guard shown != currentWeek else { return }
-        guard let distances = await lastWeekDistances(now: now) else { return }
+        guard let distances = await lastWeekDistances(now: now, pairID: pairID, generation: generation) else { return }
+        guard acceptsRemoteFetch(generation) else { return }
+        guard acceptsPairFetch(pairID) else { return }
+        let latestShown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
+        guard latestShown != currentWeek else { return }
         inviteDefaults.set(distances.mine, forKey: WeeklyResultConst.previousMineDefaultsKey)
         inviteDefaults.set(distances.partner, forKey: WeeklyResultConst.previousPartnerDefaultsKey)
         inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.storedWeekDefaultsKey)
         guard WeeklyResult.shouldShow(
             hasPartner: hasPartner,
-            shownWeek: shown,
+            shownWeek: latestShown,
             currentWeek: currentWeek,
             previousMineKm: distances.mine,
             previousPartnerKm: distances.partner
@@ -421,7 +427,11 @@ final class AppModel: ObservableObject {
         inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.shownWeekDefaultsKey)
     }
 
-    private func lastWeekDistances(now: Date) async -> (mine: Double, partner: Double)? {
+    private func lastWeekDistances(
+        now: Date,
+        pairID: Int,
+        generation: Int
+    ) async -> (mine: Double, partner: Double)? {
         if skipsApi {
             let start = WeeklyResult.previousWeekStart(now: now)
             let end = WeeklyResult.weekStart(now: now)
@@ -430,10 +440,10 @@ final class AppModel: ObservableObject {
                 .reduce(0) { $0 + $1.distanceKm }
             return (mine, snapshot.partner.weeklyDistanceKm)
         }
-        let generation = resetGeneration
         do {
             let summary = try await api.getHomeSummary(periodRaw: ApiConst.lastWeekPeriod)
             guard acceptsRemoteFetch(generation) else { return nil }
+            guard acceptsPairFetch(pairID) else { return nil }
             guard let partnerKm = summary.partner?.distance_km else { return nil }
             return (summary.me.distance_km, partnerKm)
         } catch ApiFault.accountDeleted {

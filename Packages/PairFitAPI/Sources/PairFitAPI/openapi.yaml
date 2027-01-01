@@ -348,7 +348,7 @@ paths:
 
         '
       parameters:
-      - $ref: '#/components/parameters/Period'
+      - $ref: '#/components/parameters/HomePeriod'
       responses:
         '200':
           description: 取得成功
@@ -1192,6 +1192,20 @@ components:
         - week
         - month
         - start
+        default: week
+      example: week
+    HomePeriod:
+      name: period
+      in: query
+      required: false
+      description: ホームの比較期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定。省略時は week。
+      schema:
+        type: string
+        enum:
+        - week
+        - month
+        - start
+        - last_week
         default: week
       example: week
     WalkId:

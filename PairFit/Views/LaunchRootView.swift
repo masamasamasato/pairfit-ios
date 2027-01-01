@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LaunchRootView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var splashFinished = false
     @State private var logoVisible = false
     @State private var showRegister = false
@@ -118,6 +119,13 @@ struct LaunchRootView: View {
                     .onChange(of: model.pairStatusReady) { _, ready in
                         guard ready else { return }
                         Task { await model.prepareWeeklyResult() }
+                    }
+                    .onChange(of: scenePhase) { _, phase in
+                        guard phase == .active else { return }
+                        Task {
+                            await model.refreshPairStatus()
+                            await model.prepareWeeklyResult()
+                        }
                     }
                     .alert(model.weeklyResultTitle ?? "", isPresented: weeklyResultPresented) {
                         Button(WeeklyResultConst.closeTitle) {

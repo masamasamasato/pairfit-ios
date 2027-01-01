@@ -69,6 +69,20 @@ final class WeeklyResultTests: XCTestCase {
         XCTAssertEqual(WeeklyResult.previousWeekKey(now: now, calendar: calendar), "2026-12-28")
     }
 
+    func testケース10_ホーム集計の要求期間にlast_weekがあることを確認する() throws {
+        let inputData10 = try String(contentsOf: Self.bundledOpenAPI(), encoding: .utf8)
+        XCTAssertTrue(inputData10.contains("HomePeriod:"))
+        XCTAssertTrue(inputData10.contains("- last_week"))
+        XCTAssertTrue(inputData10.contains("$ref: '#/components/parameters/HomePeriod'"))
+    }
+
+    private static func bundledOpenAPI() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Packages/PairFitAPI/Sources/PairFitAPI/openapi.yaml")
+    }
+
     func testケース9_初回でも先週の距離があれば表示することを確認する() {
         let inputData9Shown: String? = nil
         XCTAssertTrue(WeeklyResult.shouldShow(
