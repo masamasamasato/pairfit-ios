@@ -516,6 +516,9 @@ final class AccountDeleteTests: XCTestCase {
             if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
                 return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
             }
+            guard recorded.path.hasSuffix(ApiConst.accountDeletionPath) else {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
             deletionPolls += 1
             if deletionPolls == 1 {
                 return (200, Self.jobJSON(status: "pending", receipt: nil))
@@ -550,6 +553,9 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(AccountDeleteCredentialStore.clear())
         AccountDeleteURLProtocol.handler = { recorded in
             if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            guard recorded.path.hasSuffix(ApiConst.accountDeletionPath) else {
                 return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
             }
             return (200, Self.jobJSON(status: "pending", receipt: nil))
