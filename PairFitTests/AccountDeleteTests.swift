@@ -1428,7 +1428,7 @@ final class AccountDeleteTests: XCTestCase {
         await inputData79.persist()
         let meHold = ResponseHold()
         AccountDeleteURLProtocol.handler = { recorded in
-            if recorded.path.hasSuffix(ApiConst.mePath) {
+            if recorded.method == "GET", recorded.path.hasSuffix(ApiConst.mePath) {
                 meHold.waitUntilOpen()
                 return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
             }
@@ -1440,11 +1440,21 @@ final class AccountDeleteTests: XCTestCase {
         }
         XCTAssertFalse(inputData79.snapshot.hasCompletedOnboarding)
         let loading = Task { await inputData79.loadMe() }
-        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.mePath) }) {
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "GET" && $0.path.hasSuffix(ApiConst.mePath) }) {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        inputData79.snapshot.hasCompletedOnboarding = true
-        await inputData79.persist()
+        inputData79.completeOnboarding(
+            OnboardingProfileInput(
+                displayName: "みお",
+                gender: .female,
+                imageColor: ImageColor.defaultColor(for: .female),
+                imageColorManuallySet: false,
+                heightCm: 160,
+                weightKg: 52,
+                targetWeightKg: 50,
+                residence: .unset
+            )
+        )
         meHold.open()
         await loading.value
         try await Task.sleep(nanoseconds: 200_000_000)
