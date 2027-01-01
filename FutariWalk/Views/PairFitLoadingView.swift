@@ -193,7 +193,7 @@ struct PairFitLoadingDemoView: View {
             Text(title)
                 .font(DS.FontToken.caption)
                 .foregroundStyle(prefersDark ? Color.white.opacity(0.72) : DS.ColorToken.textTertiary)
-            PairFitLoadingView(size: size)
+            PairFitLoadingView(size: size, usesDarkMessage: prefersDark)
         }
     }
 }
