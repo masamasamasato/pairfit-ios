@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 @testable import PairFit
 
@@ -10,7 +11,56 @@ private enum NotificationTestConst {
     static let invalidMinute = 80
 }
 
+private final class NotificationCenterMock: NotificationCentering {
+    var status: UNAuthorizationStatus = .notDetermined
+    var requestGranted = true
+    var requestCount = 0
+    var added: [UNNotificationRequest] = []
+    var removedPending: [String] = []
+    var removedDelivered: [String] = []
+
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        status
+    }
+
+    func requestAuthorization() async throws -> Bool {
+        requestCount += 1
+        if requestGranted {
+            status = .authorized
+        } else {
+            status = .denied
+        }
+        return requestGranted
+    }
+
+    func add(_ request: UNNotificationRequest) async throws {
+        added.append(request)
+    }
+
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
+        removedPending.append(contentsOf: identifiers)
+    }
+
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+        removedDelivered.append(contentsOf: identifiers)
+    }
+}
+
 final class NotificationSettingsTests: XCTestCase {
+    private var center = NotificationCenterMock()
+
+    override func setUp() {
+        super.setUp()
+        center = NotificationCenterMock()
+        LocalNotificationService.center = center
+        LocalNotificationService.lastAppliedForTests = nil
+    }
+
+    override func tearDown() {
+        LocalNotificationService.center = SystemNotificationCenter()
+        LocalNotificationService.lastAppliedForTests = nil
+        super.tearDown()
+    }
     func testケース1_初期設定が毎週月曜9時であることを確認する() {
         let inputData1 = NotificationSettings.default
         XCTAssertEqual(inputData1.mode, .weekly)
@@ -82,5 +132,105 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(inputData6.notificationSettings.mode, .off)
         XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults).mode, .off)
         XCTAssertEqual(LocalNotificationService.lastAppliedForTests?.mode, .off)
+        XCTAssertEqual(center.removedPending, [NotificationConst.requestIdentifier])
+        XCTAssertEqual(center.removedDelivered, [NotificationConst.requestIdentifier])
+    }
+
+    func testケース7_起動時に未許可のとき許可を求めず予約しないことを確認する() async {
+        let inputData7 = NotificationSettings.default
+        center.status = .notDetermined
+        let result = await LocalNotificationService.apply(inputData7, requestPermission: false)
+        XCTAssertEqual(result, .permissionDenied)
+        XCTAssertEqual(center.requestCount, 0)
+        XCTAssertTrue(center.added.isEmpty)
+    }
+
+    func testケース8_起動時に許可済みのとき日本時間で予約することを確認する() async {
+        let inputData8 = NotificationSettings.default
+        center.status = .authorized
+        let result = await LocalNotificationService.apply(inputData8, requestPermission: false)
+        XCTAssertEqual(result, .applied)
+        XCTAssertEqual(center.requestCount, 0)
+        XCTAssertEqual(center.added.count, 1)
+        let trigger = center.added.first?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.timeZone?.identifier, NotificationConst.timeZoneIdentifier)
+        XCTAssertEqual(trigger?.dateComponents.hour, NotificationConst.defaultHour)
+        XCTAssertEqual(trigger?.dateComponents.minute, NotificationConst.defaultMinute)
+        XCTAssertEqual(trigger?.dateComponents.weekday, NotificationConst.defaultWeekday)
+        XCTAssertEqual(center.added.first?.content.body, NotificationConst.weeklyBody)
+    }
+
+    @MainActor
+    func testケース9_通知設定を保存したとき許可を求めることを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-save-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-save-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData9 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        center.status = .notDetermined
+        center.requestGranted = true
+        let result = await inputData9.saveNotificationSettings(.default)
+        XCTAssertEqual(result, .applied)
+        XCTAssertEqual(center.requestCount, 1)
+        XCTAssertEqual(center.added.count, 1)
+        XCTAssertEqual(inputData9.notificationSettings, NotificationSettings.default)
+    }
+
+    func testケース10_許可を拒否したとき予約しないことを確認する() async {
+        let inputData10 = NotificationSettings.default
+        center.status = .notDetermined
+        center.requestGranted = false
+        let result = await LocalNotificationService.apply(inputData10, requestPermission: true)
+        XCTAssertEqual(result, .permissionDenied)
+        XCTAssertEqual(center.requestCount, 1)
+        XCTAssertTrue(center.added.isEmpty)
+    }
+
+    func testケース11_毎日のとき毎日向けの文言で予約することを確認する() async {
+        let inputData11 = NotificationSettings(
+            mode: .daily,
+            weekday: NotificationConst.defaultWeekday,
+            hour: NotificationConst.defaultHour,
+            minute: NotificationConst.defaultMinute
+        )
+        center.status = .authorized
+        let result = await LocalNotificationService.apply(inputData11, requestPermission: false)
+        XCTAssertEqual(result, .applied)
+        XCTAssertEqual(center.added.first?.content.body, NotificationConst.dailyBody)
+        XCTAssertFalse(NotificationConst.dailyBody.contains("体重"))
+        XCTAssertFalse(NotificationConst.dailyBody.contains("パートナー"))
+        let trigger = center.added.first?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertNil(trigger?.dateComponents.weekday)
+    }
+
+    func testケース12_オフのとき届いた通知も消すことを確認する() async {
+        let inputData12 = NotificationSettings.off
+        let result = await LocalNotificationService.apply(inputData12, requestPermission: false)
+        XCTAssertEqual(result, .applied)
+        XCTAssertEqual(center.removedPending, [NotificationConst.requestIdentifier])
+        XCTAssertEqual(center.removedDelivered, [NotificationConst.requestIdentifier])
+        XCTAssertTrue(center.added.isEmpty)
+    }
+
+    @MainActor
+    func testケース13_起動したとき未許可なら許可を求めないことを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-launch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-launch-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        NotificationSettingsStore.save(.default, defaults: defaults)
+        let inputData13 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        center.status = .notDetermined
+        await inputData13.bootstrap()
+        XCTAssertEqual(center.requestCount, 0)
+        XCTAssertTrue(center.added.isEmpty)
     }
 }
