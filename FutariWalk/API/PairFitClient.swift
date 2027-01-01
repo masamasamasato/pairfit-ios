@@ -141,7 +141,9 @@ final class PairFitClient {
     }
     func getAccountDeletionRequest(receipt: String) throws -> URLRequest {
         var request = try urlRequest(getAccountDeletionCall())
-        request.setValue(receipt, forHTTPHeaderField: ApiConst.deletionReceiptHeader)
+        if !receipt.isEmpty {
+            request.setValue(receipt, forHTTPHeaderField: ApiConst.deletionReceiptHeader)
+        }
         return request
     }
     func getPairRequest() throws -> URLRequest { try urlRequest(getPairCall()) }

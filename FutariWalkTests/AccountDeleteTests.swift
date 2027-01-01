@@ -119,6 +119,9 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(statusRequest.httpMethod, "GET")
         XCTAssertEqual(statusRequest.url?.path, "/v1/account/deletion")
         XCTAssertEqual(statusRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader), inputData13)
+        let jwtOnlyRequest = try client.getAccountDeletionRequest(receipt: "")
+        XCTAssertEqual(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
+        XCTAssertNil(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader))
     }
 
     func testケース14_削除ジョブのexampleJSONをデコードしたとき状態が取れることを確認する() throws {
@@ -211,6 +214,30 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(inputData22.acceptsLocationUpdatesForTests)
         inputData22.start(simulateIfNeeded: true)
         XCTAssertTrue(inputData22.acceptsLocationUpdatesForTests)
+    }
+
+    func testケース23_保存データを読めず削除も終わらないとき未読のJSONを守ることを確認する() {
+        let inputData23 = false
+        XCTAssertTrue(AccountDeleteModel.shouldProtectUnreadSnapshot(deletionFinished: inputData23))
+        XCTAssertFalse(AccountDeleteModel.shouldProtectUnreadSnapshot(deletionFinished: true))
+    }
+
+    @MainActor
+    func testケース24_削除の再開が失敗した起動では保存データを上書きしないことを確認する() async throws {
+        let inputData24 = try Self.makeModel()
+        inputData24.accountDeleteStep = .failed
+        inputData24.noteDeletionResumeAfterLoadFailure()
+        XCTAssertTrue(inputData24.keepsStoredSnapshot)
+        inputData24.accountDeleteStep = .idle
+        inputData24.noteDeletionResumeAfterLoadFailure()
+        XCTAssertFalse(inputData24.keepsStoredSnapshot)
+    }
+
+    func testケース25_削除で世代が変わったあとは消した体重を戻さないことを確認する() {
+        let inputData25 = false
+        XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: inputData25, serverDone: false))
+        XCTAssertFalse(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: true))
+        XCTAssertTrue(AccountDeleteModel.shouldRestoreDeletedRecord(generationMatches: true, serverDone: false))
     }
 
     @MainActor

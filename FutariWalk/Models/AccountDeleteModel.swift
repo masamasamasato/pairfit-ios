@@ -69,4 +69,14 @@ enum AccountDeleteModel {
     static func shouldRewriteSnapshot(generationMatches: Bool) -> Bool {
         generationMatches
     }
+
+    /// 保存データを読めず、削除も終わっていないときは未読の JSON を守る。
+    static func shouldProtectUnreadSnapshot(deletionFinished: Bool) -> Bool {
+        !deletionFinished
+    }
+
+    /// 削除で世代が進んだあとや、サーバー削除済みのときは、失敗した削除の記録を戻さない。
+    static func shouldRestoreDeletedRecord(generationMatches: Bool, serverDone: Bool) -> Bool {
+        generationMatches && !serverDone
+    }
 }
