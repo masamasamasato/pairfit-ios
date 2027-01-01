@@ -1107,24 +1107,26 @@ final class AccountDeleteTests: XCTestCase {
     func testケース69_削除完了待ちのあと再登録したとき遅れて完了した削除が新しいデータを消さないことを確認する() async throws {
         let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
         let inputData69 = try Self.makeAPIModel()
+        AccountDeleteConst.pollIntervalNanosecondsForTests = 20_000_000
         inputData69.snapshot.hasCompletedOnboarding = true
         inputData69.accountDeleteStep = .confirm
-        var getCount = 0
+        let completion = CompletionGate()
         AccountDeleteURLProtocol.handler = { recorded in
             if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.accountPath) {
                 return (202, Self.jobJSON(status: "pending", receipt: receipt))
             }
             if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
-                getCount += 1
-                if getCount < 8 {
-                    return (200, Self.jobJSON(status: "pending", receipt: nil))
+                if completion.allowCompleted {
+                    return (200, Self.jobJSON(status: "completed", receipt: nil))
                 }
-                return (200, Self.jobJSON(status: "completed", receipt: nil))
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
             }
             return (200, "{}")
         }
         let deletion = Task { await inputData69.deleteAccount() }
-        try await Task.sleep(nanoseconds: 30_000_000)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.accountDeletionPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         inputData69.noteRemoteWriteFailure(ApiFault.accountDeleted)
         for _ in 0..<50 where inputData69.snapshot.hasCompletedOnboarding {
             try await Task.sleep(nanoseconds: 20_000_000)
@@ -1132,6 +1134,7 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertFalse(inputData69.snapshot.hasCompletedOnboarding)
         inputData69.snapshot.hasCompletedOnboarding = true
         await inputData69.persist()
+        completion.allowCompleted = true
         await deletion.value
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertTrue(inputData69.snapshot.hasCompletedOnboarding)
@@ -1194,6 +1197,10 @@ final class AccountDeleteTests: XCTestCase {
         }
         return #"{"deletion_id":"del_01J8ZK9A1B","status":"\#(status)"}"#
     }
+}
+
+private final class CompletionGate: @unchecked Sendable {
+    var allowCompleted = false
 }
 
 private final class CountingSnapshotSync: CoupleSyncService {
