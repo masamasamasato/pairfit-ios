@@ -1,0 +1,100 @@
+import XCTest
+@testable import PairFit
+
+private enum HealthDistanceTestConst {
+    static let hourSeconds: TimeInterval = 3_600
+    static let daySeconds: TimeInterval = 86_400
+}
+
+final class HealthDistanceTests: XCTestCase {
+    func testケース1_散歩と歩行距離が同じ日にあるとき大きい方だけを使うことを確認する() {
+        let inputData1Walk = 2.0
+        let inputData1Walking = 3.5
+        XCTAssertEqual(HealthDistanceImport.creditedKm(walkKm: inputData1Walk, walkingKm: inputData1Walking), 3.5)
+    }
+
+    func testケース2_歩行距離が散歩より短いとき散歩の距離を使うことを確認する() {
+        let inputData2Walk = 4.2
+        let inputData2Walking = 1.1
+        XCTAssertEqual(HealthDistanceImport.creditedKm(walkKm: inputData2Walk, walkingKm: inputData2Walking), 4.2)
+    }
+
+    func testケース3_歩行距離がないとき散歩の距離だけを使うことを確認する() {
+        let inputData3Walk = 1.5
+        XCTAssertEqual(HealthDistanceImport.creditedKm(walkKm: inputData3Walk, walkingKm: nil), 1.5)
+    }
+
+    func testケース4_どちらも0のとき0であることを確認する() {
+        let inputData4Walk = HealthDistanceConst.minimumKm
+        let inputData4Walking = HealthDistanceConst.minimumKm
+        XCTAssertEqual(HealthDistanceImport.creditedKm(walkKm: inputData4Walk, walkingKm: inputData4Walking), 0)
+    }
+
+    func testケース5_使えない端末のとき手入力と出すことを確認する() {
+        let inputData5Available = false
+        XCTAssertEqual(
+            HealthDistanceImport.statusTitle(isAvailable: inputData5Available, authorized: false),
+            HealthDistanceConst.manualRowTitle
+        )
+    }
+
+    func testケース6_許可前のとき連携すると出すことを確認する() {
+        let inputData6Authorized = false
+        XCTAssertEqual(
+            HealthDistanceImport.statusTitle(isAvailable: true, authorized: inputData6Authorized),
+            HealthDistanceConst.connectTitle
+        )
+    }
+
+    func testケース7_許可後のとき連携済みと出すことを確認する() {
+        let inputData7Authorized = true
+        XCTAssertEqual(
+            HealthDistanceImport.statusTitle(isAvailable: true, authorized: inputData7Authorized),
+            HealthDistanceConst.connectedTitle
+        )
+    }
+
+    func testケース8_同じ日の散歩距離を合計することを確認する() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let day = calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 8))!
+        let inputData8 = [
+            WalkRoute(name: "朝", startedAt: day, points: [], distanceKm: 1.2),
+            WalkRoute(name: "夜", startedAt: day.addingTimeInterval(HealthDistanceTestConst.hourSeconds), points: [], distanceKm: 0.8),
+            WalkRoute(name: "翌日", startedAt: day.addingTimeInterval(HealthDistanceTestConst.daySeconds), points: [], distanceKm: 5)
+        ]
+        let key = HealthDistanceImport.dayKey(for: day, calendar: calendar)
+        XCTAssertEqual(HealthDistanceImport.walkKm(on: key, routes: inputData8, calendar: calendar), 2.0, accuracy: 0.001)
+    }
+
+    func testケース9_取り込んだ日次距離を保存して読み戻せることを確認する() {
+        let suite = "pairfit.health.test.case9"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData9 = ["2027-01-04": 3.2]
+        HealthDistanceStore.save(inputData9, defaults: defaults, key: HealthDistanceConst.dailyDefaultsKey)
+        XCTAssertEqual(HealthDistanceStore.load(defaults: defaults, key: HealthDistanceConst.dailyDefaultsKey)["2027-01-04"], 3.2)
+    }
+
+    func testケース10_手入力が0_1km単位でないとき保存しないことを確認する() {
+        let inputData10 = 1.25
+        let inputData10Valid = 1.2
+        XCTAssertFalse(HealthDistanceImport.isValidManualKm(inputData10))
+        XCTAssertTrue(HealthDistanceImport.isValidManualKm(inputData10Valid))
+    }
+
+    func testケース11_週の距離は日ごとの大きい方を足すことを確認する() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let day = calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 8))!
+        let key = HealthDistanceImport.dayKey(for: day, calendar: calendar)
+        let inputData11 = [WalkRoute(name: "朝", startedAt: day, points: [], distanceKm: 1.0)]
+        let weekly = HealthDistanceImport.weeklyCreditedKm(
+            dayKeys: [key],
+            routes: inputData11,
+            walkingByDay: [key: 2.5],
+            calendar: calendar
+        )
+        XCTAssertEqual(weekly, 2.5, accuracy: 0.001)
+    }
+}

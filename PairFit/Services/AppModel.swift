@@ -400,7 +400,7 @@ final class AppModel: ObservableObject {
             await loadWalks()
         }
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
-        let health = await healthKit.weeklyWalkingDistanceKm()
+        let health = await importedWeeklyDistance()
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
         lastHealthWeeklyKm = health.km
         lastHealthFallback = health.usedFallback
@@ -412,6 +412,84 @@ final class AppModel: ObservableObject {
         await loadTravel()
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await persist()
+    }
+
+    var healthDistanceStatusTitle: String {
+        HealthDistanceImport.statusTitle(
+            isAvailable: healthKit.isAvailable,
+            authorized: inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey)
+        )
+    }
+
+    func connectHealthDistance() async {
+        let authorized = await healthKit.requestReadAuthorization()
+        inviteDefaults.set(authorized, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await refreshHealthDistance()
+    }
+
+    func saveManualWalkingDistance(km: Double, now: Date = Date()) async {
+        guard HealthDistanceImport.isValidManualKm(km) else {
+            statusMessage = ApiConst.saveFailed
+            return
+        }
+        let day = HealthDistanceImport.dayKey(for: now)
+        var manual = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
+        manual[day] = HealthDistanceImport.roundedKm(km)
+        HealthDistanceStore.save(manual, defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
+        await refreshHealthDistance()
+    }
+
+    private func importedWeeklyDistance() async -> (km: Double, usedFallback: Bool) {
+        let dayKeys = HealthDistanceImport.recentDayKeys()
+        var walkingByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
+        var source = WalkingDistanceInput.Source.manual
+        let authorized = inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey)
+        if authorized, healthKit.isAvailable {
+            var healthByDay: [String: Double] = [:]
+            for key in dayKeys {
+                if let km = await healthKit.dailyWalkingDistanceKm(dayKey: key) {
+                    healthByDay[key] = km
+                }
+            }
+            if healthByDay.values.contains(where: { $0 > HealthDistanceConst.minimumKm }) {
+                walkingByDay = healthByDay
+                source = .healthkit
+                HealthDistanceStore.save(healthByDay, defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
+            }
+        }
+        let weekly = HealthDistanceImport.weeklyCreditedKm(
+            dayKeys: dayKeys,
+            routes: snapshot.routes,
+            walkingByDay: walkingByDay
+        )
+        if !skipsApi {
+            await uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+        }
+        let usedFallback = walkingByDay.isEmpty
+        return (weekly, usedFallback)
+    }
+
+    private func uploadWalkingDistances(
+        dayKeys: [String],
+        walkingByDay: [String: Double],
+        source: WalkingDistanceInput.Source
+    ) async {
+        let generation = resetGeneration
+        for key in dayKeys {
+            guard let km = walkingByDay[key] else { continue }
+            do {
+                _ = try await api.saveWalkingDistance(
+                    recordedDate: key,
+                    body: WalkingDistanceInput(distance_km: km, source: source)
+                )
+            } catch {
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, generation: generation)
+                    return
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+            }
+        }
     }
 
     func completeOnboarding(_ input: OnboardingProfileInput) {
@@ -1123,6 +1201,7 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
+            HealthDistanceStore.clear(defaults: inviteDefaults)
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle
@@ -1935,7 +2014,7 @@ final class AppModel: ObservableObject {
                 isResetting = false
                 return
             }
-            let health = await healthKit.weeklyWalkingDistanceKm()
+            let health = await importedWeeklyDistance()
             guard generation == resetGeneration, !accountDeleteServerDone else {
                 isResetting = false
                 return
@@ -1990,6 +2069,7 @@ final class AppModel: ObservableObject {
         weightDayGeneration = [:]
         persistWeightDayGeneration()
         clearPendingDeletionRestores()
+        HealthDistanceStore.clear(defaults: inviteDefaults)
         refreshWeightFromLogs()
     }
 

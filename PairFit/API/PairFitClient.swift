@@ -80,6 +80,14 @@ final class PairFitClient {
         try await send(try listWeightsRequest(period: period), as: WeightHistory.self, status: ApiConst.okStatus)
     }
 
+    func saveWalkingDistance(recordedDate: String, body: WalkingDistanceInput) async throws -> WalkingDistance {
+        try await send(
+            try saveWalkingDistanceRequest(recordedDate: recordedDate, body: body),
+            as: WalkingDistance.self,
+            status: ApiConst.okStatus
+        )
+    }
+
     func saveWeight(body: WeightInput) async throws -> PairFitAPI.WeightLog {
         try await send(try saveWeightRequest(body: body), as: PairFitAPI.WeightLog.self, status: ApiConst.createdStatus)
     }
@@ -168,6 +176,9 @@ final class PairFitClient {
     func deletePairRequest() throws -> URLRequest { try urlRequest(deletePairCall()) }
     func getHomeSummaryRequest(period: HomeBattlePeriod) throws -> URLRequest { try urlRequest(try getHomeSummaryCall(period: period)) }
     func listWeightsRequest(period: String) throws -> URLRequest { try urlRequest(try listWeightsCall(period: period)) }
+    func saveWalkingDistanceRequest(recordedDate: String, body: WalkingDistanceInput) throws -> URLRequest {
+        try urlRequest(try saveWalkingDistanceCall(recordedDate: recordedDate, body: body))
+    }
     func saveWeightRequest(body: WeightInput) throws -> URLRequest { try urlRequest(try saveWeightCall(body: body)) }
     func deleteWeightRequest(recordedDate: String) throws -> URLRequest { try urlRequest(deleteWeightCall(recordedDate: recordedDate)) }
     func listWalksRequest() throws -> URLRequest { try urlRequest(listWalksCall()) }
@@ -200,6 +211,9 @@ final class PairFitClient {
         call(ApiConst.getMethod, ApiConst.weightsPath, query: [URLQueryItem(name: ApiConst.periodQuery, value: period)])
     }
 
+    func saveWalkingDistanceCall(recordedDate: String, body: WalkingDistanceInput) throws -> ApiCall {
+        try call(ApiConst.putMethod, ApiConst.walkingDistancesPath + "/" + recordedDate, body: body)
+    }
     func saveWeightCall(body: WeightInput) throws -> ApiCall { try call(ApiConst.postMethod, ApiConst.weightsPath, body: body) }
     func deleteWeightCall(recordedDate: String) -> ApiCall { call(ApiConst.deleteMethod, ApiConst.weightsPath + "/" + recordedDate) }
     func listWalksCall() -> ApiCall { call(ApiConst.getMethod, ApiConst.walksPath) }

@@ -24,6 +24,8 @@ struct DataManagementView: View {
     @State private var showAccountDeleteExplain = false
     @State private var showAccountDeleteConfirm = false
     @State private var showAccountDeleteFailed = false
+    @State private var showManualDistance = false
+    @State private var manualDistanceText = ""
 
     var body: some View {
         NavigationStack {
@@ -77,6 +79,28 @@ struct DataManagementView: View {
                         }
                     }
 
+                    section(title: HealthDistanceConst.sectionTitle) {
+                        ProfileSettingsRow(
+                            title: HealthDistanceConst.healthRowTitle,
+                            valueText: model.healthDistanceStatusTitle,
+                            icon: "heart",
+                            tint: DS.ColorToken.sage,
+                            id: "row_data_health"
+                        ) {
+                            Task { await model.connectHealthDistance() }
+                        }
+                        ProfileSettingsDivider()
+                        ProfileSettingsRow(
+                            title: HealthDistanceConst.manualRowTitle,
+                            valueText: HealthDistanceConst.manualHint,
+                            icon: "figure.walk",
+                            tint: DS.ColorToken.accent,
+                            id: "row_data_manual_distance"
+                        ) {
+                            showManualDistance = true
+                        }
+                    }
+
                     section(title: "データリセット") {
                         ProfileSettingsRow(
                             title: "旅チャレンジの記録",
@@ -117,7 +141,18 @@ struct DataManagementView: View {
                         .accessibilityIdentifier("button_data_management_close")
                 }
             }
-            .sheet(item: $editor) { item in
+            .alert(HealthDistanceConst.manualRowTitle, isPresented: $showManualDistance) {
+                TextField(HealthDistanceConst.unitKm, text: $manualDistanceText)
+                    .keyboardType(.decimalPad)
+                Button(HealthDistanceConst.saveTitle) {
+                    let km = Double(manualDistanceText.replacingOccurrences(of: ",", with: ".")) ?? -1
+                    Task { await model.saveManualWalkingDistance(km: km) }
+                }
+                Button(HealthDistanceConst.cancelTitle, role: .cancel) {}
+            } message: {
+                Text(HealthDistanceConst.manualHint)
+            }
+            .sheet(item: $editor) { item in }
                 switch item {
                 case .displayName:
                     DisplayNameEditSheet(initialName: model.snapshot.profile.displayName) { name in

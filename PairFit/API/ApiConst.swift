@@ -58,6 +58,7 @@ enum ApiConst {
     static let pairInvitePath = "/v1/pair/invite"
     static let pairJoinPath = "/v1/pair/join"
     static let homeSummaryPath = "/v1/home/summary"
+    static let walkingDistancesPath = "/v1/walking-distances"
     static let weightsPath = "/v1/weights"
     static let walksPath = "/v1/walks"
     static let spotsPath = "/v1/spots"

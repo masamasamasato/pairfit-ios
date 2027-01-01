@@ -16,6 +16,37 @@ final class HealthKitService {
             ?? now.addingTimeInterval(-7 * 24 * 3600)
     }
 
+    func requestReadAuthorization() async -> Bool {
+        guard isAvailable else { return false }
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        do {
+            try await store.requestAuthorization(toShare: [], read: [distanceType])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func dailyWalkingDistanceKm(dayKey: String) async -> Double? {
+        guard isAvailable else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar.current
+        formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
+        formatter.timeZone = Calendar.current.timeZone
+        formatter.dateFormat = HealthDistanceConst.dayKeyFormat
+        guard let start = formatter.date(from: dayKey) else { return nil }
+        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return nil }
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        do {
+            let meters = try await fetchSum(type: distanceType, predicate: predicate, unit: .meter())
+            guard meters > 0 else { return HealthDistanceConst.minimumKm }
+            return HealthDistanceImport.roundedKm(meters / HealthDistanceConst.metersPerKm)
+        } catch {
+            return nil
+        }
+    }
+
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool) {
         guard isAvailable else {
             return (Self.fallbackWeeklyKm, true)

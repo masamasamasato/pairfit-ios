@@ -1,0 +1,78 @@
+import Foundation
+
+/// 同じ日の距離を二重に数えない。
+enum HealthDistanceImport {
+    /// その日の距離は、散歩記録の合計と歩行距離の大きい方だけを使う。
+    static func creditedKm(walkKm: Double, walkingKm: Double?) -> Double {
+        let walking = walkingKm ?? 0
+        return max(HealthDistanceConst.minimumKm, max(walkKm, walking))
+    }
+
+    static func roundedKm(_ km: Double) -> Double {
+        (km * HealthDistanceConst.kmScale).rounded() / HealthDistanceConst.kmScale
+    }
+
+    static func isValidManualKm(_ km: Double) -> Bool {
+        guard km >= HealthDistanceConst.minimumKm, km <= HealthDistanceConst.maximumKm else { return false }
+        let scaled = (km * HealthDistanceConst.kmScale).rounded()
+        return abs(scaled / HealthDistanceConst.kmScale - km) < HealthDistanceConst.kmTolerance
+    }
+
+    static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = HealthDistanceConst.dayKeyFormat
+        return formatter.string(from: date)
+    }
+
+    static func recentDayKeys(now: Date = Date(), calendar: Calendar = .current) -> [String] {
+        (0..<HealthDistanceConst.importDayCount).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: now) else { return nil }
+            return dayKey(for: day, calendar: calendar)
+        }
+    }
+
+    static func walkKm(on dayKey: String, routes: [WalkRoute], calendar: Calendar = .current) -> Double {
+        routes
+            .filter { Self.dayKey(for: $0.startedAt, calendar: calendar) == dayKey }
+            .reduce(0) { $0 + $1.distanceKm }
+    }
+
+    static func weeklyCreditedKm(
+        dayKeys: [String],
+        routes: [WalkRoute],
+        walkingByDay: [String: Double],
+        calendar: Calendar = .current
+    ) -> Double {
+        let total = dayKeys.reduce(0.0) { partial, key in
+            partial + creditedKm(
+                walkKm: walkKm(on: key, routes: routes, calendar: calendar),
+                walkingKm: walkingByDay[key]
+            )
+        }
+        return roundedKm(total)
+    }
+
+    static func statusTitle(isAvailable: Bool, authorized: Bool) -> String {
+        guard isAvailable else { return HealthDistanceConst.manualRowTitle }
+        return authorized ? HealthDistanceConst.connectedTitle : HealthDistanceConst.connectTitle
+    }
+}
+
+enum HealthDistanceStore {
+    static func load(defaults: UserDefaults, key: String) -> [String: Double] {
+        defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+    }
+
+    static func save(_ values: [String: Double], defaults: UserDefaults, key: String) {
+        defaults.set(values, forKey: key)
+    }
+
+    static func clear(defaults: UserDefaults) {
+        defaults.removeObject(forKey: HealthDistanceConst.dailyDefaultsKey)
+        defaults.removeObject(forKey: HealthDistanceConst.manualDefaultsKey)
+        defaults.removeObject(forKey: HealthDistanceConst.authorizedDefaultsKey)
+    }
+}
