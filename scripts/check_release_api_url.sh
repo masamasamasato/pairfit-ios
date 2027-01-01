@@ -25,10 +25,29 @@ case "$url" in
     ;;
 esac
 
-host="${url#https://}"
-host="${host%%/*}"
-host="${host%%\?*}"
-host="${host%%#*}"
+authority="${url#https://}"
+authority="${authority%%/*}"
+authority="${authority%%\?*}"
+authority="${authority%%#*}"
+case "$authority" in
+  *@*)
+    echo "error: Release ビルドの本番 API URL のホストが不正です。https:// のあとにホストを書いてください。"
+    exit 1
+    ;;
+esac
+
+host="$authority"
+port=""
+case "$authority" in
+  *:*)
+    host="${authority%%:*}"
+    port="${authority##*:}"
+    if [ -z "$port" ]; then
+      echo "error: Release ビルドの本番 API URL のポートが不正です。https:// のあとにホストを書いてください。"
+      exit 1
+    fi
+    ;;
+esac
 if [ -z "$host" ]; then
   echo "error: Release ビルドの本番 API URL にホストがありません。https:// のあとにホストを書いてください。"
   exit 1
@@ -46,3 +65,17 @@ case "$host" in
     exit 1
     ;;
 esac
+if [ -n "$port" ]; then
+  minimum_port=1
+  maximum_port=65535
+  case "$port" in
+    *[!0-9]*)
+      echo "error: Release ビルドの本番 API URL のポートが不正です。https:// のあとにホストを書いてください。"
+      exit 1
+      ;;
+  esac
+  if [ "$port" -lt "$minimum_port" ] || [ "$port" -gt "$maximum_port" ]; then
+    echo "error: Release ビルドの本番 API URL のポートが不正です。https:// のあとにホストを書いてください。"
+    exit 1
+  fi
+fi
