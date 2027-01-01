@@ -2186,7 +2186,7 @@ final class AppModel: ObservableObject {
         weightDayGeneration = [:]
         persistWeightDayGeneration()
         clearPendingDeletionRestores()
-        HealthDistanceStore.clear(defaults: inviteDefaults)
+        HealthDistanceStore.clear(defaults: inviteDefaults, keepAuthorization: true)
         inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
         refreshWeightFromLogs()
     }

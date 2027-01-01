@@ -92,10 +92,12 @@ enum HealthDistanceStore {
         defaults.set(values, forKey: key)
     }
 
-    static func clear(defaults: UserDefaults) {
+    static func clear(defaults: UserDefaults, keepAuthorization: Bool = false) {
         defaults.removeObject(forKey: HealthDistanceConst.dailyDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.legacyManualDefaultsKey)
-        defaults.removeObject(forKey: HealthDistanceConst.authorizedDefaultsKey)
+        if !keepAuthorization {
+            defaults.removeObject(forKey: HealthDistanceConst.authorizedDefaultsKey)
+        }
         defaults.removeObject(forKey: HealthDistanceConst.readableDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.closedDayDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.closedWalkDefaultsKey)
