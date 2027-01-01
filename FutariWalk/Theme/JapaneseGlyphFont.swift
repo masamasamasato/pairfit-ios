@@ -141,7 +141,7 @@ extension Font {
 extension AttributedString {
     /// 漢字を日本語として組む。
     mutating func applyJapaneseLanguage() {
-        languageIdentifier = JapaneseGlyphFont.languageIdentifier
+        self.languageIdentifier = JapaneseGlyphFont.languageIdentifier
     }
 }
 
