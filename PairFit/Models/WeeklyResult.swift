@@ -82,6 +82,10 @@ enum WeeklyResult {
         }
     }
 
+    static func isSameWeek(started: Date, finished: Date, calendar: Calendar = WeeklyResult.mondayCalendar()) -> Bool {
+        weekKey(now: started, calendar: calendar) == weekKey(now: finished, calendar: calendar)
+    }
+
     static func shouldShow(
         hasPartner: Bool,
         shownWeek: String?,

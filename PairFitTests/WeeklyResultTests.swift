@@ -103,6 +103,33 @@ final class WeeklyResultTests: XCTestCase {
         XCTAssertEqual(WeeklyResult.weekStart(now: monday), monday)
     }
 
+    func testケース15_取得の前後で週が変わったとき同じ週として扱わないことを確認する() {
+        let tokyo = WeeklyResult.mondayCalendar()
+        let inputData15Started = tokyo.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 23))!
+        let inputData15Finished = tokyo.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 0))!
+        XCTAssertFalse(WeeklyResult.isSameWeek(started: inputData15Started, finished: inputData15Finished))
+        XCTAssertTrue(WeeklyResult.isSameWeek(started: inputData15Started, finished: inputData15Started))
+    }
+
+    @MainActor
+    func testケース16_ペアでなくなったとき表示中の勝ち負けを閉じることを確認する() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("weekly-unlink-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "weekly-unlink-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData16 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        inputData16.applyPairStatus(.paired, inviteCheckID: inputData16.invitePairCheckID)
+        inputData16.weeklyResultTitle = WeeklyResultConst.winTitle
+        inputData16.weeklyResultDetail = "1.0 km / 0.5 km"
+        inputData16.applyPairStatus(.none, inviteCheckID: inputData16.invitePairCheckID)
+        XCTAssertNil(inputData16.weeklyResultTitle)
+        XCTAssertNil(inputData16.weeklyResultDetail)
+    }
+
     private static func bundledOpenAPI() -> URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

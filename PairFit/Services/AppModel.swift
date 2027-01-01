@@ -260,9 +260,14 @@ final class AppModel: ObservableObject {
             startedCheckID: inviteCheckID,
             currentCheckID: invitePairCheckID
         ) else { return }
+        let wasPaired = isPaired
         pairStatus = status
         pairStatusReady = true
         pairStatusFetchFailed = false
+        if wasPaired, !isPaired {
+            pairFetchID += 1
+            dismissWeeklyResult()
+        }
         guard InvitePairStatusPresentation.confirmsInvite(
             startedCheckID: inviteCheckID,
             currentCheckID: invitePairCheckID,
@@ -397,6 +402,7 @@ final class AppModel: ObservableObject {
     }
 
     func prepareWeeklyResult(now: Date = Date()) async {
+        let startedWall = Date()
         let currentWeek = WeeklyResult.weekKey(now: now)
         let shown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
         let hasPartner = isPaired || (homeScreen?.hasPartner ?? false)
@@ -407,8 +413,13 @@ final class AppModel: ObservableObject {
         guard let distances = await lastWeekDistances(now: now, pairID: pairID, generation: generation) else { return }
         guard acceptsRemoteFetch(generation) else { return }
         guard acceptsPairFetch(pairID) else { return }
+        let finishedNow = now.addingTimeInterval(Date().timeIntervalSince(startedWall))
+        guard WeeklyResult.isSameWeek(started: now, finished: finishedNow) else { return }
         let latestHasPartner = isPaired || (homeScreen?.hasPartner ?? false)
-        guard latestHasPartner else { return }
+        guard latestHasPartner else {
+            dismissWeeklyResult()
+            return
+        }
         let latestShown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
         guard latestShown != currentWeek else { return }
         guard let kind = WeeklyResult.kind(from: distances.weeklyResult) else { return }
