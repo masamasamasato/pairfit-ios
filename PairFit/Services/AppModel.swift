@@ -571,12 +571,14 @@ final class AppModel: ObservableObject {
                 return
             }
             if AccountDeleteModel.isFailed(deletionStatus: job.status) {
-                receipt = try await resumeFailedAccountDeletion(attempts: &acceptAttempts)
-                if receipt.isEmpty {
-                    guard let resumed = try await pollDeletionStatusWithJWT() else {
+                let resumed = try await resumeFailedAccountDeletion(attempts: &acceptAttempts)
+                if resumed.receipt.isEmpty {
+                    guard let jwtReceipt = try await pollDeletionStatusWithJWT() else {
                         return
                     }
-                    receipt = resumed
+                    receipt = jwtReceipt
+                } else {
+                    receipt = resumed.receipt
                 }
                 continue
             }
@@ -636,7 +638,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 開始後に中断した削除は、同じ再試行キーで DELETE を送り直して再開する。
-    private func resumeFailedAccountDeletion(attempts: inout Int) async throws -> String {
+    private func resumeFailedAccountDeletion(attempts: inout Int) async throws -> (receipt: String, status: String) {
         guard AccountDeleteModel.shouldReaccept(attempt: attempts) else {
             throw ApiFault.badBody
         }
@@ -662,11 +664,11 @@ final class AppModel: ObservableObject {
         if let receipt = job.deletion_receipt,
            AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: ApiConst.acceptedStatus, receipt: receipt) {
             guard AccountDeleteCredentialStore.setReceipt(receipt) else { throw ApiFault.badBody }
-            return receipt
+            return (receipt, job.status)
         }
         let saved = AccountDeleteCredentialStore.receipt()
-        guard AccountDeleteModel.isWellFormedDeletionSecret(saved) else { return "" }
-        return saved
+        guard AccountDeleteModel.isWellFormedDeletionSecret(saved) else { return ("", job.status) }
+        return (saved, job.status)
     }
 
     func noteRemoteWriteFailure(_ error: Swift.Error, fallback: String = ApiConst.saveFailed) {
@@ -794,6 +796,17 @@ final class AppModel: ObservableObject {
                 statusMessage = AccountDeleteConst.deletingMessage
             } catch ApiFault.accountDeleted {
                 await clearLocalDataAfterAccountDeleted()
+            } catch ApiFault.appleAuthorizationCodeInvalid, ApiFault.appleSubjectMismatch {
+                if AccountDeleteModel.shouldDeferLaunchWhenAppleCodeRejected(
+                    isLaunchResume: bootstrapInFlight,
+                    keepsStoredSnapshot: keepsStoredSnapshot
+                ) {
+                    accountDeleteStep = .idle
+                    deletionResumeBlocked = false
+                    return
+                }
+                accountDeleteStep = .failed
+                statusMessage = AccountDeleteConst.failedTitle
             } catch {
                 accountDeleteStep = .failed
                 statusMessage = AccountDeleteConst.failedTitle
@@ -907,9 +920,14 @@ final class AppModel: ObservableObject {
                 sawDeletionJob = false
                 inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                 var attempts = 0
-                let receipt = try await resumeFailedAccountDeletion(attempts: &attempts)
-                if receipt.isEmpty { continue }
-                return receipt
+                let resumed = try await resumeFailedAccountDeletion(attempts: &attempts)
+                if resumed.receipt.isEmpty {
+                    if AccountDeleteModel.isPending(deletionStatus: resumed.status) {
+                        lastStatus = resumed.status
+                    }
+                    continue
+                }
+                return resumed.receipt
             }
             if AccountDeleteModel.isPending(deletionStatus: job.status) {
                 sawDeletionJob = true

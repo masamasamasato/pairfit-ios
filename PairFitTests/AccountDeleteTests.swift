@@ -820,6 +820,85 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース55_起動時のACCOUNT_DELETEDで端末消去に失敗したら再試行画面を出すことを確認する() async throws {
+        let inputData55 = try Self.makeAPIModel()
+        inputData55.snapshot.hasCompletedOnboarding = true
+        await inputData55.persist()
+        let folder = inputData55.photoStoreDirectoryForTests
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.mePath) {
+                try? FileManager.default.removeItem(at: folder)
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+        }
+        await inputData55.bootstrap()
+        XCTAssertTrue(inputData55.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData55.accountDeleteStep, .failed)
+        XCTAssertTrue(inputData55.deletionResumeBlocked)
+        XCTAssertTrue(inputData55.accountDeleteServerDone)
+    }
+
+    @MainActor
+    func testケース56_receipt取得後のAppleの400でも起動の再試行でホームへ進めることを確認する() async throws {
+        let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let inputData56 = try Self.makeAPIModel()
+        inputData56.snapshot.hasCompletedOnboarding = true
+        await inputData56.persist()
+        XCTAssertTrue(AccountDeleteCredentialStore.setRequestKey("req_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.path.hasSuffix(ApiConst.accountPath), !recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除処理中です"}"#)
+            }
+            guard recorded.path.hasSuffix(ApiConst.accountDeletionPath) else {
+                return (200, "{}")
+            }
+            return (200, Self.jobJSON(status: "pending", receipt: nil))
+        }
+        await inputData56.bootstrap()
+        XCTAssertEqual(inputData56.accountDeleteStep, .confirm)
+        var deleteCount = 0
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                deleteCount += 1
+                if deleteCount == 1 {
+                    return (202, Self.jobJSON(status: "pending", receipt: receipt))
+                }
+                return (400, #"{"code":"APPLE_AUTHORIZATION_CODE_INVALID","message":"Apple の確認ができませんでした。"}"#)
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+            }
+            return (200, "{}")
+        }
+        await inputData56.bootstrap()
+        XCTAssertGreaterThanOrEqual(deleteCount, 2)
+        XCTAssertFalse(inputData56.deletionResumeBlocked)
+        XCTAssertEqual(inputData56.accountDeleteStep, .idle)
+        XCTAssertTrue(inputData56.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(AccountDeleteCredentialStore.requestKey().isEmpty)
+    }
+
+    @MainActor
+    func testケース57_再受付がpendingでreceiptなしでも照会上限では失敗にしないことを確認する() async throws {
+        let inputData57 = try Self.makeAPIModel()
+        inputData57.snapshot.hasCompletedOnboarding = true
+        inputData57.accountDeleteStep = .confirm
+        XCTAssertTrue(AccountDeleteCredentialStore.setRequestKey("req_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (202, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            return (200, Self.jobJSON(status: "failed", receipt: nil))
+        }
+        await inputData57.deleteAccount()
+        XCTAssertEqual(inputData57.accountDeleteStep, .confirm)
+        XCTAssertEqual(inputData57.statusMessage, AccountDeleteConst.deletingMessage)
+        XCTAssertTrue(inputData57.snapshot.hasCompletedOnboarding)
+        XCTAssertTrue(AccountDeleteCredentialStore.receipt().isEmpty)
+    }
+
+    @MainActor
     private static func makeAPIModel() throws -> AppModel {
         let model = try makeModel()
         AccountDeleteConst.pollIntervalNanosecondsForTests = 1_000_000
