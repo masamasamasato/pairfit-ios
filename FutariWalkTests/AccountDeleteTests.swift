@@ -104,7 +104,7 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     func testケース13_削除受付と状態照会のリクエストを組み立てたとき202とreceiptヘッダーが合うことを確認する() throws {
-        let inputData13 = "rcpt_01J8ZK9A1B"
+        let inputData13 = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
         let client = PairFitClient(env: .localMock, token: ApiConst.dummyToken)
         let deleteRequest = try client.deleteAccountRequest(requestKey: "req_01J8ZK9A1B")
         XCTAssertEqual(deleteRequest.httpMethod, "DELETE")
@@ -120,6 +120,9 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(statusRequest.url?.path, "/v1/account/deletion")
         XCTAssertEqual(statusRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader), inputData13)
         XCTAssertNil(statusRequest.value(forHTTPHeaderField: ApiConst.authHeader))
+        let malformedRequest = try client.getAccountDeletionRequest(receipt: "rcpt_01J8ZK9A1B")
+        XCTAssertNil(malformedRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader))
+        XCTAssertEqual(malformedRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
         let jwtOnlyRequest = try client.getAccountDeletionRequest(receipt: "")
         XCTAssertEqual(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
         XCTAssertNil(jwtOnlyRequest.value(forHTTPHeaderField: ApiConst.deletionReceiptHeader))
@@ -290,6 +293,14 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(inputData30.snapshot.journey.distancesKm.isEmpty)
         XCTAssertTrue(inputData30.snapshot.remoteUUIDs.isEmpty)
         XCTAssertFalse(inputData30.snapshot.hasCompletedOnboarding)
+    }
+
+    func testケース33_receiptは202の形式の合う値だけ保存することを確認する() {
+        let inputData33 = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        XCTAssertTrue(AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: 202, receipt: inputData33))
+        XCTAssertFalse(AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: 500, receipt: inputData33))
+        XCTAssertFalse(AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: 202, receipt: "rcpt_01J8ZK9A1B"))
+        XCTAssertFalse(AccountDeleteModel.isWellFormedDeletionSecret("rcpt_01J8ZK9A1B!aaaaaaaaaaaaaaaa"))
     }
 
     func testケース31_削除で世代が変わったあとはスポット更新を反映しないことを確認する() {

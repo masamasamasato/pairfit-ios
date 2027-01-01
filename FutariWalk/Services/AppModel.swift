@@ -498,7 +498,9 @@ final class AppModel: ObservableObject {
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
             throw ApiFault.badBody
         }
-        guard let receipt = job.deletion_receipt, !receipt.isEmpty else { throw ApiFault.badBody }
+        guard let receipt = job.deletion_receipt,
+              AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: ApiConst.acceptedStatus, receipt: receipt)
+        else { throw ApiFault.badBody }
         inviteDefaults.set(receipt, forKey: AccountDeleteConst.receiptDefaultsKey)
         if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
             return receipt
@@ -517,7 +519,8 @@ final class AppModel: ObservableObject {
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
             throw ApiFault.badBody
         }
-        if let receipt = job.deletion_receipt, !receipt.isEmpty {
+        if let receipt = job.deletion_receipt,
+           AccountDeleteModel.shouldStoreDeletionReceipt(httpStatus: ApiConst.acceptedStatus, receipt: receipt) {
             inviteDefaults.set(receipt, forKey: AccountDeleteConst.receiptDefaultsKey)
             return receipt
         }

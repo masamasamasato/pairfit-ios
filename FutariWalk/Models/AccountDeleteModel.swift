@@ -82,6 +82,24 @@ enum AccountDeleteModel {
         false
     }
 
+    /// receipt は 32〜128 文字の英数字と `_` `-` だけ。形式が違う値は照会に使わない。
+    static func isWellFormedDeletionSecret(_ value: String) -> Bool {
+        guard (32...128).contains(value.count) else { return false }
+        return value.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 48...57, 65...90, 97...122:
+                return true
+            default:
+                return scalar == "_" || scalar == "-"
+            }
+        }
+    }
+
+    /// receipt を保存するのは、202 で受け取った形式の合う値だけ。
+    static func shouldStoreDeletionReceipt(httpStatus: Int, receipt: String) -> Bool {
+        httpStatus == 202 && isWellFormedDeletionSecret(receipt)
+    }
+
     /// 別端末の削除を追跡中で receipt がまだないときは、再試行キーがあっても JWT 照会へ進む。
     /// サーバー削除が済んで端末消去だけ残っているときは、照会ではなく端末消去を再試行する。
     static func shouldFollowRemoteDeletion(remoteFollow: Bool, receipt: String, serverDone: Bool = false) -> Bool {
