@@ -21,6 +21,7 @@ enum AccountDeleteConst {
     static let remoteFollowDefaultsKey = "pairfit.accountDeletion.remoteFollow"
     static let sawDeletionJobDefaultsKey = "pairfit.accountDeletion.sawDeletionJob"
     static let pendingRestoresDefaultsKey = "pairfit.accountDeletion.pendingRestores"
+    static let weightDayGenerationDefaultsKey = "pairfit.accountDeletion.weightDayGeneration"
     static let defaultPollIntervalNanoseconds: UInt64 = 2_000_000_000
 #if DEBUG
     /// テストだけが、照会の待ち時間を短くする。

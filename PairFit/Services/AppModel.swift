@@ -93,6 +93,7 @@ final class AppModel: ObservableObject {
         self.api = api
         self.inviteDefaults = inviteDefaults
         loadPendingDeletionRestores()
+        loadWeightDayGeneration()
         tracker.objectWillChange
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
@@ -1121,17 +1122,20 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func persist() async {
-        if keepsStoredSnapshot || accountDeleteServerDone { return }
+    @discardableResult
+    func persist() async -> Bool {
+        if keepsStoredSnapshot || accountDeleteServerDone { return false }
         let generation = resetGeneration
-        guard generation == resetGeneration else { return }
+        guard generation == resetGeneration else { return false }
         snapshot.remoteUUIDs = ApiId.exported()
         do {
             try await sync.saveSnapshot(snapshot)
-            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return }
+            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return false }
+            return true
         } catch {
-            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return }
+            guard AccountDeleteModel.shouldRewriteSnapshot(generationMatches: generation == resetGeneration) else { return false }
             statusMessage = "保存に失敗しました"
+            return false
         }
     }
 
@@ -1192,6 +1196,7 @@ final class AppModel: ObservableObject {
         let day = ApiTime.day(recordedAt)
         applyRecordedWeight(weight, at: recordedAt)
         weightDayGeneration[day, default: 0] += 1
+        persistWeightDayGeneration()
         if skipsApi { return }
         hiddenWeightDays.remove(day)
         let generation = resetGeneration
@@ -1223,6 +1228,8 @@ final class AppModel: ObservableObject {
         let day = ApiTime.day(log.date)
         guard snapshot.weightLogs.contains(where: { $0.id == log.id }) else { return }
         weightDayGeneration[day, default: 0] += 1
+        persistWeightDayGeneration()
+        let dayGeneration = weightDayGeneration[day, default: 0]
         snapshot.weightLogs.removeAll { $0.id == log.id }
         refreshWeightFromLogs()
         Task { await persist() }
@@ -1236,7 +1243,7 @@ final class AppModel: ObservableObject {
             ), !Task.isCancelled else { return }
             do {
                 try await self.api.deleteWeight(recordedDate: day)
-                self.forgetWeightHiddenForDeletion(day: day)
+                self.forgetWeightHiddenForDeletion(day: day, logID: log.id, dayGeneration: dayGeneration)
             } catch {
                 if (error as? ApiFault) == .accountDeleted {
                     self.noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
@@ -1250,7 +1257,7 @@ final class AppModel: ObservableObject {
                     generationMatches: generation == self.resetGeneration,
                     serverDone: self.accountDeleteServerDone
                 ), !Task.isCancelled else { return }
-                self.forgetWeightHiddenForDeletion(day: day)
+                self.forgetWeightHiddenForDeletion(day: day, logID: log.id, dayGeneration: dayGeneration)
                 self.restoreDeletedWeightIfIdle(log, day: day)
             }
         }
@@ -1389,6 +1396,9 @@ final class AppModel: ObservableObject {
                 let detail = try await api.createWalk(body: body)
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     creatingWalkIDs.remove(credited.id)
+                    if deletedWhileCreating.contains(credited.id) {
+                        rememberWalkHiddenForDeletion(credited, walkId: detail.walk_id)
+                    }
                     deletedWhileCreating.remove(credited.id)
                     return
                 }
@@ -1468,6 +1478,7 @@ final class AppModel: ObservableObject {
         }
         if creatingWalkIDs.contains(id) {
             deletedWhileCreating.insert(id)
+            rememberWalkHiddenForDeletion(route, walkId: mapWalkID[id] ?? route.remoteID)
             snapshot.routes.removeAll { $0.id == id }
             reverseRouteCredit(route)
             snapshot.journey.noteDeletedWalk(route)
@@ -1494,7 +1505,16 @@ final class AppModel: ObservableObject {
                 }
                 forgetWalkHiddenForDeletion(id)
                 deletingWalkIDs.remove(id)
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                if snapshot.routes.contains(where: { $0.id == id }) {
+                    snapshot.routes.removeAll { $0.id == id }
+                    reverseRouteCredit(route)
+                    snapshot.journey.noteDeletedWalk(route)
+                    noteWalkChange()
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    await persist()
+                    return
+                }
                 mapWalkID[id] = nil
                 dropHiddenRecords()
                 await loadTravel()
@@ -1558,25 +1578,42 @@ final class AppModel: ObservableObject {
 
     private func restoreRecordsHiddenDuringDeletionFailure() {
         guard snapshot.hasCompletedOnboarding else { return }
+        var restoredWeights: [PendingDeletionWeightRestore] = []
         for item in pendingDeletionWeightRestores {
-            guard weightDayGeneration[item.day, default: 0] == item.dayGeneration else { continue }
+            let currentGeneration = weightDayGeneration[item.day, default: 0]
+            guard currentGeneration == item.dayGeneration else { continue }
             hiddenWeightDays.remove(item.day)
             restoreWeightAfterDeleteFailure(item.log)
+            restoredWeights.append(item)
         }
+        var restoredWalkIDs = Set<UUID>()
         for item in pendingDeletionWalkRestores {
+            if deletingWalkIDs.contains(item.route.id) || creatingWalkIDs.contains(item.route.id) { continue }
             if let walkId = item.walkId, !walkId.isEmpty {
                 hiddenWalkRemoteIDs.remove(walkId)
             }
             restoreWalkAfterDeleteFailure(item.route, walkId: item.walkId)
+            restoredWalkIDs.insert(item.route.id)
         }
+        var restoredSpotIDs = Set<UUID>()
         for spot in pendingDeletionSpotRestores {
+            if deletingSpotIDs.contains(spot.id) || creatingSpotIDs.contains(spot.id) { continue }
             if let spotId = spot.remoteID, !spotId.isEmpty {
                 hiddenSpotRemoteIDs.remove(spotId)
             }
             restoreSpotAfterDeleteFailure(spot)
+            restoredSpotIDs.insert(spot.id)
         }
-        clearPendingDeletionRestores()
-        Task { await persist() }
+        Task {
+            guard await persist() else { return }
+            pendingDeletionWeightRestores.removeAll { item in
+                restoredWeights.contains { $0.log.id == item.log.id && $0.dayGeneration == item.dayGeneration }
+                    || weightDayGeneration[item.day, default: 0] != item.dayGeneration
+            }
+            pendingDeletionWalkRestores.removeAll { restoredWalkIDs.contains($0.route.id) }
+            pendingDeletionSpotRestores.removeAll { restoredSpotIDs.contains($0.id) }
+            persistPendingDeletionRestores()
+        }
     }
 
     private func isCurrentDeletionTracking(_ startedGeneration: Int) -> Bool {
@@ -1591,9 +1628,20 @@ final class AppModel: ObservableObject {
         persistPendingDeletionRestores()
     }
 
-    private func forgetWeightHiddenForDeletion(day: String) {
-        pendingDeletionWeightRestores.removeAll { $0.day == day }
+    private func forgetWeightHiddenForDeletion(day: String, logID: UUID, dayGeneration: Int) {
+        pendingDeletionWeightRestores.removeAll {
+            $0.day == day && $0.log.id == logID && $0.dayGeneration == dayGeneration
+        }
         persistPendingDeletionRestores()
+    }
+
+    private func persistWeightDayGeneration() {
+        inviteDefaults.set(weightDayGeneration, forKey: AccountDeleteConst.weightDayGenerationDefaultsKey)
+    }
+
+    private func loadWeightDayGeneration() {
+        guard let stored = inviteDefaults.dictionary(forKey: AccountDeleteConst.weightDayGenerationDefaultsKey) else { return }
+        weightDayGeneration = stored.compactMapValues { $0 as? Int }
     }
 
     private func rememberWalkHiddenForDeletion(_ route: WalkRoute, walkId: String?) {
@@ -1926,6 +1974,9 @@ final class AppModel: ObservableObject {
         deletingSpotIDs = []
         deletedWhileCreating = []
         deletedWhileCreatingSpots = []
+        weightDayGeneration = [:]
+        persistWeightDayGeneration()
+        clearPendingDeletionRestores()
         refreshWeightFromLogs()
     }
 
@@ -1957,6 +2008,11 @@ final class AppModel: ObservableObject {
                 )
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     creatingSpotIDs.remove(spot.id)
+                    if deletedWhileCreatingSpots.contains(spot.id) {
+                        var pending = current
+                        pending.remoteID = created.spot_id
+                        rememberSpotHiddenForDeletion(pending)
+                    }
                     deletedWhileCreatingSpots.remove(spot.id)
                     return
                 }
@@ -2137,6 +2193,7 @@ final class AppModel: ObservableObject {
         }
         if creatingSpotIDs.contains(id) {
             deletedWhileCreatingSpots.insert(id)
+            rememberSpotHiddenForDeletion(spot)
             snapshot.spots.removeAll { $0.id == id }
             Task { await persist() }
             return
@@ -2155,7 +2212,13 @@ final class AppModel: ObservableObject {
                 }
                 forgetSpotHiddenForDeletion(id)
                 deletingSpotIDs.remove(id)
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                if snapshot.spots.contains(where: { $0.id == id }) {
+                    snapshot.spots.removeAll { $0.id == id }
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    await persist()
+                    return
+                }
                 photoStore.deleteAll(spot.photoFileNames)
                 mapSpotID[id] = nil
                 dropHiddenRecords()
