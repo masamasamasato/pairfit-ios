@@ -1,0 +1,63 @@
+import XCTest
+@testable import PairFit
+
+final class TestFlightPrepTests: XCTestCase {
+    func testケース1_InfoPlistのビルド番号がビルド設定から入ることを確認する() throws {
+        let inputData1 = try Self.appInfoPlist()
+        let version = inputData1["CFBundleVersion"] as? String ?? ""
+        XCTAssertFalse(version.isEmpty)
+        XCTAssertNotEqual(version, "$(CURRENT_PROJECT_VERSION)")
+    }
+
+    func testケース2_輸出コンプライアンスの申告が不要であることを確認する() throws {
+        let inputData2 = try Self.appInfoPlist()
+        XCTAssertEqual(inputData2["ITSAppUsesNonExemptEncryption"] as? Bool, false)
+    }
+
+    func testケース3_プライバシーマニフェストにUserDefaultsと収集データがあることを確認する() throws {
+        let inputData3 = try Self.privacyManifest()
+        let accessed = inputData3["NSPrivacyAccessedAPITypes"] as? [[String: Any]] ?? []
+        let reasons = accessed.first?["NSPrivacyAccessedAPITypeReasons"] as? [String] ?? []
+        XCTAssertEqual(accessed.first?["NSPrivacyAccessedAPIType"] as? String, "NSPrivacyAccessedAPICategoryUserDefaults")
+        XCTAssertEqual(reasons, ["CA92.1"])
+        let collected = (inputData3["NSPrivacyCollectedDataTypes"] as? [[String: Any]] ?? []).compactMap {
+            $0["NSPrivacyCollectedDataType"] as? String
+        }
+        XCTAssertEqual(
+            collected,
+            [
+                "NSPrivacyCollectedDataTypeHealth",
+                "NSPrivacyCollectedDataTypePreciseLocation",
+                "NSPrivacyCollectedDataTypePhotosorVideos",
+            ]
+        )
+    }
+
+    func testケース4_本番URLが空や未展開のとき空文字になることを確認する() {
+        let inputData4Empty = ApiConst.resolvedProductionURL(plistURL: "")
+        let inputData4Placeholder = ApiConst.resolvedProductionURL(plistURL: "$(PAIRFIT_PRODUCTION_URL)")
+        XCTAssertEqual(inputData4Empty, "")
+        XCTAssertEqual(inputData4Placeholder, "")
+    }
+
+    func testケース5_本番URLを渡したときそのURLになることを確認する() {
+        let inputData5 = "https://api.example.test"
+        XCTAssertEqual(ApiConst.resolvedProductionURL(plistURL: inputData5), inputData5)
+    }
+
+    private static func appInfoPlist() throws -> [String: Any] {
+        let bundle = Bundle(for: AppModel.self)
+        let url = try XCTUnwrap(bundle.url(forResource: "Info", withExtension: "plist"))
+        let data = try Data(contentsOf: url)
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
+        return try XCTUnwrap(plist as? [String: Any])
+    }
+
+    private static func privacyManifest() throws -> [String: Any] {
+        let bundle = Bundle(for: AppModel.self)
+        let url = try XCTUnwrap(bundle.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let data = try Data(contentsOf: url)
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
+        return try XCTUnwrap(plist as? [String: Any])
+    }
+}

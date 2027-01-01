@@ -5,3 +5,5 @@ DEVELOPMENT_TEAM =
 PAIRFIT_BUNDLE_ID_PREFIX = app.pairfit.ios
 // 実機から Mac のモックへつなぐホスト。例: masato-mac.local または 192.168.x.x
 PAIRFIT_MOCK_HOST =
+// 本番 API の URL。値は未確定なので空のままにする。実 URL はコミットしない。
+PAIRFIT_PRODUCTION_URL =

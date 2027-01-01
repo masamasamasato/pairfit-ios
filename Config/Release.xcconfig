@@ -1,3 +1,4 @@
-// Release。モックホストは使わない。
+// Release。モックホストは使わない。本番 URL は空のままコミットし、Local.xcconfig かビルド時に入れる。
 #include "Signing.xcconfig"
 PAIRFIT_MOCK_HOST =
+PAIRFIT_PRODUCTION_URL =

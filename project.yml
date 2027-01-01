@@ -36,6 +36,7 @@ targets:
         excludes:
           - Info.plist
           - PairFit.entitlements
+          - PrivacyInfo.xcprivacy
           - Resources/AvatarVariants
           - Resources/Journeys
           - Resources/DemoSpots
@@ -48,8 +49,14 @@ targets:
       - path: PairFit/Resources/DemoSpots
         buildPhase: resources
         type: group
+      - path: PairFit/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - package: PairFitAPI
+    postBuildScripts:
+      - name: Release の本番 URL を確認する
+        script: bash scripts/check_release_api_url.sh
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PAIRFIT_BUNDLE_ID_PREFIX)
@@ -67,6 +74,8 @@ targets:
     entitlements:
       path: PairFit/PairFit.entitlements
       properties:
+        com.apple.developer.applesignin:
+          - Default
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
     info:
@@ -78,7 +87,8 @@ targets:
         CFBundleDisplayName: PairFit
         CFBundleName: PairFit
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
         CFBundleURLTypes:
           - CFBundleURLName: app.pairfit.ios.invite
@@ -97,6 +107,7 @@ targets:
         NSBonjourServices:
           - _http._tcp
         PairFitMockHost: $(PAIRFIT_MOCK_HOST)
+        PairFitProductionURL: $(PAIRFIT_PRODUCTION_URL)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIApplicationSceneManifest:

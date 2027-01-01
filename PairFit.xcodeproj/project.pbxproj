@@ -25,6 +25,8 @@
 		C0DE525A0000000000000A /* terms.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000009 /* terms.md */; };
 		C0DE525A0000000000000C /* privacy.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A0000000000000B /* privacy.md */; };
 		C0DE525A0000000000000E /* licenses.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A0000000000000D /* licenses.md */; };
+		C0TF525A00000000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0TF525A00000000000001 /* PrivacyInfo.xcprivacy */; };
+		C0TF525A00000000000004 /* TestFlightPrepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0TF525A00000000000003 /* TestFlightPrepTests.swift */; };
 		B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000001 /* LeadTagConst.swift */; };
 		B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000003 /* LeadTagModel.swift */; };
 		B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */; };
@@ -400,6 +402,8 @@
 		C0DE525A00000000000009 /* terms.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = terms.md; sourceTree = "<group>"; };
 		C0DE525A0000000000000B /* privacy.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = privacy.md; sourceTree = "<group>"; };
 		C0DE525A0000000000000D /* licenses.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = licenses.md; sourceTree = "<group>"; };
+		C0TF525A00000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C0TF525A00000000000003 /* TestFlightPrepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestFlightPrepTests.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000001 /* LeadTagConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagConst.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000003 /* LeadTagModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagModel.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarFaceCrop.swift; sourceTree = "<group>"; };
@@ -846,6 +850,7 @@
 				A11CE525A000000000000015 /* AccountDeleteTests.swift */,
 				FCB43CBCEC47B33A07EE458A /* JourneyTests.swift */,
 				C0DE525A00000000000007 /* LegalDocumentTests.swift */,
+				C0TF525A00000000000003 /* TestFlightPrepTests.swift */,
 				CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */,
 				C26B60780E7117573D92A4D2 /* PairFitAPIOperationTests.swift */,
 				C4A4B9B732419638CC69AE42 /* PairFitAPITests.swift */,
@@ -1222,6 +1227,7 @@
 				814003F791A241229E427689 /* PairFitApp.swift */,
 				C0A1525A00000000000007 /* InfoPlist.strings */,
 				C0A1525A0000000000000A /* Localizable.strings */,
+				C0TF525A00000000000001 /* PrivacyInfo.xcprivacy */,
 				48A21F458594BF9144A77997 /* API */,
 				C9B65BB10AE3DB928832E3E7 /* Avatar */,
 				307FB34B4D919EEA3FEF2365 /* Models */,
@@ -1318,6 +1324,7 @@
 				A9072F1E166228B472ACB215 /* Sources */,
 				2C58F164A3B46E7E812FABE6 /* Resources */,
 				C4B0C21668746AF24E3C421F /* Frameworks */,
+				C0TF525A00000000000005 /* Release の本番 URL を確認する */,
 			);
 			buildRules = (
 			);
@@ -1626,6 +1633,7 @@
 				C0DE525A0000000000000A /* terms.md in Resources */,
 				C0DE525A0000000000000C /* privacy.md in Resources */,
 				C0DE525A0000000000000E /* licenses.md in Resources */,
+				C0TF525A00000000000002 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1751,10 +1759,33 @@
 				C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */,
 				C0AD525A00000000000006 /* LoadingIndicatorTests.swift in Sources */,
 				C0DE525A00000000000008 /* LegalDocumentTests.swift in Sources */,
+				C0TF525A00000000000004 /* TestFlightPrepTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C0TF525A00000000000005 /* Release の本番 URL を確認する */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Release の本番 URL を確認する";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "bash scripts/check_release_api_url.sh\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXTargetDependency section */
 		87B0063D1644CF4726D912A2 /* PBXTargetDependency */ = {

@@ -5,8 +5,22 @@ enum ApiConst {
     static let localMockPort = 4010
     static let localMockDefaultHost = "localhost"
     static let localMockHostPlistKey = "PairFitMockHost"
+    static let productionURLPlistKey = "PairFitProductionURL"
     static let apiGatewayMockURL = ""
-    static let productionURL = ""
+    static var productionURL: String {
+        resolvedProductionURL(
+            plistURL: Bundle.main.object(forInfoDictionaryKey: productionURLPlistKey) as? String
+        )
+    }
+
+    /// 空、空白、未展開のビルド変数は空文字にする。実 URL はビルド設定から入れる。
+    static func resolvedProductionURL(plistURL: String?) -> String {
+        let trimmed = (plistURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.hasPrefix("$(") {
+            return ""
+        }
+        return trimmed
+    }
 
     /// 未設定時のローカルモック URL。
     static var localMockURL: String {

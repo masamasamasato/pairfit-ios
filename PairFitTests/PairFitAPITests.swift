@@ -107,6 +107,29 @@ final class PairFitAPITests: XCTestCase {
         )
     }
 
+    func testケース137_Releaseでは起動引数でモックへ切り替えられないことを確認する() {
+        let inputData137 = UserDefaults(suiteName: "pairfit.api.test.case137")!
+        inputData137.removePersistentDomain(forName: "pairfit.api.test.case137")
+        XCTAssertEqual(
+            ApiEnv.current(
+                arguments: ["PairFit", ApiConst.envArg, ApiEnv.localMock.rawValue],
+                defaults: inputData137,
+                isDebugBuild: false
+            ),
+            .production
+        )
+    }
+
+    func testケース138_Releaseでは保存値でモックへ切り替えられないことを確認する() {
+        let inputData138 = UserDefaults(suiteName: "pairfit.api.test.case138")!
+        inputData138.removePersistentDomain(forName: "pairfit.api.test.case138")
+        inputData138.set(ApiEnv.localMock.rawValue, forKey: ApiConst.envDefaultsKey)
+        XCTAssertEqual(
+            ApiEnv.current(arguments: ["PairFit"], defaults: inputData138, isDebugBuild: false),
+            .production
+        )
+    }
+
     func testケース10_接続先URLが空のときホーム集計URLを作れないことを確認する() {
         let inputData10 = PairFitClient(env: .production)
         XCTAssertThrowsError(try inputData10.homeSummaryURL(period: .month)) { error in

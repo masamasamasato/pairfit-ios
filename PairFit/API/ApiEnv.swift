@@ -23,12 +23,15 @@ enum ApiEnv: String, CaseIterable {
         }
     }
 
-    /// 起動引数、保存値、ビルド構成の順で決める。
+    /// Debug は起動引数、保存値、ビルド構成の順で決める。Release は本番だけを使う。
     static func current(
         arguments: [String] = ProcessInfo.processInfo.arguments,
         defaults: UserDefaults = .standard,
         isDebugBuild: Bool = ApiEnv.isDebugBuild
     ) -> ApiEnv {
+        if !isDebugBuild {
+            return .production
+        }
         if let argEnv = envFromArguments(arguments) {
             return argEnv
         }
@@ -36,7 +39,7 @@ enum ApiEnv: String, CaseIterable {
            let saved = ApiEnv(rawValue: raw) {
             return saved
         }
-        return isDebugBuild ? .localMock : .production
+        return .localMock
     }
 
     static func envFromArguments(_ arguments: [String]) -> ApiEnv? {
