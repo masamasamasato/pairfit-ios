@@ -523,9 +523,10 @@ final class AccountDeleteTests: XCTestCase {
             return (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
         }
         await inputData41.resumeAccountDeletionIfNeeded()
-        XCTAssertGreaterThanOrEqual(deletionPolls, 2)
-        XCTAssertFalse(inputData41.snapshot.hasCompletedOnboarding)
-        XCTAssertEqual(inputData41.accountDeleteStep, .idle)
+        let seen = AccountDeleteURLProtocol.records.map { "\($0.method) \($0.path)" }.joined(separator: ", ")
+        XCTAssertGreaterThanOrEqual(deletionPolls, 2, seen)
+        XCTAssertFalse(inputData41.snapshot.hasCompletedOnboarding, seen)
+        XCTAssertEqual(inputData41.accountDeleteStep, .idle, seen)
     }
 
     @MainActor
