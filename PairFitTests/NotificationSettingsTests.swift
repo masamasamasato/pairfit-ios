@@ -61,4 +61,10 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(inputData5.hour, NotificationConst.defaultHour)
         XCTAssertEqual(inputData5.minute, NotificationConst.defaultMinute)
     }
+
+    func testケース6_アカウント削除後の通知がオフであることを確認する() {
+        let inputData6 = NotificationSettings.off
+        XCTAssertEqual(inputData6.mode, .off)
+        XCTAssertNil(NotificationSchedule.dateComponents(for: inputData6))
+    }
 }

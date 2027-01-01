@@ -19,6 +19,13 @@ struct NotificationSettings: Codable, Equatable {
         minute: NotificationConst.defaultMinute
     )
 
+    static let off = NotificationSettings(
+        mode: .off,
+        weekday: NotificationConst.defaultWeekday,
+        hour: NotificationConst.defaultHour,
+        minute: NotificationConst.defaultMinute
+    )
+
     func normalized() -> NotificationSettings {
         var next = self
         if next.weekday < NotificationConst.minimumWeekday || next.weekday > NotificationConst.maximumWeekday {

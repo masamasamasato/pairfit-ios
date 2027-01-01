@@ -4,8 +4,10 @@ import UserNotifications
 enum LocalNotificationService {
     static func apply(_ settings: NotificationSettings) async -> Bool {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [NotificationConst.requestIdentifier])
-        guard let components = NotificationSchedule.dateComponents(for: settings) else { return true }
+        guard let components = NotificationSchedule.dateComponents(for: settings) else {
+            center.removePendingNotificationRequests(withIdentifiers: [NotificationConst.requestIdentifier])
+            return true
+        }
         let granted = await requestPermission(center: center)
         guard granted else { return false }
         let content = UNMutableNotificationContent()
