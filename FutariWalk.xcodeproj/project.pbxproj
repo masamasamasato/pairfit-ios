@@ -1253,7 +1253,6 @@
 				C0AD525A00000000000003 /* PairFitLoadingView.swift */,
 				B73D0D8C62343DEC15AA8063 /* RootTabView.swift */,
 				A4E4585FB20CB778B2254699 /* SplashView.swift */,
-				C0AD525A00000000000003 /* PairFitLoadingView.swift */,
 				07BC3F3102C8C9C0294E4551 /* SpotDetailSheet.swift */,
 				3E6D6A6B814B1792CA437E90 /* SpotMapPin.swift */,
 				64B27A14C978127ED1EB1AB2 /* SpotPhotoView.swift */,
