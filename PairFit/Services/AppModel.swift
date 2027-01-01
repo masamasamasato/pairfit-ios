@@ -999,6 +999,7 @@ final class AppModel: ObservableObject {
         resetGeneration += 1
         lastCompletedAccountDeletionGeneration = resetGeneration
         clearPendingDeletionRestores()
+        clearWeightDayGeneration()
     }
 
     private struct StaleAccountDeletion: Swift.Error {}
@@ -1644,6 +1645,11 @@ final class AppModel: ObservableObject {
 
     private func persistWeightDayGeneration() {
         inviteDefaults.set(weightDayGeneration, forKey: AccountDeleteConst.weightDayGenerationDefaultsKey)
+    }
+
+    private func clearWeightDayGeneration() {
+        weightDayGeneration = [:]
+        inviteDefaults.removeObject(forKey: AccountDeleteConst.weightDayGenerationDefaultsKey)
     }
 
     private func loadWeightDayGeneration() {

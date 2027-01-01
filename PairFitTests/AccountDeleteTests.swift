@@ -1499,6 +1499,47 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース81_アカウント削除後に体重の日付世代を端末から消すことを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("account-delete-weight-days-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "account-delete-weight-days-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        AccountDeleteCredentialStore.clearSucceedsForTests = true
+        AccountDeleteCredentialStore.clear()
+        AccountDeleteConst.pollIntervalNanosecondsForTests = 1_000_000
+        AccountDeleteURLProtocol.reset()
+        let inputData81 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AccountDeleteURLProtocol.self]
+        inputData81.forcesApiForTests = true
+        inputData81.replaceAPIForTests(
+            PairFitClient(session: URLSession(configuration: configuration), env: .localMock)
+        )
+        inputData81.snapshot.hasCompletedOnboarding = true
+        await inputData81.persist()
+        AccountDeleteURLProtocol.handler = { _ in
+            (200, "{}")
+        }
+        inputData81.recordWeight(62.4)
+        for _ in 0..<50 where defaults.dictionary(forKey: AccountDeleteConst.weightDayGenerationDefaultsKey) == nil {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNotNil(defaults.dictionary(forKey: AccountDeleteConst.weightDayGenerationDefaultsKey))
+        XCTAssertFalse(inputData81.weightDayGeneration.isEmpty)
+        AccountDeleteURLProtocol.handler = { _ in
+            (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+        }
+        await inputData81.resumeAccountDeletionIfNeeded()
+        XCTAssertFalse(inputData81.snapshot.hasCompletedOnboarding)
+        XCTAssertTrue(inputData81.weightDayGeneration.isEmpty)
+        XCTAssertNil(defaults.object(forKey: AccountDeleteConst.weightDayGenerationDefaultsKey))
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)
