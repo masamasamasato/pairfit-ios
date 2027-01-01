@@ -1377,7 +1377,21 @@ final class AccountDeleteTests: XCTestCase {
 }
 
 private final class CompletionGate: @unchecked Sendable {
-    var allowCompleted = false
+    private let lock = NSLock()
+    private var completed = false
+
+    var allowCompleted: Bool {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return completed
+        }
+        set {
+            lock.lock()
+            completed = newValue
+            lock.unlock()
+        }
+    }
 }
 
 private final class ResponseHold: @unchecked Sendable {
