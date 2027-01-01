@@ -86,8 +86,10 @@ struct PairFitLoadingMark: View {
 struct PairFitLoadingView: View {
     var size: PairFitLoadingSize = .medium
     var message: String? = nil
+    var usesDarkMessage: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var appearedAt = Date()
     @State private var revealed = false
 
@@ -123,14 +125,22 @@ struct PairFitLoadingView: View {
             if let message, !message.isEmpty {
                 Text(message)
                     .font(DS.FontToken.caption)
-                    .foregroundStyle(DS.ColorToken.textSecondary)
+                    .foregroundStyle(messageColor)
             }
         }
+    }
+
+    private var messageColor: Color {
+        if usesDarkMessage || colorScheme == .dark {
+            return Color.white.opacity(0.72)
+        }
+        return DS.ColorToken.textSecondary
     }
 }
 
 struct PairFitLoadingOverlay: View {
     var message: String? = LoadingConst.defaultMessage
+    var forceDark: Bool = false
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -138,13 +148,17 @@ struct PairFitLoadingOverlay: View {
         ZStack {
             overlayBackground
                 .ignoresSafeArea()
-            PairFitLoadingView(size: .large, message: message)
+            PairFitLoadingView(size: .large, message: message, usesDarkMessage: isDark)
         }
         .accessibilityIdentifier("overlay_loading")
     }
 
+    private var isDark: Bool {
+        forceDark || colorScheme == .dark
+    }
+
     private var overlayBackground: Color {
-        colorScheme == .dark ? Color(hex: LoadingConst.darkCanvasHex) : DS.ColorToken.canvas
+        isDark ? Color(hex: LoadingConst.darkCanvasHex) : DS.ColorToken.canvas
     }
 }
 
@@ -159,7 +173,7 @@ struct PairFitLoadingDemoView: View {
             }
             .padding(.top, DS.Space.xl)
             .padding(.bottom, DS.Space.lg)
-            PairFitLoadingOverlay(message: LoadingConst.defaultMessage)
+            PairFitLoadingOverlay(message: LoadingConst.defaultMessage, forceDark: prefersDark)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(prefersDark ? Color(hex: LoadingConst.darkCanvasHex) : DS.ColorToken.canvas)
@@ -171,7 +185,7 @@ struct PairFitLoadingDemoView: View {
         VStack(spacing: DS.Space.sm) {
             Text(title)
                 .font(DS.FontToken.caption)
-                .foregroundStyle(DS.ColorToken.textTertiary)
+                .foregroundStyle(prefersDark ? Color.white.opacity(0.72) : DS.ColorToken.textTertiary)
             PairFitLoadingView(size: size)
         }
     }

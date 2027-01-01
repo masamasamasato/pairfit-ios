@@ -101,4 +101,10 @@ final class LoadingIndicatorTests: XCTestCase {
         let inputData14 = 0.0
         XCTAssertTrue(LoadingReveal.isVisible(elapsed: inputData14, delay: 0))
     }
+
+    func testケース15_ダーク背景色が定数で決まっていることを確認する() {
+        let inputData15 = LoadingConst.darkCanvasHex
+        XCTAssertEqual(inputData15, 0x1C1C1E)
+        XCTAssertNotEqual(inputData15, 0xFFFFFF)
+    }
 }
