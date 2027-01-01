@@ -6,6 +6,7 @@ enum HealthDistanceConst {
     static let healthRowTitle = "ヘルスケア"
     static let connectTitle = "連携する"
     static let connectedTitle = "連携済み"
+    static let unreadableTitle = "読み取れません"
     static let manualRowTitle = "手入力"
     static let manualHint = "ヘルスケアを許可しない場合は、歩いた距離を手入力します。"
     static let saveTitle = "保存"
@@ -14,6 +15,7 @@ enum HealthDistanceConst {
     static let dailyDefaultsKey = "pairfit.health.dailyKm"
     static let manualDefaultsKey = "pairfit.health.manualDailyKm"
     static let authorizedDefaultsKey = "pairfit.health.authorized"
+    static let readableDefaultsKey = "pairfit.health.readable"
     static let importDayCount = 7
     static let metersPerKm = 1000.0
     static let kmScale = 10.0

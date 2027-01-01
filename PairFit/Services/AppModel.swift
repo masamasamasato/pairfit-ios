@@ -72,6 +72,7 @@ final class AppModel: ObservableObject {
     var profileEditID = 0
     var courseFetchID = 0
     var courseSelectPending = 0
+    var walkingUploadPending = 0
     var pairFetchID = 0
     var walkListFetchID = 0
     var spotListFetchID = 0
@@ -417,21 +418,26 @@ final class AppModel: ObservableObject {
     var healthDistanceStatusTitle: String {
         HealthDistanceImport.statusTitle(
             isAvailable: healthKit.isAvailable,
-            authorized: inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey)
+            authorized: inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey),
+            readable: inviteDefaults.bool(forKey: HealthDistanceConst.readableDefaultsKey)
         )
     }
 
     func connectHealthDistance() async {
-        let authorized = await healthKit.requestReadAuthorization()
-        inviteDefaults.set(authorized, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        let generation = resetGeneration
+        let requested = await healthKit.requestReadAuthorization()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        inviteDefaults.set(requested, forKey: HealthDistanceConst.authorizedDefaultsKey)
         await refreshHealthDistance()
     }
 
     func saveManualWalkingDistance(km: Double, now: Date = Date()) async {
+        let generation = resetGeneration
         guard HealthDistanceImport.isValidManualKm(km) else {
             statusMessage = ApiConst.saveFailed
             return
         }
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
         let day = HealthDistanceImport.dayKey(for: now)
         var manual = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
         manual[day] = HealthDistanceImport.roundedKm(km)
@@ -439,30 +445,41 @@ final class AppModel: ObservableObject {
         await refreshHealthDistance()
     }
 
-    private func importedWeeklyDistance() async -> (km: Double, usedFallback: Bool) {
+    private func importedWeeklyDistance(upload: Bool = true) async -> (km: Double, usedFallback: Bool) {
+        let generation = resetGeneration
         let dayKeys = HealthDistanceImport.recentDayKeys()
         var walkingByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.manualDefaultsKey)
         var source = WalkingDistanceInput.Source.manual
         let authorized = inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey)
         if authorized, healthKit.isAvailable {
-            var healthByDay: [String: Double] = [:]
+            var healthByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
+            var readable = false
             for key in dayKeys {
-                if let km = await healthKit.dailyWalkingDistanceKm(dayKey: key) {
+                let km = await healthKit.dailyWalkingDistanceKm(dayKey: key)
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    return (0, true)
+                }
+                if let km {
                     healthByDay[key] = km
+                    readable = true
                 }
             }
-            if healthByDay.values.contains(where: { $0 > HealthDistanceConst.minimumKm }) {
+            inviteDefaults.set(readable, forKey: HealthDistanceConst.readableDefaultsKey)
+            if readable {
                 walkingByDay = healthByDay
                 source = .healthkit
                 HealthDistanceStore.save(healthByDay, defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
             }
         }
+        let weekKeys = HealthDistanceImport.currentWeekDayKeys(
+            weekStart: HealthKitService.currentWeekStart()
+        )
         let weekly = HealthDistanceImport.weeklyCreditedKm(
-            dayKeys: dayKeys,
+            dayKeys: weekKeys,
             routes: snapshot.routes,
             walkingByDay: walkingByDay
         )
-        if !skipsApi {
+        if upload, !skipsApi {
             await uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
         }
         let usedFallback = walkingByDay.isEmpty
@@ -475,13 +492,17 @@ final class AppModel: ObservableObject {
         source: WalkingDistanceInput.Source
     ) async {
         let generation = resetGeneration
+        walkingUploadPending += 1
+        defer { walkingUploadPending = max(0, walkingUploadPending - 1) }
         for key in dayKeys {
+            guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return }
             guard let km = walkingByDay[key] else { continue }
             do {
                 _ = try await api.saveWalkingDistance(
                     recordedDate: key,
                     body: WalkingDistanceInput(distance_km: km, source: source)
                 )
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
             } catch {
                 if (error as? ApiFault) == .accountDeleted {
                     noteRemoteWriteFailure(error, generation: generation)
@@ -1909,6 +1930,7 @@ final class AppModel: ObservableObject {
             || !deletingSpotIDs.isEmpty
             || profileSavePending > 0
             || courseSelectPending > 0
+            || walkingUploadPending > 0
     }
 
     func commitReset() {
@@ -2014,7 +2036,7 @@ final class AppModel: ObservableObject {
                 isResetting = false
                 return
             }
-            let health = await importedWeeklyDistance()
+            let health = await importedWeeklyDistance(upload: false)
             guard generation == resetGeneration, !accountDeleteServerDone else {
                 isResetting = false
                 return

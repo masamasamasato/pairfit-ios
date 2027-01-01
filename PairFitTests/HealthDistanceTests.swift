@@ -33,7 +33,7 @@ final class HealthDistanceTests: XCTestCase {
     func testケース5_使えない端末のとき手入力と出すことを確認する() {
         let inputData5Available = false
         XCTAssertEqual(
-            HealthDistanceImport.statusTitle(isAvailable: inputData5Available, authorized: false),
+            HealthDistanceImport.statusTitle(isAvailable: inputData5Available, authorized: false, readable: false),
             HealthDistanceConst.manualRowTitle
         )
     }
@@ -41,7 +41,7 @@ final class HealthDistanceTests: XCTestCase {
     func testケース6_許可前のとき連携すると出すことを確認する() {
         let inputData6Authorized = false
         XCTAssertEqual(
-            HealthDistanceImport.statusTitle(isAvailable: true, authorized: inputData6Authorized),
+            HealthDistanceImport.statusTitle(isAvailable: true, authorized: inputData6Authorized, readable: false),
             HealthDistanceConst.connectTitle
         )
     }
@@ -49,7 +49,7 @@ final class HealthDistanceTests: XCTestCase {
     func testケース7_許可後のとき連携済みと出すことを確認する() {
         let inputData7Authorized = true
         XCTAssertEqual(
-            HealthDistanceImport.statusTitle(isAvailable: true, authorized: inputData7Authorized),
+            HealthDistanceImport.statusTitle(isAvailable: true, authorized: inputData7Authorized, readable: true),
             HealthDistanceConst.connectedTitle
         )
     }
@@ -96,5 +96,25 @@ final class HealthDistanceTests: XCTestCase {
             calendar: calendar
         )
         XCTAssertEqual(weekly, 2.5, accuracy: 0.001)
+    }
+
+    func testケース12_週の集計は今週の日付だけを使うことを確認する() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.firstWeekday = 2
+        let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 6, hour: 8))!
+        let weekStart = calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 0))!
+        let inputData12 = HealthDistanceImport.currentWeekDayKeys(now: now, calendar: calendar, weekStart: weekStart)
+        XCTAssertFalse(inputData12.contains("2027-01-03"))
+        XCTAssertTrue(inputData12.contains("2027-01-04"))
+        XCTAssertTrue(inputData12.contains("2027-01-06"))
+    }
+
+    func testケース13_読み取りできないとき連携済みと出さないことを確認する() {
+        let inputData13Readable = false
+        XCTAssertEqual(
+            HealthDistanceImport.statusTitle(isAvailable: true, authorized: true, readable: inputData13Readable),
+            HealthDistanceConst.unreadableTitle
+        )
     }
 }

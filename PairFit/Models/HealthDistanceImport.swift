@@ -40,6 +40,26 @@ enum HealthDistanceImport {
             .reduce(0) { $0 + $1.distanceKm }
     }
 
+    static func currentWeekDayKeys(
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        weekStart: Date
+    ) -> [String] {
+        recentDayKeys(now: now, calendar: calendar).filter { key in
+            guard let day = date(from: key, calendar: calendar) else { return false }
+            return day >= calendar.startOfDay(for: weekStart)
+        }
+    }
+
+    static func date(from dayKey: String, calendar: Calendar = .current) -> Date? {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = HealthDistanceConst.dayKeyFormat
+        return formatter.date(from: dayKey)
+    }
+
     static func weeklyCreditedKm(
         dayKeys: [String],
         routes: [WalkRoute],
@@ -55,9 +75,10 @@ enum HealthDistanceImport {
         return roundedKm(total)
     }
 
-    static func statusTitle(isAvailable: Bool, authorized: Bool) -> String {
+    static func statusTitle(isAvailable: Bool, authorized: Bool, readable: Bool) -> String {
         guard isAvailable else { return HealthDistanceConst.manualRowTitle }
-        return authorized ? HealthDistanceConst.connectedTitle : HealthDistanceConst.connectTitle
+        guard authorized else { return HealthDistanceConst.connectTitle }
+        return readable ? HealthDistanceConst.connectedTitle : HealthDistanceConst.unreadableTitle
     }
 }
 
@@ -74,5 +95,6 @@ enum HealthDistanceStore {
         defaults.removeObject(forKey: HealthDistanceConst.dailyDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.manualDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.authorizedDefaultsKey)
+        defaults.removeObject(forKey: HealthDistanceConst.readableDefaultsKey)
     }
 }
