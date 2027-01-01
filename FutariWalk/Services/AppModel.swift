@@ -493,7 +493,7 @@ final class AppModel: ObservableObject {
         inviteDefaults.removeObject(forKey: AccountDeleteConst.requestKeyDefaultsKey)
     }
 
-    func noteRemoteWriteFailure(_ error: Error, fallback: String = ApiConst.saveFailed) {
+    func noteRemoteWriteFailure(_ error: Swift.Error, fallback: String = ApiConst.saveFailed) {
         if (error as? ApiFault) == .deletionInProgress {
             statusMessage = AccountDeleteConst.deletingMessage
             Task { await resumeAccountDeletionIfNeeded() }
