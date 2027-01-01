@@ -91,6 +91,7 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(inputData11.tracker.livePoints.isEmpty)
     }
 
+    @MainActor
     private static func makeModel() throws -> AppModel {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-\(UUID().uuidString)", isDirectory: true)
