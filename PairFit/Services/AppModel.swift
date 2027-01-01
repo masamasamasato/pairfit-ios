@@ -1641,7 +1641,9 @@ final class AppModel: ObservableObject {
     }
 
     private func isCurrentDeletionTracking(_ startedGeneration: Int) -> Bool {
-        startedGeneration == resetGeneration
+        if startedGeneration == resetGeneration { return true }
+        if shouldSkipStaleAccountDeletionClear(startedGeneration) { return false }
+        return snapshot.hasCompletedOnboarding && !resetClearedRecords
     }
 
     private func canContinueAfterGenerationChange(_ startedGeneration: Int) -> Bool {
