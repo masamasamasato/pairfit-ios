@@ -725,6 +725,16 @@ final class AppModel: ObservableObject {
         accountDeleteStep = .confirm
         do {
             _ = try await acceptAccountDeletion()
+        } catch ApiFault.appleAuthorizationCodeRequired {
+            if !AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(
+                isLaunchResume: bootstrapInFlight,
+                codeAvailable: lastAppleAuthorizationCode != nil,
+                keepsStoredSnapshot: keepsStoredSnapshot
+            ) {
+                accountDeleteStep = .idle
+                deletionResumeBlocked = false
+                return
+            }
         } catch {
             // receipt を取り戻せないときは、JWT だけで状態を照会する。
         }
