@@ -953,6 +953,23 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース62_開いたままの保存がACCOUNT_DELETEDで端末消去に失敗したら再試行画面を出すことを確認する() async throws {
+        let inputData62 = try Self.makeAPIModel()
+        inputData62.snapshot.hasCompletedOnboarding = true
+        await inputData62.persist()
+        let folder = inputData62.photoStoreDirectoryForTests
+        try FileManager.default.removeItem(at: folder)
+        inputData62.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        for _ in 0..<50 where inputData62.accountDeleteStep != .failed {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(inputData62.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData62.accountDeleteStep, .failed)
+        XCTAssertTrue(inputData62.deletionResumeBlocked)
+        XCTAssertTrue(inputData62.accountDeleteServerDone)
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)

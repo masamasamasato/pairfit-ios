@@ -677,7 +677,11 @@ final class AppModel: ObservableObject {
             let generation = resetGeneration
             Task {
                 await clearLocalDataAfterAccountDeleted(expectedGeneration: generation)
-                guard generation == resetGeneration || !snapshot.hasCompletedOnboarding else { return }
+                // 再登録後の遅延タスクでは再開状態を触らない。消去失敗で登録状態が残ったときは再試行画面へ進める。
+                let staleAfterReonboard = generation != resetGeneration
+                    && snapshot.hasCompletedOnboarding
+                    && !accountDeleteServerDone
+                guard !staleAfterReonboard else { return }
                 noteDeletionResumeLaunchState()
             }
             return
