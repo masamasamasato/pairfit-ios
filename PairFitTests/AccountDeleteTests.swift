@@ -2087,6 +2087,47 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース98_リセットが削除中の409を返したとき追跡前に隠したスポットを戻さないことを確認する() async throws {
+        let inputData98 = try Self.makeAPIModel()
+        inputData98.snapshot.hasCompletedOnboarding = true
+        let spot = FavoriteSpot(
+            name: "ベンチ",
+            memo: "",
+            point: GeoPoint(latitude: 35.68, longitude: 139.76),
+            remoteID: "spot_01J8ZM2C3D"
+        )
+        inputData98.snapshot.spots = [spot]
+        await inputData98.persist()
+        let trackingHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasPrefix(ApiConst.spotsPath) {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.method == "DELETE", recorded.path.hasSuffix(ApiConst.meDataPath) {
+                return (409, #"{"code":"ACCOUNT_DELETION_IN_PROGRESS","message":"削除中"}"#)
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) {
+                trackingHold.waitUntilOpen()
+                return (200, Self.jobJSON(status: "pending", receipt: nil))
+            }
+            return (200, "{}")
+        }
+        inputData98.deleteSpot(id: spot.id)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.path.hasSuffix(ApiConst.accountDeletionPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        inputData98.resetAllJourneyCourses()
+        for _ in 0..<40 where inputData98.isResetting {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(inputData98.snapshot.spots.isEmpty)
+        trackingHold.open()
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertTrue(inputData98.snapshot.spots.isEmpty)
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)

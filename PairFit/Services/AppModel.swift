@@ -2011,6 +2011,11 @@ final class AppModel: ObservableObject {
                 return
             }
             isResetting = false
+            if (error as? ApiFault) == .deletionInProgress {
+                resetAllowsStaleGeneration = false
+                noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                return
+            }
             restoreRecordsHiddenDuringDeletionFailure()
             resetAllowsStaleGeneration = false
             noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
