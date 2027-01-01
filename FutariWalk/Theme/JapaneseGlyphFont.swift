@@ -30,14 +30,22 @@ enum JapaneseGlyphFont {
     static func scaledUIFont(
         textStyle: UIFont.TextStyle,
         weight: UIFont.Weight = .regular,
-        design: UIFontDescriptor.SystemDesign = .default
+        design: UIFontDescriptor.SystemDesign = .default,
+        contentSizeCategory: UIContentSizeCategory? = nil
     ) -> UIFont {
         let baseSize = UIFont.preferredFont(
             forTextStyle: textStyle,
             compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
         ).pointSize
         let base = uiFont(size: baseSize, weight: weight, design: design)
-        return UIFontMetrics(forTextStyle: textStyle).scaledFont(for: base)
+        let metrics = UIFontMetrics(forTextStyle: textStyle)
+        if let contentSizeCategory {
+            return metrics.scaledFont(
+                for: base,
+                compatibleWith: UITraitCollection(preferredContentSizeCategory: contentSizeCategory)
+            )
+        }
+        return metrics.scaledFont(for: base)
     }
 
     /// その文字を実際に描くフォント名。漢字ならヒラギノになる。
