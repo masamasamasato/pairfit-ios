@@ -886,6 +886,7 @@ final class AppModel: ObservableObject {
         return !snapshot.hasCompletedOnboarding
     }
 
+
     private func clearLocalDataAfterRemoteDeletion(expectedGeneration: Int? = nil) async {
         if let remoteDeletionClearTask {
             await remoteDeletionClearTask.value
