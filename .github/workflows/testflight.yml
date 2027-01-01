@@ -53,5 +53,5 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           PAIRFIT_BUNDLE_ID: ${{ secrets.PAIRFIT_BUNDLE_ID }}
         run: |
-          xcodebuild -scheme PairFit -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/PairFit.xcarchive" archive
+          xcodebuild -scheme PairFit -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/PairFit.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
           echo "署名とアップロードは Apple Developer 登録後に有効にします。"

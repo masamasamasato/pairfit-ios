@@ -103,7 +103,7 @@ python3 scripts/check_models.py
 
 ## TestFlight 配信の下準備
 
-GitHub Actions の `TestFlight` は手動実行だけです。Apple Developer 登録前は、必要な secrets が無いのでスキップして成功します。
+GitHub Actions の `TestFlight` は手動実行だけです。Apple Developer 登録前は、必要な secrets が無いのでスキップして成功します。secrets があっても、今は署名なしでアーカイブするだけです。署名と TestFlight へのアップロードは、Apple Developer 登録後に有効にします。
 
 <details>
 <summary>必要な secrets と設定手順</summary>
