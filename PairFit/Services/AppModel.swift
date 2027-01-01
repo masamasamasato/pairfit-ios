@@ -1647,6 +1647,9 @@ final class AppModel: ObservableObject {
 
     private func shouldRestoreFailedDeletion(startedGeneration: Int) -> Bool {
         guard deletionTrackingCount == 0 else { return false }
+        if let cleared = lastCompletedAccountDeletionGeneration, startedGeneration <= cleared {
+            return false
+        }
         return AccountDeleteModel.shouldRestoreDeletedRecord(
             generationMatches: canContinueAfterGenerationChange(startedGeneration),
             serverDone: accountDeleteServerDone,

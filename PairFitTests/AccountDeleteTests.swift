@@ -1881,6 +1881,7 @@ final class AccountDeleteTests: XCTestCase {
         }
         XCTAssertFalse(inputData92.snapshot.hasCompletedOnboarding)
         XCTAssertTrue(inputData92.snapshot.weightLogs.isEmpty)
+        AccountDeleteCredentialStore.clear()
     }
 
     @MainActor
@@ -1924,6 +1925,46 @@ final class AccountDeleteTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertEqual(inputData93.snapshot.routes.map(\.id), [route.id])
+        AccountDeleteCredentialStore.clear()
+    }
+
+    @MainActor
+    func testケース94_アカウント削除のあとに届いた散歩削除の失敗では位置情報を戻さないことを確認する() async throws {
+        let inputData94 = try Self.makeAPIModel()
+        inputData94.snapshot.hasCompletedOnboarding = true
+        let route = WalkRoute(
+            name: "朝",
+            startedAt: Date(),
+            points: [],
+            distanceKm: 1,
+            remoteID: "walk_01J8ZM1A2B"
+        )
+        inputData94.snapshot.routes = [route]
+        await inputData94.persist()
+        let deleteHold = ResponseHold()
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE", recorded.path.hasPrefix(ApiConst.walksPath) {
+                deleteHold.waitUntilOpen()
+                return (500, #"{"code":"INTERNAL","message":"失敗"}"#)
+            }
+            if recorded.path.hasSuffix(ApiConst.accountDeletionPath) || recorded.path.hasSuffix(ApiConst.accountPath) {
+                return (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+            }
+            return (200, "{}")
+        }
+        inputData94.deleteRoute(id: route.id)
+        for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "DELETE" && $0.path.hasPrefix(ApiConst.walksPath) }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        await inputData94.resumeAccountDeletionIfNeeded()
+        deleteHold.open()
+        for _ in 0..<50 where inputData94.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertFalse(inputData94.snapshot.hasCompletedOnboarding)
+        XCTAssertTrue(inputData94.snapshot.routes.isEmpty)
+        AccountDeleteCredentialStore.clear()
     }
 
     @MainActor

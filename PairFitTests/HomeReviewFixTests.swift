@@ -63,7 +63,14 @@ final class HomeReviewFixTests: XCTestCase {
         try broken.write(to: inputData16)
         defer { try? FileManager.default.removeItem(at: inputData16) }
 
-        let model = AppModel(sync: LocalCoupleSyncService(fileURL: inputData16))
+        let suite = "pairfit-bad-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        AccountDeleteCredentialStore.clear()
+        let model = AppModel(
+            sync: LocalCoupleSyncService(fileURL: inputData16),
+            inviteDefaults: defaults
+        )
         await model.bootstrap()
         await model.persist()
         XCTAssertTrue(model.keepsStoredSnapshot)
