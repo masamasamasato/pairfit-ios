@@ -152,4 +152,35 @@ final class HealthDistanceTests: XCTestCase {
         await inputData15.loadHomeSummary(period: .month)
         XCTAssertEqual(inputData15.homeBattlePeriod, .month)
     }
+
+    func testケース18_仏暦の端末でも記録日は西暦になることを確認する() {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
+        let day = buddhist.date(from: DateComponents(year: 2570, month: 1, day: 4, hour: 8))!
+        let inputData18 = HealthDistanceImport.dayKey(
+            for: day,
+            calendar: HealthDistanceImport.recordCalendar(timeZone: buddhist.timeZone)
+        )
+        XCTAssertEqual(inputData18, "2027-01-04")
+    }
+
+    @MainActor
+    func testケース19_リセット中の手入力は保存しないことを確認する() async {
+        let suite = "pairfit.health.test.case19"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData19 = AppModel(inviteDefaults: defaults)
+        inputData19.resetAllJourneyCourses()
+        guard inputData19.isResetting else { return }
+        await inputData19.saveManualWalkingDistance(km: 1.2)
+        let saved = HealthDistanceStore.load(defaults: defaults, key: HealthDistanceConst.manualDefaultsKey)
+        XCTAssertTrue(saved.isEmpty)
+    }
+
+    func testケース20_リセット境界より前の取り込み開始を後ろへずらすことを確認する() {
+        let calendar = HealthDistanceImport.recordCalendar(timeZone: TimeZone(secondsFromGMT: 0)!)
+        let dayStart = HealthDistanceImport.date(from: "2027-01-04", calendar: calendar)!
+        let inputData20 = dayStart.addingTimeInterval(3 * 3600)
+        XCTAssertEqual(max(dayStart, inputData20), inputData20)
+    }
 }

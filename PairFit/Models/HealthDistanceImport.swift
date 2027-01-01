@@ -18,7 +18,14 @@ enum HealthDistanceImport {
         return abs(scaled / HealthDistanceConst.kmScale - km) < HealthDistanceConst.kmTolerance
     }
 
-    static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
+    static func recordCalendar(timeZone: TimeZone = .current) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        calendar.locale = Locale(identifier: HealthDistanceConst.posixLocale)
+        return calendar
+    }
+
+    static func dayKey(for date: Date, calendar: Calendar = HealthDistanceImport.recordCalendar()) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
@@ -27,14 +34,14 @@ enum HealthDistanceImport {
         return formatter.string(from: date)
     }
 
-    static func recentDayKeys(now: Date = Date(), calendar: Calendar = .current) -> [String] {
+    static func recentDayKeys(now: Date = Date(), calendar: Calendar = HealthDistanceImport.recordCalendar()) -> [String] {
         (0..<HealthDistanceConst.importDayCount).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: -offset, to: now) else { return nil }
             return dayKey(for: day, calendar: calendar)
         }
     }
 
-    static func walkKm(on dayKey: String, routes: [WalkRoute], calendar: Calendar = .current) -> Double {
+    static func walkKm(on dayKey: String, routes: [WalkRoute], calendar: Calendar = HealthDistanceImport.recordCalendar()) -> Double {
         routes
             .filter { Self.dayKey(for: $0.startedAt, calendar: calendar) == dayKey }
             .reduce(0) { $0 + $1.distanceKm }
@@ -42,7 +49,7 @@ enum HealthDistanceImport {
 
     static func currentWeekDayKeys(
         now: Date = Date(),
-        calendar: Calendar = .current,
+        calendar: Calendar = HealthDistanceImport.recordCalendar(),
         weekStart: Date
     ) -> [String] {
         recentDayKeys(now: now, calendar: calendar).filter { key in
@@ -51,7 +58,7 @@ enum HealthDistanceImport {
         }
     }
 
-    static func date(from dayKey: String, calendar: Calendar = .current) -> Date? {
+    static func date(from dayKey: String, calendar: Calendar = HealthDistanceImport.recordCalendar()) -> Date? {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
@@ -64,7 +71,7 @@ enum HealthDistanceImport {
         dayKeys: [String],
         routes: [WalkRoute],
         walkingByDay: [String: Double],
-        calendar: Calendar = .current
+        calendar: Calendar = HealthDistanceImport.recordCalendar()
     ) -> Double {
         let total = dayKeys.reduce(0.0) { partial, key in
             partial + creditedKm(

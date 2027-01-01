@@ -13,7 +13,7 @@ private final class FakeHealthStore: HealthStore {
 
     func requestReadAuthorization() async -> Bool { true }
 
-    func dailyWalkingDistanceKm(dayKey: String) async -> Double? {
+    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date?) async -> Double? {
         readCount += 1
         guard isProtectedDataAvailable else { return nil }
         return dailyKm

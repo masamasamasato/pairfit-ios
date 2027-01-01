@@ -8,7 +8,7 @@ protocol HealthStore: AnyObject {
     var isAvailable: Bool { get }
     var isProtectedDataAvailable: Bool { get }
     func requestReadAuthorization() async -> Bool
-    func dailyWalkingDistanceKm(dayKey: String) async -> Double?
+    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date?) async -> Double?
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool)
     func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async
     func stopBackgroundDelivery() async
@@ -46,15 +46,18 @@ final class HealthKitService: HealthStore {
         }
     }
 
-    func dailyWalkingDistanceKm(dayKey: String) async -> Double? {
+    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date? = nil) async -> Double? {
         guard isAvailable, isProtectedDataAvailable else { return nil }
+        let calendar = HealthDistanceImport.recordCalendar()
         let formatter = DateFormatter()
-        formatter.calendar = Calendar.current
+        formatter.calendar = calendar
         formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
-        formatter.timeZone = Calendar.current.timeZone
+        formatter.timeZone = calendar.timeZone
         formatter.dateFormat = HealthDistanceConst.dayKeyFormat
-        guard let start = formatter.date(from: dayKey) else { return nil }
-        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return nil }
+        guard let dayStart = formatter.date(from: dayKey) else { return nil }
+        let start = max(dayStart, notBefore ?? dayStart)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return nil }
+        guard start < end else { return HealthDistanceConst.minimumKm }
         let distanceType = HKQuantityType(.distanceWalkingRunning)
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
         do {

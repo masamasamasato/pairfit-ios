@@ -33,4 +33,5 @@ enum HealthDistanceConst {
     static let backgroundDeliveryEntitlement = "com.apple.developer.healthkit.background-delivery"
     static let backgroundFrequency = HKUpdateFrequency.hourly
     static let daySeconds: TimeInterval = 86_400
+    static let importNotBeforeKey = "pairfit.health.importNotBefore"
 }
