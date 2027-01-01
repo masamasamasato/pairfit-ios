@@ -402,51 +402,46 @@ final class AppModel: ObservableObject {
     }
 
     func saveNotificationSettings(_ settings: NotificationSettings) async -> NotificationApplyResult {
+        guard !accountDeleteServerDone else { return .cancelled }
         let value = settings.normalized()
         notificationApplySeq += 1
         let applyID = notificationApplySeq
-        let generation = resetGeneration
         let applied = await enqueueNotificationApply(
             value,
             applyID: applyID,
-            generation: generation,
             requestPermission: true
         )
         guard applyID == notificationApplySeq else { return .cancelled }
-        guard generation == resetGeneration, !accountDeleteServerDone else { return .cancelled }
+        guard !accountDeleteServerDone else { return .cancelled }
         return applied
     }
 
     private func applyStoredNotificationSettings() async {
+        guard !accountDeleteServerDone else { return }
         notificationApplySeq += 1
         let applyID = notificationApplySeq
-        let generation = resetGeneration
         let value = notificationSettings.normalized()
         _ = await enqueueNotificationApply(
             value,
             applyID: applyID,
-            generation: generation,
             requestPermission: false
         )
         guard applyID == notificationApplySeq else { return }
-        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        guard !accountDeleteServerDone else { return }
     }
 
     private func enqueueNotificationApply(
         _ settings: NotificationSettings,
         applyID: Int,
-        generation: Int,
         requestPermission: Bool
     ) async -> NotificationApplyResult {
         let previous = notificationApplyTask
         let task = Task { () -> NotificationApplyResult in
             _ = await previous?.value
             guard applyID == self.notificationApplySeq else { return .cancelled }
-            guard generation == self.resetGeneration else { return .cancelled }
             if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
             let result = await LocalNotificationService.apply(settings, requestPermission: requestPermission)
             guard result == .applied else { return result }
-            guard generation == self.resetGeneration else { return .cancelled }
             if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
             self.notificationSettings = settings
             NotificationSettingsStore.save(settings, defaults: self.inviteDefaults)
@@ -1176,7 +1171,6 @@ final class AppModel: ObservableObject {
         _ = await enqueueNotificationApply(
             .off,
             applyID: applyID,
-            generation: resetGeneration,
             requestPermission: false
         )
         do {

@@ -323,6 +323,96 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertTrue(center.added.isEmpty)
         XCTAssertNotEqual(NotificationConst.permissionRequestFailed, NotificationConst.permissionDenied)
     }
+
+    @MainActor
+    func testケース17_アカウント削除後に再保存しても通知解除を取り消さないことを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-delete-save-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-delete-save-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData17 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        inputData17.snapshot.hasCompletedOnboarding = true
+        inputData17.accountDeleteStep = .confirm
+        center.status = .authorized
+        var releaseFirst: CheckedContinuation<Void, Never>?
+        center.addHandler = { [center] request in
+            await withCheckedContinuation { continuation in
+                releaseFirst = continuation
+            }
+            center.added.append(request)
+        }
+        async let firstSave = inputData17.saveNotificationSettings(.default)
+        while releaseFirst == nil {
+            await Task.yield()
+        }
+        async let deletion: Void = inputData17.deleteAccount(apiSucceeded: true)
+        while !inputData17.accountDeleteServerDone {
+            await Task.yield()
+        }
+        let inputData17Resave = await inputData17.saveNotificationSettings(.default)
+        releaseFirst?.resume()
+        _ = await firstSave
+        await deletion
+        XCTAssertEqual(inputData17Resave, .cancelled)
+        XCTAssertEqual(inputData17.notificationSettings.mode, .off)
+        XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults).mode, .off)
+        XCTAssertEqual(center.removedPending, [NotificationConst.requestIdentifier])
+        XCTAssertEqual(center.removedDelivered, [NotificationConst.requestIdentifier])
+    }
+
+    @MainActor
+    func testケース18_旅のリセット中に保存しても予約と設定が一致することを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-reset-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-reset-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData18 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        center.status = .authorized
+        var releaseFirst: CheckedContinuation<Void, Never>?
+        center.addHandler = { [center] request in
+            await withCheckedContinuation { continuation in
+                releaseFirst = continuation
+            }
+            center.added.append(request)
+        }
+        async let saveResult = inputData18.saveNotificationSettings(.default)
+        while releaseFirst == nil {
+            await Task.yield()
+        }
+        inputData18.resetAllJourneyCourses()
+        releaseFirst?.resume()
+        let inputData18Result = await saveResult
+        XCTAssertEqual(inputData18Result, .applied)
+        XCTAssertEqual(inputData18.notificationSettings, NotificationSettings.default)
+        XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults), NotificationSettings.default)
+        XCTAssertEqual(center.added.count, NotificationTestConst.firstAdd)
+    }
+
+    @MainActor
+    func testケース19_保存時に許可要求が失敗したとき拒否と区別することを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-permission-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-permission-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData19 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        center.status = .notDetermined
+        center.requestError = NotificationTestError.permissionRequestFailed
+        let result = await inputData19.saveNotificationSettings(.default)
+        XCTAssertEqual(result, .permissionRequestFailed)
+        XCTAssertNotEqual(result, .permissionDenied)
+    }
 }
 
 private enum NotificationTestError: Error {
