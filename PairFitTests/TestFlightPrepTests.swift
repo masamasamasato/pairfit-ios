@@ -76,6 +76,13 @@ final class TestFlightPrepTests: XCTestCase {
         XCTAssertTrue(inputData8.contains("問い合わせや断片"))
     }
 
+    func testケース9_整数範囲を超えるポートをRelease検査が拒否する書き方になっていることを確認する() throws {
+        let inputData9 = try String(contentsOf: Self.repoFile("scripts/check_release_api_url.sh"), encoding: .utf8)
+        XCTAssertTrue(inputData9.contains("maximum_port_digits=5"))
+        XCTAssertTrue(inputData9.contains("! [ \"$port\" -ge \"$minimum_port\" ]"))
+        XCTAssertTrue(inputData9.contains("! [ \"$port\" -le \"$maximum_port\" ]"))
+    }
+
     private static func repoFile(_ relativePath: String) -> URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

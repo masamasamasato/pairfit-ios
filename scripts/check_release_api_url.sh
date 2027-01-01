@@ -79,7 +79,12 @@ if [ -n "$port" ]; then
       exit 1
       ;;
   esac
-  if [ "$port" -lt "$minimum_port" ] || [ "$port" -gt "$maximum_port" ]; then
+  maximum_port_digits=5
+  if [ "${#port}" -gt "$maximum_port_digits" ]; then
+    echo "error: Release ビルドの本番 API URL のポートが不正です。https:// のあとにホストを書いてください。"
+    exit 1
+  fi
+  if ! [ "$port" -ge "$minimum_port" ] || ! [ "$port" -le "$maximum_port" ]; then
     echo "error: Release ビルドの本番 API URL のポートが不正です。https:// のあとにホストを書いてください。"
     exit 1
   fi
