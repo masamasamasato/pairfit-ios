@@ -28,6 +28,7 @@ final class TestFlightPrepTests: XCTestCase {
             [
                 "NSPrivacyCollectedDataTypeHealth",
                 "NSPrivacyCollectedDataTypePreciseLocation",
+                "NSPrivacyCollectedDataTypeCoarseLocation",
                 "NSPrivacyCollectedDataTypePhotosorVideos",
                 "NSPrivacyCollectedDataTypeName",
                 "NSPrivacyCollectedDataTypeFitness",
@@ -46,6 +47,15 @@ final class TestFlightPrepTests: XCTestCase {
     func testケース5_本番URLを渡したときそのURLになることを確認する() {
         let inputData5 = "https://api.example.test"
         XCTAssertEqual(ApiConst.resolvedProductionURL(plistURL: inputData5), inputData5)
+    }
+
+    func testケース6_本番URLの末尾に区切りがあるとき除いて返すことを確認する() {
+        let inputData6 = "https://api.example.test/"
+        XCTAssertEqual(ApiConst.resolvedProductionURL(plistURL: inputData6), "https://api.example.test")
+        XCTAssertEqual(
+            ApiConst.resolvedProductionURL(plistURL: "https://api.example.test/prod/"),
+            "https://api.example.test/prod"
+        )
     }
 
     private static func appInfoPlist() throws -> [String: Any] {

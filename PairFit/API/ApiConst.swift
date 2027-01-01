@@ -6,6 +6,7 @@ enum ApiConst {
     static let localMockDefaultHost = "localhost"
     static let localMockHostPlistKey = "PairFitMockHost"
     static let productionURLPlistKey = "PairFitProductionURL"
+    static let urlPathSeparator = "/"
     static let apiGatewayMockURL = ""
     static var productionURL: String {
         resolvedProductionURL(
@@ -19,7 +20,16 @@ enum ApiConst {
         if trimmed.isEmpty || trimmed.hasPrefix("$(") {
             return ""
         }
-        return trimmed
+        return trimmedWithoutTrailingSeparator(trimmed)
+    }
+
+    /// ベース URL の末尾の区切りを除き、パス結合で二重スラッシュにしない。
+    static func trimmedWithoutTrailingSeparator(_ url: String) -> String {
+        var value = url
+        while value.hasSuffix(urlPathSeparator) {
+            value.removeLast()
+        }
+        return value
     }
 
     /// 未設定時のローカルモック URL。

@@ -30,7 +30,10 @@ final class PairFitAPITests: XCTestCase {
     func testケース5_保存した接続先があるとき起動引数がなければその接続先になることを確認する() {
         let inputData5 = UserDefaults(suiteName: "pairfit.api.test.case5")!
         inputData5.set(ApiEnv.apiGatewayMock.rawValue, forKey: ApiConst.envDefaultsKey)
-        XCTAssertEqual(ApiEnv.current(arguments: ["PairFit"], defaults: inputData5), .apiGatewayMock)
+        XCTAssertEqual(
+            ApiEnv.current(arguments: ["PairFit"], defaults: inputData5, isDebugBuild: true),
+            .apiGatewayMock
+        )
     }
 
     func testケース6_ホーム集計のexampleJSONをデコードしたとき自分の体重変化と距離が取れることを確認する() throws {
