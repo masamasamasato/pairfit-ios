@@ -520,6 +520,7 @@ final class AppModel: ObservableObject {
                 receipt = try await acceptAccountDeletion()
                 acceptAttempts = 1
             } catch ApiFault.deletionInProgress {
+                inviteDefaults.set(true, forKey: AccountDeleteConst.remoteFollowDefaultsKey)
                 guard let resumed = try await pollDeletionStatusWithJWT() else {
                     return
                 }
@@ -823,7 +824,7 @@ final class AppModel: ObservableObject {
                 job = try await api.getAccountDeletion(receipt: "")
             } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
                 if AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(
-                    remoteFollow: true,
+                    remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey),
                     sawDeletionJob: sawDeletionJob
                 ) {
                     return nil
