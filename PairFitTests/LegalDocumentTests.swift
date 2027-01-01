@@ -119,8 +119,8 @@ final class LegalDocumentTests: XCTestCase {
         XCTAssertEqual(LegalDocumentStore.blocks(from: inputData13), [.heading("適用")])
     }
 
-    func testケース14_通知設定は現状取得していないと書いてあることを確認する() {
+    func testケース14_通知設定は端末内に保存しサーバーへ送らないと書いてあることを確認する() {
         let inputData14 = LegalDocumentStore.markdown(for: .privacy)
-        XCTAssertTrue(inputData14.contains("通知設定は、現在のアプリでは取得していません"))
+        XCTAssertTrue(inputData14.contains("通知設定は端末内に保存し、サーバーへは送りません"))
     }
 }

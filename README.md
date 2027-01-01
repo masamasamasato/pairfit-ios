@@ -101,6 +101,34 @@ python3 scripts/check_models.py
 
 通知を受け取るには、pairfit-swagger 側に `DISPATCH_TOKEN` の登録が必要です。手順は [pairfit-swagger の README](https://github.com/masamasamasato/pairfit-swagger#アプリバックエンドへの自動連携) を参照してください。
 
+## TestFlight 配信の下準備
+
+GitHub Actions の `TestFlight` は手動実行だけです。Apple Developer 登録前は、必要な secrets が無いのでスキップして成功します。secrets があっても、今は署名なしでアーカイブするだけです。署名と TestFlight へのアップロードは、Apple Developer 登録後に有効にします。
+
+<details>
+<summary>必要な secrets と設定手順</summary>
+
+リポジトリの Settings → Secrets and variables → Actions に、次の名前だけを登録します。値はここには書きません。
+
+| 名前 | 内容 |
+| --- | --- |
+| `APP_STORE_CONNECT_API_KEY_ID` | App Store Connect API キーの Key ID |
+| `APP_STORE_CONNECT_ISSUER_ID` | App Store Connect の Issuer ID |
+| `APP_STORE_CONNECT_API_KEY` | App Store Connect API キーの本文 |
+| `APPLE_TEAM_ID` | Apple Developer の Team ID |
+| `PAIRFIT_BUNDLE_ID` | アプリの Bundle ID |
+
+設定手順:
+
+1. Apple Developer に登録する。
+2. App Store Connect で API キーを作る。
+3. 上の名前で GitHub の secrets に登録する。
+4. Actions から `TestFlight` を手動実行する。
+
+secrets が1つでも無いときは、ワークフローは配信せず成功で終わります。
+
+</details>
+
 ## 初回起動
 
 初回はスプラッシュのあとウェルカム画面を出し、「はじめる」または招待コードからプロフィール登録へ進みます。登録済みの端末はスプラッシュのあとホームへ進みます。

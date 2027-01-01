@@ -27,6 +27,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var accountDeleteServerDone = false
     private let inviteDefaults: UserDefaults
     @Published var selectedTab: RootTab = .home
+    @Published var notificationSettings = NotificationSettings.default
+    private var notificationApplySeq = 0
+    private var notificationApplyTask: Task<NotificationApplyResult, Never>?
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
 
@@ -147,6 +150,7 @@ final class AppModel: ObservableObject {
     }
 
     private func performBootstrap() async {
+        notificationSettings = NotificationSettingsStore.load(defaults: inviteDefaults)
         accountDeleteServerDone = inviteDefaults.bool(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         let shouldResumeDeletion = AccountDeleteModel.shouldResume(
             receipt: AccountDeleteCredentialStore.receipt(),
@@ -199,6 +203,9 @@ final class AppModel: ObservableObject {
         }
         await loadMe()
         isLoaded = true
+        if !shouldResumeDeletion, !accountDeleteServerDone {
+            await applyStoredNotificationSettings()
+        }
         Task {
             let generation = resetGeneration
             await refreshRest()
@@ -395,6 +402,54 @@ final class AppModel: ObservableObject {
     func beginHomeLoad() -> Int {
         homeLoadID += 1
         return homeLoadID
+    }
+
+    func saveNotificationSettings(_ settings: NotificationSettings) async {
+        let value = settings.normalized()
+        notificationApplySeq += 1
+        let applyID = notificationApplySeq
+        let generation = resetGeneration
+        let applied = await enqueueNotificationApply(value, applyID: applyID, generation: generation)
+        guard applyID == notificationApplySeq else { return }
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        switch applied {
+        case .applied:
+            notificationSettings = value
+            NotificationSettingsStore.save(value, defaults: inviteDefaults)
+        case .permissionDenied:
+            statusMessage = NotificationConst.permissionDenied
+        case .scheduleFailed:
+            statusMessage = NotificationConst.scheduleFailed
+        case .cancelled:
+            return
+        }
+    }
+
+    private func applyStoredNotificationSettings() async {
+        notificationApplySeq += 1
+        let applyID = notificationApplySeq
+        let generation = resetGeneration
+        let value = notificationSettings.normalized()
+        _ = await enqueueNotificationApply(value, applyID: applyID, generation: generation)
+        guard applyID == notificationApplySeq else { return }
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+    }
+
+    private func enqueueNotificationApply(
+        _ settings: NotificationSettings,
+        applyID: Int,
+        generation: Int
+    ) async -> NotificationApplyResult {
+        let previous = notificationApplyTask
+        let task = Task { () -> NotificationApplyResult in
+            _ = await previous?.value
+            guard applyID == self.notificationApplySeq else { return .cancelled }
+            guard generation == self.resetGeneration else { return .cancelled }
+            if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
+            return await LocalNotificationService.apply(settings)
+        }
+        notificationApplyTask = task
+        return await task.value
     }
 
     func refreshHealthDistance() async {
@@ -1151,6 +1206,11 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
+            notificationSettings = .off
+            NotificationSettingsStore.save(.off, defaults: inviteDefaults)
+            notificationApplySeq += 1
+            let applyID = notificationApplySeq
+            _ = await enqueueNotificationApply(.off, applyID: applyID, generation: resetGeneration)
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle
