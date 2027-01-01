@@ -86,6 +86,7 @@ final class AppModel: ObservableObject {
     var spotEditGeneration: [UUID: Int] = [:]
     private var lastHealthWeeklyKm: Double?
     private var lastHealthFallback = true
+    private var protectedDataObserver: NSObjectProtocol?
 
     init(
         sync: CoupleSyncService = LocalCoupleSyncService(),
@@ -184,6 +185,9 @@ final class AppModel: ObservableObject {
         restoreDemoPhotosIfNeeded()
         restoreRemoteIDs()
         loadPendingDeletionRestores()
+        if !shouldResumeDeletion, !accountDeleteServerDone {
+            await startHealthBackgroundDeliveryIfNeeded()
+        }
         if shouldResumeDeletion {
             accountDeleteStep = .confirm
             await resumeDeletionWork(startedGeneration: resetGeneration)
@@ -206,7 +210,6 @@ final class AppModel: ObservableObject {
         isLoaded = true
         if !shouldResumeDeletion, !accountDeleteServerDone {
             await applyStoredNotificationSettings()
-            await startHealthBackgroundDeliveryIfNeeded()
             await sendPendingHealthDistanceIfNeeded()
         }
         Task {
@@ -456,9 +459,20 @@ final class AppModel: ObservableObject {
         return await task.value
     }
 
+    func prepareHealthBackgroundDeliveryForLaunch() async {
+        if !isLoaded {
+            if let loaded = try? await sync.loadSnapshot() {
+                snapshot = loaded
+            }
+        }
+        await startHealthBackgroundDeliveryIfNeeded()
+        await sendPendingHealthDistanceIfNeeded()
+    }
+
     func startHealthBackgroundDeliveryIfNeeded() async {
         guard inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey) else { return }
         guard snapshot.hasCompletedOnboarding, !accountDeleteServerDone else { return }
+        observeProtectedDataIfNeeded()
         await healthKit.startBackgroundDelivery { [weak self] in
             await self?.handleHealthBackgroundUpdate()
         }
@@ -470,8 +484,29 @@ final class AppModel: ObservableObject {
             inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
             return
         }
-        inviteDefaults.set(false, forKey: HealthDistanceConst.backgroundPendingKey)
-        await refreshHealthDistance()
+        let sent = await refreshHealthDistance()
+        if sent {
+            inviteDefaults.set(false, forKey: HealthDistanceConst.backgroundPendingKey)
+            return
+        }
+        inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
+    }
+
+    func handleProtectedDataDidBecomeAvailable() async {
+        await sendPendingHealthDistanceIfNeeded()
+    }
+
+    private func observeProtectedDataIfNeeded() {
+        guard protectedDataObserver == nil else { return }
+        protectedDataObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.handleProtectedDataDidBecomeAvailable()
+            }
+        }
     }
 
     func sendPendingHealthDistanceIfNeeded() async {
@@ -484,18 +519,19 @@ final class AppModel: ObservableObject {
         await healthKit.stopBackgroundDelivery()
     }
 
-    func refreshHealthDistance() async {
+    @discardableResult
+    func refreshHealthDistance() async -> Bool {
         guard healthKit.isProtectedDataAvailable else {
             inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
-            return
+            return false
         }
         let generation = resetGeneration
         if !skipsApi {
             await loadWalks()
         }
-        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        guard generation == resetGeneration, !accountDeleteServerDone else { return false }
         let health = await importedWeeklyDistance()
-        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        guard generation == resetGeneration, !accountDeleteServerDone else { return false }
         lastHealthWeeklyKm = health.km
         lastHealthFallback = health.usedFallback
         snapshot.myWeeklyDistanceKm = health.km
@@ -504,8 +540,9 @@ final class AppModel: ObservableObject {
         snapshot.usedHealthKitFallback = health.usedFallback
         applyHealthKitWalkingDistance(weeklyKm: health.km, usedFallback: health.usedFallback)
         await loadTravel()
-        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        guard generation == resetGeneration, !accountDeleteServerDone else { return false }
         await persist()
+        return true
     }
 
     var healthDistanceStatusTitle: String {
@@ -2052,6 +2089,7 @@ final class AppModel: ObservableObject {
             commitReset()
             Task {
                 await stopHealthBackgroundDelivery()
+                await startHealthBackgroundDeliveryIfNeeded()
                 await persist()
             }
             return
@@ -2165,6 +2203,7 @@ final class AppModel: ObservableObject {
             clearResetRecords()
             await stopHealthBackgroundDelivery()
             commitReset()
+            await startHealthBackgroundDeliveryIfNeeded()
             await persist()
             return
         }
@@ -2181,6 +2220,7 @@ final class AppModel: ObservableObject {
             }
             clearResetRecords(healthKitWeeklyKm: health.km)
             await stopHealthBackgroundDelivery()
+            await startHealthBackgroundDeliveryIfNeeded()
             rememberHealthKit(weeklyKm: health.km, usedFallback: health.usedFallback)
             snapshot.myWeeklyDistanceKm = health.km
             snapshot.usedHealthKitFallback = health.usedFallback
@@ -2230,7 +2270,7 @@ final class AppModel: ObservableObject {
         weightDayGeneration = [:]
         persistWeightDayGeneration()
         clearPendingDeletionRestores()
-        HealthDistanceStore.clear(defaults: inviteDefaults)
+        HealthDistanceStore.clear(defaults: inviteDefaults, keepAuthorization: true)
         inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
         refreshWeightFromLogs()
     }

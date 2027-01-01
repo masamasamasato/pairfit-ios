@@ -1,8 +1,24 @@
 import SwiftUI
+import UIKit
+
+@MainActor
+final class PairFitAppDelegate: NSObject, UIApplicationDelegate {
+    let model = AppModel()
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        Task { @MainActor in
+            await model.prepareHealthBackgroundDeliveryForLaunch()
+        }
+        return true
+    }
+}
 
 @main
 struct PairFitApp: App {
-    @StateObject private var model = AppModel()
+    @UIApplicationDelegateAdaptor(PairFitAppDelegate.self) private var appDelegate
 
     init() {
         JapaneseGlyphFont.applyChrome()
@@ -11,7 +27,7 @@ struct PairFitApp: App {
     var body: some Scene {
         WindowGroup {
             LaunchRootView()
-                .environmentObject(model)
+                .environmentObject(appDelegate.model)
                 .environment(\.locale, Locale(identifier: JapaneseGlyphFont.localeIdentifier))
                 .font(Font(JapaneseGlyphFont.scaledUIFont(textStyle: .body)))
                 .typesettingLanguage(JapaneseGlyphFont.typesettingLanguage)

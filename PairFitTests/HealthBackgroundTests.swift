@@ -96,11 +96,12 @@ final class HealthBackgroundTests: XCTestCase {
         inputData5.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
         await inputData5.startHealthBackgroundDeliveryIfNeeded()
         inputData5.resetAllJourneyCourses()
-        for _ in 0..<50 where store.stopCount == 0 {
+        for _ in 0..<50 where store.startCount < 2 {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(store.stopCount, 1)
-        XCTAssertFalse(inputData5.inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey))
+        XCTAssertGreaterThan(store.stopCount, 0)
+        XCTAssertTrue(inputData5.inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey))
+        XCTAssertGreaterThan(store.startCount, 1)
     }
 
     @MainActor
@@ -120,6 +121,57 @@ final class HealthBackgroundTests: XCTestCase {
     }
 
     @MainActor
+    func testケース8_画面が出ない起動でも配信の登録を始めることを確認する() async throws {
+        let store = FakeHealthStore()
+        let suite = "health-background-launch-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        var snapshot = CoupleSnapshot.demo
+        snapshot.hasCompletedOnboarding = true
+        try await sync.saveSnapshot(snapshot)
+        let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let inputData8 = AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
+        inputData8.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData8.prepareHealthBackgroundDeliveryForLaunch()
+        XCTAssertEqual(store.startCount, 1)
+        XCTAssertFalse(inputData8.isLoaded)
+    }
+
+    func testケース9_起動時にアプリデリゲートで配信を登録することを確認する() throws {
+        let inputData9 = try String(contentsOf: Self.appSource(), encoding: .utf8)
+        XCTAssertTrue(inputData9.contains("UIApplicationDelegateAdaptor"))
+        XCTAssertTrue(inputData9.contains("didFinishLaunchingWithOptions"))
+        XCTAssertTrue(inputData9.contains("prepareHealthBackgroundDeliveryForLaunch"))
+    }
+
+    @MainActor
+    func testケース10_ロック解除の通知で保留した歩行距離を送ることを確認する() async throws {
+        let store = FakeHealthStore()
+        store.isProtectedDataAvailable = false
+        let inputData10 = try Self.makeModel(store: store)
+        inputData10.snapshot.hasCompletedOnboarding = true
+        inputData10.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData10.handleHealthBackgroundUpdate()
+        store.isProtectedDataAvailable = true
+        await inputData10.handleProtectedDataDidBecomeAvailable()
+        XCTAssertGreaterThan(store.readCount, 0)
+        XCTAssertFalse(inputData10.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
+    func testケース11_送信に失敗したときあとで送る印を残すことを確認する() async throws {
+        let store = FakeHealthStore()
+        store.isProtectedDataAvailable = false
+        let inputData11 = try Self.makeModel(store: store)
+        inputData11.inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
+        await inputData11.handleHealthBackgroundUpdate()
+        XCTAssertTrue(inputData11.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
     private static func makeModel(store: FakeHealthStore) throws -> AppModel {
         let suite = "health-background-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -129,5 +181,12 @@ final class HealthBackgroundTests: XCTestCase {
         let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
         let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
         return AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
+    }
+
+    private static func appSource() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("PairFit/PairFitApp.swift")
     }
 }
