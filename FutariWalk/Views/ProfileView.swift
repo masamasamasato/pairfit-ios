@@ -18,6 +18,7 @@ struct ProfileView: View {
     @EnvironmentObject private var model: AppModel
     @State private var editor: ProfileEditor?
     @State private var showDataManagement = false
+    @State private var legalDocument: LegalDocumentKind?
     @State private var sheetDetent: ProfileSheetDetent = .peek
     @State private var dragTranslation: CGFloat = 0
 
@@ -101,6 +102,13 @@ struct ProfileView: View {
             }) {
                 DataManagementView()
             }
+            .sheet(item: $legalDocument, onDismiss: {
+                openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
+            }) { kind in
+                LegalDocumentView(kind: kind) {
+                    legalDocument = nil
+                }
+            }
         }
         .task {
             await model.refreshRemote()
@@ -112,6 +120,7 @@ struct ProfileView: View {
         guard shouldOpen else { return }
         if editor != nil, editor != .partner { return }
         if showDataManagement { return }
+        if legalDocument != nil { return }
         editor = .partner
         model.shouldOpenPartnerLink = false
     }
@@ -237,6 +246,7 @@ struct ProfileView: View {
     }
 
     private var settingsGroup: some View {
+        VStack(spacing: 0) {
         ProfileSettingsGroup(fill: DS.ColorToken.surface) {
             ProfileSettingsRow(
                 title: ProfileSheetItem.weight.title,
@@ -277,6 +287,25 @@ struct ProfileView: View {
             ) {
                 showDataManagement = true
             }
+        }
+
+        ProfileSettingsGroup(fill: DS.ColorToken.surface) {
+            ForEach(Array(ProfileLegalMenu.items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    ProfileSettingsDivider()
+                }
+                ProfileSettingsRow(
+                    title: item.title,
+                    valueText: "",
+                    icon: item.icon,
+                    tint: DS.ColorToken.slate,
+                    id: item.rowID
+                ) {
+                    legalDocument = item
+                }
+            }
+        }
+        .padding(.top, DS.Space.md)
         }
     }
 
