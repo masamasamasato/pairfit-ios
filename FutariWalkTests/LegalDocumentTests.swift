@@ -52,6 +52,8 @@ final class LegalDocumentTests: XCTestCase {
             XCTAssertTrue(inputData6.contains(heading), heading)
         }
         XCTAssertTrue(inputData6.contains("AWS"))
+        XCTAssertTrue(inputData6.contains("記録リセット"))
+        XCTAssertTrue(inputData6.contains("プロフィール、スポット、写真、パートナー連携は残ります"))
         XCTAssertTrue(inputData6.contains("広告や第三者のために使いません"))
         XCTAssertTrue(inputData6.contains(LegalDocumentConst.contactPlaceholder))
         XCTAssertTrue(inputData6.contains(LegalDocumentConst.retentionPlaceholder))

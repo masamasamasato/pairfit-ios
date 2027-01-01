@@ -54,7 +54,7 @@ struct LegalDocumentView: View {
             Text("\(LegalDocumentConst.updatedLabel) \(LegalDocumentConst.updatedOn)")
         }
         .font(DS.FontToken.caption)
-        .foregroundStyle(DS.ColorToken.textTertiary)
+        .foregroundStyle(DS.ColorToken.textSecondary)
         .accessibilityIdentifier("label_legal_dates")
     }
 
@@ -66,6 +66,7 @@ struct LegalDocumentView: View {
                 .font(DS.FontToken.sectionTitle)
                 .foregroundStyle(DS.ColorToken.textPrimary)
                 .padding(.top, DS.Space.xs)
+                .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
             Text(text)
                 .font(DS.FontToken.body)
@@ -111,7 +112,7 @@ struct OnboardingAgreementLinks: View {
         }
         .font(DS.FontToken.caption)
         .buttonStyle(.plain)
-        .foregroundStyle(DS.ColorToken.accent)
+        .foregroundStyle(DS.ColorToken.accentPressed)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(LegalDocumentConst.agreementID)
