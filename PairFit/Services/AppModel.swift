@@ -747,16 +747,20 @@ final class AppModel: ObservableObject {
             pollAttempts += 1
             do {
                 let job = try await api.getAccountDeletion(receipt: "")
-                sawDeletionJob = true
-                inviteDefaults.set(true, forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                 if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                     await clearLocalDataAfterRemoteDeletion()
                     return
                 }
                 if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+                    sawDeletionJob = false
+                    inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                     accountDeleteStep = .failed
                     statusMessage = AccountDeleteConst.failedTitle
                     return
+                }
+                if AccountDeleteModel.isPending(deletionStatus: job.status) {
+                    sawDeletionJob = true
+                    inviteDefaults.set(true, forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                 }
                 guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
                     accountDeleteStep = .failed
@@ -831,16 +835,20 @@ final class AppModel: ObservableObject {
                 }
                 throw ApiFault.badStatus(ApiConst.unauthorizedStatus)
             }
-            sawDeletionJob = true
-            inviteDefaults.set(true, forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
             if AccountDeleteModel.shouldClearLocalData(deletionStatus: job.status) {
                 return nil
             }
             if AccountDeleteModel.isFailed(deletionStatus: job.status) {
+                sawDeletionJob = false
+                inviteDefaults.removeObject(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
                 var attempts = 0
                 let receipt = try await resumeFailedAccountDeletion(attempts: &attempts)
                 if receipt.isEmpty { continue }
                 return receipt
+            }
+            if AccountDeleteModel.isPending(deletionStatus: job.status) {
+                sawDeletionJob = true
+                inviteDefaults.set(true, forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
             }
             guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
                 throw ApiFault.badBody
