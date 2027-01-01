@@ -113,6 +113,12 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.authHeader), ApiConst.bearerPrefix + ApiConst.dummyToken)
         XCTAssertEqual(deleteRequest.value(forHTTPHeaderField: ApiConst.deletionRequestKeyHeader), "req_01J8ZK9A1B")
         XCTAssertNil(deleteRequest.httpBody)
+        XCTAssertNil(deleteRequest.value(forHTTPHeaderField: ApiConst.appleAuthorizationCodeHeader))
+        let codedRequest = try client.deleteAccountRequest(
+            requestKey: "req_01J8ZK9A1B",
+            appleAuthorizationCode: "apple-code-01"
+        )
+        XCTAssertEqual(codedRequest.value(forHTTPHeaderField: ApiConst.appleAuthorizationCodeHeader), "apple-code-01")
         let keyOnlyRequest = try client.deleteAccountRequest(requestKey: "req_01J8ZK9A1B", includeAuthorization: false)
         XCTAssertNil(keyOnlyRequest.value(forHTTPHeaderField: ApiConst.authHeader))
         XCTAssertEqual(keyOnlyRequest.value(forHTTPHeaderField: ApiConst.deletionRequestKeyHeader), "req_01J8ZK9A1B")
@@ -255,6 +261,12 @@ final class AccountDeleteTests: XCTestCase {
     func testケース27_401だけでは端末データを消さないことを確認する() {
         let inputData27 = AccountDeleteModel.shouldClearLocalDataAfterUnauthorized()
         XCTAssertFalse(inputData27)
+        XCTAssertTrue(AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: true))
+        XCTAssertFalse(AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: false))
+        XCTAssertTrue(AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: AccountDeleteConst.pendingStatus))
+        XCTAssertFalse(AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: AccountDeleteConst.failedStatus))
+        XCTAssertFalse(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: true, codeAvailable: false))
+        XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: false, codeAvailable: false))
     }
 
     func testケース28_receipt未取得の削除追跡では再試行キーがあっても照会を続けることを確認する() {
@@ -471,6 +483,53 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(deletes, AccountDeleteConst.maxAcceptAttempts)
         XCTAssertTrue(inputData39.snapshot.hasCompletedOnboarding)
         XCTAssertEqual(inputData39.accountDeleteStep, .failed)
+    }
+
+    @MainActor
+    func testケース40_Appleのcodeがない起動では再試行画面で止まらないことを確認する() async throws {
+        let inputData40 = try Self.makeAPIModel()
+        inputData40.snapshot.hasCompletedOnboarding = true
+        await inputData40.persist()
+        XCTAssertTrue(AccountDeleteCredentialStore.setRequestKey("req_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+        AccountDeleteURLProtocol.handler = { _ in
+            (400, #"{"code":"APPLE_AUTHORIZATION_CODE_REQUIRED","message":"Apple の確認が必要です。もう一度削除してください。"}"#)
+        }
+        await inputData40.bootstrap()
+        XCTAssertFalse(inputData40.deletionResumeBlocked)
+        XCTAssertEqual(inputData40.accountDeleteStep, .idle)
+        XCTAssertTrue(inputData40.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(AccountDeleteCredentialStore.requestKey().isEmpty)
+    }
+
+    @MainActor
+    func testケース41_別端末の削除後に401が返ったら端末データを消すことを確認する() async throws {
+        let inputData41 = try Self.makeAPIModel()
+        inputData41.snapshot.hasCompletedOnboarding = true
+        AccountDeleteURLProtocol.handler = { _ in
+            (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+        }
+        await inputData41.resumeAccountDeletionIfNeeded()
+        XCTAssertFalse(inputData41.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData41.accountDeleteStep, .idle)
+    }
+
+    @MainActor
+    func testケース42_照会が上限でもpendingなら失敗にしないことを確認する() async throws {
+        let receipt = "rcpt_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"
+        let inputData42 = try Self.makeAPIModel()
+        inputData42.snapshot.hasCompletedOnboarding = true
+        inputData42.accountDeleteStep = .confirm
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (202, Self.jobJSON(status: "pending", receipt: receipt))
+            }
+            return (200, Self.jobJSON(status: "pending", receipt: nil))
+        }
+        await inputData42.deleteAccount()
+        XCTAssertEqual(inputData42.accountDeleteStep, .confirm)
+        XCTAssertEqual(inputData42.statusMessage, AccountDeleteConst.deletingMessage)
+        XCTAssertTrue(inputData42.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(AccountDeleteCredentialStore.receipt().isEmpty)
     }
 
     @MainActor

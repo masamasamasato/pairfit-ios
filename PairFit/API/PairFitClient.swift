@@ -30,9 +30,17 @@ final class PairFitClient {
         try await send(try resetMyDataRequest(), as: ResetResult.self, status: ApiConst.okStatus)
     }
 
-    func requestAccountDeletion(requestKey: String, includeAuthorization: Bool = true) async throws -> AccountDeletionJob {
+    func requestAccountDeletion(
+        requestKey: String,
+        includeAuthorization: Bool = true,
+        appleAuthorizationCode: String? = nil
+    ) async throws -> AccountDeletionJob {
         try await send(
-            try deleteAccountRequest(requestKey: requestKey, includeAuthorization: includeAuthorization),
+            try deleteAccountRequest(
+                requestKey: requestKey,
+                includeAuthorization: includeAuthorization,
+                appleAuthorizationCode: appleAuthorizationCode
+            ),
             as: AccountDeletionJob.self,
             status: ApiConst.acceptedStatus
         )
@@ -131,12 +139,19 @@ final class PairFitClient {
     func getMeRequest() throws -> URLRequest { try urlRequest(getMeCall()) }
     func updateMeRequest(body: MeUpdate) throws -> URLRequest { try urlRequest(try updateMeCall(body: body)) }
     func resetMyDataRequest() throws -> URLRequest { try urlRequest(resetMyDataCall()) }
-    func deleteAccountRequest(requestKey: String, includeAuthorization: Bool = true) throws -> URLRequest {
+    func deleteAccountRequest(
+        requestKey: String,
+        includeAuthorization: Bool = true,
+        appleAuthorizationCode: String? = nil
+    ) throws -> URLRequest {
         var request = try urlRequest(deleteAccountCall())
         if !includeAuthorization {
             request.setValue(nil, forHTTPHeaderField: ApiConst.authHeader)
         }
         request.setValue(requestKey, forHTTPHeaderField: ApiConst.deletionRequestKeyHeader)
+        if let appleAuthorizationCode, !appleAuthorizationCode.isEmpty {
+            request.setValue(appleAuthorizationCode, forHTTPHeaderField: ApiConst.appleAuthorizationCodeHeader)
+        }
         return request
     }
     func getAccountDeletionRequest(receipt: String) throws -> URLRequest {
@@ -252,6 +267,11 @@ final class PairFitClient {
            let error = try? JSONDecoder().decode(PairFitAPI.Error.self, from: data),
            error.code == ApiConst.deletionInProgressCode {
             throw ApiFault.deletionInProgress
+        }
+        if http.statusCode == 400,
+           let error = try? JSONDecoder().decode(PairFitAPI.Error.self, from: data),
+           error.code == ApiConst.appleAuthorizationCodeRequired {
+            throw ApiFault.appleAuthorizationCodeRequired
         }
         guard http.statusCode == status else { throw ApiFault.badStatus(http.statusCode) }
     }

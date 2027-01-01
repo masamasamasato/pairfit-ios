@@ -82,6 +82,21 @@ enum AccountDeleteModel {
         false
     }
 
+    /// 別端末の削除を追跡していて、JWT の状態照会が 401 なら、削除済みとして端末データを消す。
+    static func shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: Bool) -> Bool {
+        remoteFollow
+    }
+
+    /// 照会が上限に達しても pending なら、失敗にせず次回の起動で照会を続ける。
+    static func shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: String) -> Bool {
+        isPending(deletionStatus: deletionStatus)
+    }
+
+    /// Apple の code をまだ取れない起動では、再試行画面で止めない。
+    static func shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: Bool, codeAvailable: Bool) -> Bool {
+        !(isLaunchResume && !codeAvailable)
+    }
+
     /// receipt は 32〜128 文字の英数字と `_` `-` だけ。形式が違う値は照会に使わない。
     static func isWellFormedDeletionSecret(_ value: String) -> Bool {
         guard (32...128).contains(value.count) else { return false }

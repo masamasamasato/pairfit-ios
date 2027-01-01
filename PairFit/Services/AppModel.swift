@@ -36,6 +36,9 @@ final class AppModel: ObservableObject {
     var photoStoreDirectoryForTests: URL { photoStore.directory }
     private let sync: CoupleSyncService
     private(set) var api: PairFitClient
+    /// Apple ログイン導入後に authorization code を渡す。未実装のあいだは nil。
+    var appleAuthorizationCodeProvider: () async -> String? = { nil }
+    private var lastAppleAuthorizationCode: String?
     var mapWalkID: [UUID: String] = [:]
     var mapSpotID: [UUID: String] = [:]
     private var cancellables = Set<AnyCancellable>()
@@ -453,6 +456,20 @@ final class AppModel: ObservableObject {
             do {
                 try await finishServerDeletion()
                 succeeded = true
+            } catch ApiFault.deletionStillPending {
+                accountDeleteStep = .confirm
+                statusMessage = AccountDeleteConst.deletingMessage
+                return
+            } catch ApiFault.appleAuthorizationCodeRequired {
+                if !AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(
+                    isLaunchResume: !isLoaded,
+                    codeAvailable: lastAppleAuthorizationCode != nil
+                ) {
+                    accountDeleteStep = .idle
+                    deletionResumeBlocked = false
+                    return
+                }
+                succeeded = false
             } catch {
                 succeeded = false
             }
@@ -540,7 +557,7 @@ final class AppModel: ObservableObject {
             }
             try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
-        throw ApiFault.badBody
+        throw ApiFault.deletionStillPending
     }
 
     private func reacceptAccountDeletion(attempts: inout Int) async throws -> String {
@@ -559,10 +576,15 @@ final class AppModel: ObservableObject {
             guard AccountDeleteCredentialStore.setRequestKey(requestKey) else { throw ApiFault.badBody }
         }
         let job: AccountDeletionJob
+        let appleCode = await currentAppleAuthorizationCode()
         do {
-            job = try await api.requestAccountDeletion(requestKey: requestKey)
+            job = try await api.requestAccountDeletion(requestKey: requestKey, appleAuthorizationCode: appleCode)
         } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
-            job = try await api.requestAccountDeletion(requestKey: requestKey, includeAuthorization: false)
+            job = try await api.requestAccountDeletion(
+                requestKey: requestKey,
+                includeAuthorization: false,
+                appleAuthorizationCode: appleCode
+            )
         }
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
             throw ApiFault.badBody
@@ -590,10 +612,15 @@ final class AppModel: ObservableObject {
         let requestKey = AccountDeleteCredentialStore.requestKey()
         guard !requestKey.isEmpty else { throw ApiFault.badBody }
         let job: AccountDeletionJob
+        let appleCode = await currentAppleAuthorizationCode()
         do {
-            job = try await api.requestAccountDeletion(requestKey: requestKey)
+            job = try await api.requestAccountDeletion(requestKey: requestKey, appleAuthorizationCode: appleCode)
         } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
-            job = try await api.requestAccountDeletion(requestKey: requestKey, includeAuthorization: false)
+            job = try await api.requestAccountDeletion(
+                requestKey: requestKey,
+                includeAuthorization: false,
+                appleAuthorizationCode: appleCode
+            )
         }
         if AccountDeleteModel.isFailed(deletionStatus: job.status) {
             throw ApiFault.badBody
@@ -723,6 +750,14 @@ final class AppModel: ObservableObject {
                     statusMessage = AccountDeleteConst.failedTitle
                     return
                 }
+            } catch ApiFault.badStatus(ApiConst.unauthorizedStatus) {
+                if AccountDeleteModel.shouldClearLocalDataAfterRemoteDeletionUnauthorized(remoteFollow: true) {
+                    await clearLocalDataAfterRemoteDeletion()
+                    return
+                }
+                accountDeleteStep = .failed
+                statusMessage = AccountDeleteConst.failedTitle
+                return
             } catch {
                 if AccountDeleteModel.shouldClearLocalDataAfterUnauthorized() {
                     await clearLocalDataAfterRemoteDeletion()
@@ -734,8 +769,8 @@ final class AppModel: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
-        accountDeleteStep = .failed
-        statusMessage = AccountDeleteConst.failedTitle
+        accountDeleteStep = .confirm
+        statusMessage = AccountDeleteConst.deletingMessage
     }
 
     private func clearLocalDataAfterRemoteDeletion() async {
@@ -781,7 +816,13 @@ final class AppModel: ObservableObject {
             }
             try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
-        throw ApiFault.badBody
+        throw ApiFault.deletionStillPending
+    }
+
+    private func currentAppleAuthorizationCode() async -> String? {
+        let code = (await appleAuthorizationCodeProvider())?.trimmingCharacters(in: .whitespacesAndNewlines)
+        lastAppleAuthorizationCode = (code?.isEmpty == false) ? code : nil
+        return lastAppleAuthorizationCode
     }
 
     private func invalidateInFlightAccountWork() {
