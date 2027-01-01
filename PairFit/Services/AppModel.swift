@@ -27,6 +27,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var accountDeleteServerDone = false
     private let inviteDefaults: UserDefaults
     @Published var selectedTab: RootTab = .home
+    @Published var notificationSettings = NotificationSettings.default
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
 
@@ -144,6 +145,7 @@ final class AppModel: ObservableObject {
     }
 
     private func performBootstrap() async {
+        notificationSettings = NotificationSettingsStore.load(defaults: inviteDefaults)
         accountDeleteServerDone = inviteDefaults.bool(forKey: AccountDeleteConst.serverDoneDefaultsKey)
         let shouldResumeDeletion = AccountDeleteModel.shouldResume(
             receipt: AccountDeleteCredentialStore.receipt(),
@@ -392,6 +394,17 @@ final class AppModel: ObservableObject {
     func beginHomeLoad() -> Int {
         homeLoadID += 1
         return homeLoadID
+    }
+
+    func saveNotificationSettings(_ settings: NotificationSettings) async {
+        let value = settings.normalized()
+        let applied = await LocalNotificationService.apply(value)
+        guard applied || value.mode == .off else {
+            statusMessage = NotificationConst.permissionDenied
+            return
+        }
+        notificationSettings = value
+        NotificationSettingsStore.save(value, defaults: inviteDefaults)
     }
 
     func refreshHealthDistance() async {
@@ -1123,6 +1136,9 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
+            notificationSettings = .default
+            NotificationSettingsStore.clear(defaults: inviteDefaults)
+            Task { _ = await LocalNotificationService.apply(.default) }
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle

@@ -18,6 +18,7 @@ struct ProfileView: View {
     @EnvironmentObject private var model: AppModel
     @State private var editor: ProfileEditor?
     @State private var showDataManagement = false
+    @State private var showNotificationSettings = false
     @State private var legalDocument: LegalDocumentKind?
     @State private var sheetDetent: ProfileSheetDetent = .peek
     @State private var dragTranslation: CGFloat = 0
@@ -101,6 +102,9 @@ struct ProfileView: View {
                 openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
             }) {
                 DataManagementView()
+            }
+            .sheet(isPresented: $showNotificationSettings) {
+                NotificationSettingsView()
             }
             .sheet(item: $legalDocument, onDismiss: {
                 openPartnerLinkIfNeeded(model.shouldOpenPartnerLink)
@@ -276,6 +280,16 @@ struct ProfileView: View {
                 id: "row_profile_partner"
             ) {
                 editor = .partner
+            }
+            ProfileSettingsDivider()
+            ProfileSettingsRow(
+                title: NotificationConst.rowTitle,
+                valueText: model.notificationSettings.summary,
+                icon: "bell",
+                tint: DS.ColorToken.slate,
+                id: "row_profile_notification"
+            ) {
+                showNotificationSettings = true
             }
             ProfileSettingsDivider()
             ProfileSettingsRow(
