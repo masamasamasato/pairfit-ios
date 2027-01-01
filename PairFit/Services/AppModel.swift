@@ -483,6 +483,16 @@ final class AppModel: ObservableObject {
                     return
                 }
                 succeeded = false
+            } catch ApiFault.appleAuthorizationCodeInvalid, ApiFault.appleSubjectMismatch {
+                if AccountDeleteModel.shouldDeferLaunchWhenAppleCodeRejected(
+                    isLaunchResume: bootstrapInFlight,
+                    keepsStoredSnapshot: keepsStoredSnapshot
+                ) {
+                    accountDeleteStep = .idle
+                    deletionResumeBlocked = false
+                    return
+                }
+                succeeded = false
             } catch {
                 succeeded = false
             }
@@ -542,6 +552,7 @@ final class AppModel: ObservableObject {
             }
         }
         var pollAttempts = 0
+        var lastStatus = ""
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
             let job: AccountDeletionJob
@@ -572,9 +583,13 @@ final class AppModel: ObservableObject {
             guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
                 throw ApiFault.badBody
             }
+            lastStatus = job.status
             try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
-        throw ApiFault.deletionStillPending
+        if AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: lastStatus) {
+            throw ApiFault.deletionStillPending
+        }
+        throw ApiFault.badBody
     }
 
     private func reacceptAccountDeletion(attempts: inout Int) async throws -> String {
@@ -758,6 +773,15 @@ final class AppModel: ObservableObject {
                 deletionResumeBlocked = false
                 return
             }
+        } catch ApiFault.appleAuthorizationCodeInvalid, ApiFault.appleSubjectMismatch {
+            if AccountDeleteModel.shouldDeferLaunchWhenAppleCodeRejected(
+                isLaunchResume: bootstrapInFlight,
+                keepsStoredSnapshot: keepsStoredSnapshot
+            ) {
+                accountDeleteStep = .idle
+                deletionResumeBlocked = false
+                return
+            }
         } catch {
             // receipt を取り戻せないときは、JWT だけで状態を照会する。
         }
@@ -777,6 +801,7 @@ final class AppModel: ObservableObject {
             return
         }
         var pollAttempts = 0
+        var lastStatus = ""
         var sawDeletionJob = inviteDefaults.bool(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
@@ -802,6 +827,7 @@ final class AppModel: ObservableObject {
                     statusMessage = AccountDeleteConst.failedTitle
                     return
                 }
+                lastStatus = job.status
             } catch ApiFault.accountDeleted {
                 await clearLocalDataAfterAccountDeleted()
                 return
@@ -820,8 +846,13 @@ final class AppModel: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
-        accountDeleteStep = .confirm
-        statusMessage = AccountDeleteConst.deletingMessage
+        if AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: lastStatus) {
+            accountDeleteStep = .confirm
+            statusMessage = AccountDeleteConst.deletingMessage
+            return
+        }
+        accountDeleteStep = .failed
+        statusMessage = AccountDeleteConst.failedTitle
     }
 
     /// 削除済みアカウントの応答では、端末データを消す。
@@ -857,6 +888,7 @@ final class AppModel: ObservableObject {
     /// receipt がないときは JWT だけで削除ジョブの完了を待つ。再開で receipt を得たら、その receipt を返す。
     private func pollDeletionStatusWithJWT() async throws -> String? {
         var pollAttempts = 0
+        var lastStatus = ""
         var sawDeletionJob = inviteDefaults.bool(forKey: AccountDeleteConst.sawDeletionJobDefaultsKey)
         while AccountDeleteModel.shouldKeepPolling(attempt: pollAttempts) {
             pollAttempts += 1
@@ -886,9 +918,13 @@ final class AppModel: ObservableObject {
             guard AccountDeleteModel.isPending(deletionStatus: job.status) else {
                 throw ApiFault.badBody
             }
+            lastStatus = job.status
             try await Task.sleep(nanoseconds: AccountDeleteConst.pollIntervalNanoseconds)
         }
-        throw ApiFault.deletionStillPending
+        if AccountDeleteModel.shouldKeepDeletionPendingAfterPollTimeout(deletionStatus: lastStatus) {
+            throw ApiFault.deletionStillPending
+        }
+        throw ApiFault.badBody
     }
 
     private func currentAppleAuthorizationCode() async -> String? {

@@ -52,6 +52,8 @@ enum ApiConst {
     static let deletionInProgressCode = "ACCOUNT_DELETION_IN_PROGRESS"
     static let accountDeletedCode = "ACCOUNT_DELETED"
     static let appleAuthorizationCodeRequired = "APPLE_AUTHORIZATION_CODE_REQUIRED"
+    static let appleAuthorizationCodeInvalid = "APPLE_AUTHORIZATION_CODE_INVALID"
+    static let appleSubjectMismatch = "APPLE_SUBJECT_MISMATCH"
     static let pairPath = "/v1/pair"
     static let pairInvitePath = "/v1/pair/invite"
     static let pairJoinPath = "/v1/pair/join"

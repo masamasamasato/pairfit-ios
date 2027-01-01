@@ -279,6 +279,8 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertTrue(AccountDeleteModel.shouldBlockLaunchWhenAppleCodeMissing(isLaunchResume: true, codeAvailable: false, keepsStoredSnapshot: true))
         XCTAssertTrue(AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(step: .idle, hasCredentials: true))
         XCTAssertFalse(AccountDeleteModel.shouldContinueBootstrapAfterDeferredDeletion(step: .idle, hasCredentials: false))
+        XCTAssertTrue(AccountDeleteModel.shouldDeferLaunchWhenAppleCodeRejected(isLaunchResume: true, keepsStoredSnapshot: false))
+        XCTAssertFalse(AccountDeleteModel.shouldDeferLaunchWhenAppleCodeRejected(isLaunchResume: true, keepsStoredSnapshot: true))
     }
 
     func testケース28_receipt未取得の削除追跡では再試行キーがあっても照会を続けることを確認する() {
@@ -753,6 +755,68 @@ final class AccountDeleteTests: XCTestCase {
         XCTAssertEqual(inputData42.statusMessage, AccountDeleteConst.deletingMessage)
         XCTAssertTrue(inputData42.snapshot.hasCompletedOnboarding)
         XCTAssertFalse(AccountDeleteCredentialStore.receipt().isEmpty)
+    }
+
+    @MainActor
+    func testケース51_起動時にACCOUNT_DELETEDなら端末データを消すことを確認する() async throws {
+        let inputData51 = try Self.makeAPIModel()
+        inputData51.snapshot.hasCompletedOnboarding = true
+        await inputData51.persist()
+        AccountDeleteURLProtocol.handler = { _ in
+            (401, #"{"code":"ACCOUNT_DELETED","message":"このアカウントは削除されています。"}"#)
+        }
+        await inputData51.bootstrap()
+        XCTAssertFalse(inputData51.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース52_起動時のUNAUTHORIZEDでは端末データを消さないことを確認する() async throws {
+        let inputData52 = try Self.makeAPIModel()
+        inputData52.snapshot.hasCompletedOnboarding = true
+        await inputData52.persist()
+        AccountDeleteURLProtocol.handler = { _ in
+            (401, #"{"code":"UNAUTHORIZED","message":"認証できません"}"#)
+        }
+        await inputData52.bootstrap()
+        XCTAssertTrue(inputData52.snapshot.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testケース53_起動時にAppleのcodeが無効でも再試行画面で止めないことを確認する() async throws {
+        let inputData53 = try Self.makeAPIModel()
+        inputData53.snapshot.hasCompletedOnboarding = true
+        await inputData53.persist()
+        XCTAssertTrue(AccountDeleteCredentialStore.setRequestKey("req_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (400, #"{"code":"APPLE_AUTHORIZATION_CODE_INVALID","message":"Apple の確認ができませんでした。"}"#)
+            }
+            return (200, "{}")
+        }
+        await inputData53.bootstrap()
+        XCTAssertFalse(inputData53.deletionResumeBlocked)
+        XCTAssertEqual(inputData53.accountDeleteStep, .idle)
+        XCTAssertTrue(inputData53.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(AccountDeleteCredentialStore.requestKey().isEmpty)
+    }
+
+    @MainActor
+    func testケース54_起動時にAppleの利用者が一致しなくても再試行画面で止めないことを確認する() async throws {
+        let inputData54 = try Self.makeAPIModel()
+        inputData54.snapshot.hasCompletedOnboarding = true
+        await inputData54.persist()
+        XCTAssertTrue(AccountDeleteCredentialStore.setRequestKey("req_01J8ZK9A1B7f3c9a1e5b8d2f4a6c0e9b"))
+        AccountDeleteURLProtocol.handler = { recorded in
+            if recorded.method == "DELETE" {
+                return (400, #"{"code":"APPLE_SUBJECT_MISMATCH","message":"Apple の利用者が一致しません。"}"#)
+            }
+            return (200, "{}")
+        }
+        await inputData54.bootstrap()
+        XCTAssertFalse(inputData54.deletionResumeBlocked)
+        XCTAssertEqual(inputData54.accountDeleteStep, .idle)
+        XCTAssertTrue(inputData54.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(AccountDeleteCredentialStore.requestKey().isEmpty)
     }
 
     @MainActor

@@ -271,6 +271,9 @@ extension AppModel {
                 startedInviteCheckID: inviteCheckID,
                 startedPairStatusSeq: fetchSeq
             )
+        } catch ApiFault.accountDeleted {
+            guard acceptsRemoteFetch(generation) else { return }
+            await clearLocalDataAfterAccountDeleted()
         } catch {
             guard acceptsRemoteFetch(generation) else { return }
             handleMeFailure(error)

@@ -7,6 +7,8 @@ enum ApiFault: Swift.Error, Equatable {
     case badBody
     case deletionInProgress
     case appleAuthorizationCodeRequired
+    case appleAuthorizationCodeInvalid
+    case appleSubjectMismatch
     case deletionStillPending
     case accountDeleted
 }
