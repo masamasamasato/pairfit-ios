@@ -935,6 +935,24 @@ final class AccountDeleteTests: XCTestCase {
     }
 
     @MainActor
+    func testケース61_同じ世代のACCOUNT_DELETEDが重なっても再登録後のデータを消さないことを確認する() async throws {
+        let inputData61 = try Self.makeAPIModel()
+        inputData61.snapshot.hasCompletedOnboarding = true
+        await inputData61.persist()
+        inputData61.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        inputData61.noteRemoteWriteFailure(ApiFault.accountDeleted)
+        for _ in 0..<50 where inputData61.snapshot.hasCompletedOnboarding {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(inputData61.snapshot.hasCompletedOnboarding)
+        inputData61.snapshot.hasCompletedOnboarding = true
+        await inputData61.persist()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(inputData61.snapshot.hasCompletedOnboarding)
+        XCTAssertEqual(inputData61.accountDeleteStep, .idle)
+    }
+
+    @MainActor
     func testケース60_保存データが壊れて削除が処理中なら削除中の文言を出すことを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("account-delete-broken-\(UUID().uuidString)", isDirectory: true)

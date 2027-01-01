@@ -60,6 +60,7 @@ final class AppModel: ObservableObject {
     var hiddenSpotRemoteIDs = Set<String>()
     private(set) var isResetting = false
     private(set) var resetGeneration = 0
+    private var remoteDeletionClearTask: Task<Void, Never>?
     var courseSelectTask: Task<Void, Never>?
     var profileSaveTask: Task<Void, Never>?
     var profileSavePending = 0
@@ -673,8 +674,10 @@ final class AppModel: ObservableObject {
 
     func noteRemoteWriteFailure(_ error: Swift.Error, fallback: String = ApiConst.saveFailed) {
         if (error as? ApiFault) == .accountDeleted {
+            let generation = resetGeneration
             Task {
-                await clearLocalDataAfterAccountDeleted()
+                await clearLocalDataAfterAccountDeleted(expectedGeneration: generation)
+                guard generation == resetGeneration || !snapshot.hasCompletedOnboarding else { return }
                 noteDeletionResumeLaunchState()
             }
             return
@@ -878,12 +881,25 @@ final class AppModel: ObservableObject {
     }
 
     /// 削除済みアカウントの応答では、端末データを消す。
-    func clearLocalDataAfterAccountDeleted() async {
+    func clearLocalDataAfterAccountDeleted(expectedGeneration: Int? = nil) async {
         guard AccountDeleteModel.shouldClearLocalDataAfterAccountDeleted() else { return }
-        await clearLocalDataAfterRemoteDeletion()
+        if let expectedGeneration, expectedGeneration != resetGeneration { return }
+        await clearLocalDataAfterRemoteDeletion(expectedGeneration: expectedGeneration)
     }
 
-    private func clearLocalDataAfterRemoteDeletion() async {
+    private func clearLocalDataAfterRemoteDeletion(expectedGeneration: Int? = nil) async {
+        if let remoteDeletionClearTask {
+            await remoteDeletionClearTask.value
+            return
+        }
+        if let expectedGeneration, expectedGeneration != resetGeneration { return }
+        let task = Task { await self.performRemoteDeletionClear() }
+        remoteDeletionClearTask = task
+        await task.value
+        remoteDeletionClearTask = nil
+    }
+
+    private func performRemoteDeletionClear() async {
         accountDeleteServerDone = true
         inviteDefaults.set(true, forKey: AccountDeleteConst.serverDoneDefaultsKey)
         invalidateAccountWork()
