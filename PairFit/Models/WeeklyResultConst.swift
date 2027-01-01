@@ -6,6 +6,7 @@ enum WeeklyResultConst {
     static let previousMineDefaultsKey = "pairfit.weeklyResult.previousMineKm"
     static let previousPartnerDefaultsKey = "pairfit.weeklyResult.previousPartnerKm"
     static let storedWeekDefaultsKey = "pairfit.weeklyResult.storedWeek"
+    static let lastWeekPeriod = "last_week"
     static let mondayWeekday = 2
     static let daysInWeek = 7
     static let winTitle = "先週は勝ちました"

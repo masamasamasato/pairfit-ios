@@ -344,6 +344,8 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
+        last_week は、直前の月曜 0 時から日曜までの確定した距離を返す。
+
         '
       parameters:
       - $ref: '#/components/parameters/Period'
@@ -1502,6 +1504,7 @@ components:
           - week
           - month
           - start
+          - last_week
         period_start_date:
           type: string
           format: date

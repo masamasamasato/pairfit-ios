@@ -250,6 +250,7 @@ public struct HomeSummary: Codable, Sendable, Equatable {
         case week = "week"
         case month = "month"
         case start = "start"
+        case lastWeek = "last_week"
     }
 
     public struct Lead: Codable, Sendable, Equatable {

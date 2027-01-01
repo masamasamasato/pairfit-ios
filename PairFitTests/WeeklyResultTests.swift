@@ -59,4 +59,24 @@ final class WeeklyResultTests: XCTestCase {
             previousPartnerKm: 3
         ))
     }
+
+    func testケース8_先週の始まりが直前の月曜0時であることを確認する() {
+        let calendar = WeeklyResult.mondayCalendar(timeZone: TimeZone(secondsFromGMT: 0)!)
+        let now = calendar.date(from: DateComponents(year: 2027, month: 1, day: 6, hour: 8))!
+        let inputData8 = WeeklyResult.previousWeekStart(now: now, calendar: calendar)
+        let expected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 0))!
+        XCTAssertEqual(inputData8, expected)
+        XCTAssertEqual(WeeklyResult.previousWeekKey(now: now, calendar: calendar), "2026-12-28")
+    }
+
+    func testケース9_初回でも先週の距離があれば表示することを確認する() {
+        let inputData9Shown: String? = nil
+        XCTAssertTrue(WeeklyResult.shouldShow(
+            hasPartner: true,
+            shownWeek: inputData9Shown,
+            currentWeek: "2027-01-04",
+            previousMineKm: 10.1,
+            previousPartnerKm: 11.4
+        ))
+    }
 }

@@ -292,6 +292,14 @@ final class PairFitAPIOperationTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/v1/travel-challenges/\(inputData49)/activate")
     }
 
+    func testケース50_先週のホーム集計リクエストを組み立てたときperiodがlast_weekであることを確認する() throws {
+        let inputData50 = ApiConst.lastWeekPeriod
+        let request = try client.getHomeSummaryRequest(periodRaw: inputData50)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.url?.path, "/v1/home/summary")
+        XCTAssertEqual(request.url?.query, "period=\(inputData50)")
+    }
+
     // OpenAPI の example。
     private static let json11 = """
     {

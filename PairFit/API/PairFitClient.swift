@@ -71,8 +71,12 @@ final class PairFitClient {
     }
 
     func getHomeSummary(period: HomeBattlePeriod) async throws -> HomeSummary {
-        let summary = try await send(try getHomeSummaryRequest(period: period), as: HomeSummary.self, status: ApiConst.okStatus)
-        guard HomeSummaryMapper.matches(summary, period: period) else { throw ApiFault.badBody }
+        try await getHomeSummary(periodRaw: period.rawValue)
+    }
+
+    func getHomeSummary(periodRaw: String) async throws -> HomeSummary {
+        let summary = try await send(try getHomeSummaryRequest(periodRaw: periodRaw), as: HomeSummary.self, status: ApiConst.okStatus)
+        guard HomeSummaryMapper.matches(summary, periodRaw: periodRaw) else { throw ApiFault.badBody }
         return summary
     }
 
@@ -167,6 +171,7 @@ final class PairFitClient {
     func joinPairRequest(body: PairJoinInput) throws -> URLRequest { try urlRequest(try joinPairCall(body: body)) }
     func deletePairRequest() throws -> URLRequest { try urlRequest(deletePairCall()) }
     func getHomeSummaryRequest(period: HomeBattlePeriod) throws -> URLRequest { try urlRequest(try getHomeSummaryCall(period: period)) }
+    func getHomeSummaryRequest(periodRaw: String) throws -> URLRequest { try urlRequest(getHomeSummaryCall(periodRaw: periodRaw)) }
     func listWeightsRequest(period: String) throws -> URLRequest { try urlRequest(try listWeightsCall(period: period)) }
     func saveWeightRequest(body: WeightInput) throws -> URLRequest { try urlRequest(try saveWeightCall(body: body)) }
     func deleteWeightRequest(recordedDate: String) throws -> URLRequest { try urlRequest(deleteWeightCall(recordedDate: recordedDate)) }
@@ -193,7 +198,11 @@ final class PairFitClient {
     func deletePairCall() -> ApiCall { call(ApiConst.deleteMethod, ApiConst.pairPath) }
 
     func getHomeSummaryCall(period: HomeBattlePeriod) throws -> ApiCall {
-        call(ApiConst.getMethod, ApiConst.homeSummaryPath, query: [URLQueryItem(name: ApiConst.periodQuery, value: period.rawValue)])
+        getHomeSummaryCall(periodRaw: period.rawValue)
+    }
+
+    func getHomeSummaryCall(periodRaw: String) -> ApiCall {
+        call(ApiConst.getMethod, ApiConst.homeSummaryPath, query: [URLQueryItem(name: ApiConst.periodQuery, value: periodRaw)])
     }
 
     func listWeightsCall(period: String) throws -> ApiCall {

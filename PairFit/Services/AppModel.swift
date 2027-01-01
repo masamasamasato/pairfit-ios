@@ -396,33 +396,52 @@ final class AppModel: ObservableObject {
         return homeLoadID
     }
 
-    func prepareWeeklyResult(now: Date = Date()) {
+    func prepareWeeklyResult(now: Date = Date()) async {
         let currentWeek = WeeklyResult.weekKey(now: now)
-        let storedWeek = inviteDefaults.string(forKey: WeeklyResultConst.storedWeekDefaultsKey)
-        if storedWeek != currentWeek {
-            if storedWeek != nil {
-                inviteDefaults.set(snapshot.myWeeklyDistanceKm, forKey: WeeklyResultConst.previousMineDefaultsKey)
-                inviteDefaults.set(snapshot.partner.weeklyDistanceKm, forKey: WeeklyResultConst.previousPartnerDefaultsKey)
-            }
-            inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.storedWeekDefaultsKey)
-        }
-        let previousMine = inviteDefaults.object(forKey: WeeklyResultConst.previousMineDefaultsKey) as? Double
-        let previousPartner = inviteDefaults.object(forKey: WeeklyResultConst.previousPartnerDefaultsKey) as? Double
         let shown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
-        let hasPartner = homeScreen?.hasPartner ?? (pairStatus == .paired)
+        let hasPartner = isPaired || (homeScreen?.hasPartner ?? false)
+        guard hasPartner else { return }
+        guard shown != currentWeek else { return }
+        guard let distances = await lastWeekDistances(now: now) else { return }
+        inviteDefaults.set(distances.mine, forKey: WeeklyResultConst.previousMineDefaultsKey)
+        inviteDefaults.set(distances.partner, forKey: WeeklyResultConst.previousPartnerDefaultsKey)
+        inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.storedWeekDefaultsKey)
         guard WeeklyResult.shouldShow(
             hasPartner: hasPartner,
             shownWeek: shown,
             currentWeek: currentWeek,
-            previousMineKm: previousMine,
-            previousPartnerKm: previousPartner
+            previousMineKm: distances.mine,
+            previousPartnerKm: distances.partner
         ) else { return }
-        let kind = WeeklyResult.kind(mineKm: previousMine ?? 0, partnerKm: previousPartner ?? 0)
+        let kind = WeeklyResult.kind(mineKm: distances.mine, partnerKm: distances.partner)
         weeklyResultTitle = WeeklyResult.title(for: kind)
-        weeklyResultDetail = String(format: WeeklyResultConst.kmFormat, previousMine ?? 0)
+        weeklyResultDetail = String(format: WeeklyResultConst.kmFormat, distances.mine)
             + " / "
-            + String(format: WeeklyResultConst.kmFormat, previousPartner ?? 0)
+            + String(format: WeeklyResultConst.kmFormat, distances.partner)
         inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.shownWeekDefaultsKey)
+    }
+
+    private func lastWeekDistances(now: Date) async -> (mine: Double, partner: Double)? {
+        if skipsApi {
+            let start = WeeklyResult.previousWeekStart(now: now)
+            let end = WeeklyResult.weekStart(now: now)
+            let mine = snapshot.routes
+                .filter { $0.startedAt >= start && $0.startedAt < end }
+                .reduce(0) { $0 + $1.distanceKm }
+            return (mine, snapshot.partner.weeklyDistanceKm)
+        }
+        let generation = resetGeneration
+        do {
+            let summary = try await api.getHomeSummary(periodRaw: ApiConst.lastWeekPeriod)
+            guard acceptsRemoteFetch(generation) else { return nil }
+            guard let partnerKm = summary.partner?.distance_km else { return nil }
+            return (summary.me.distance_km, partnerKm)
+        } catch ApiFault.accountDeleted {
+            await clearLocalDataAfterAccountDeleted(expectedGeneration: generation)
+            return nil
+        } catch {
+            return nil
+        }
     }
 
     func dismissWeeklyResult() {

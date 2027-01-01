@@ -108,8 +108,16 @@ struct LaunchRootView: View {
                 RootTabView()
                     .accessibilityHidden(showsPairStatusRetry)
                     .task {
-                        model.prepareWeeklyResult()
+                        await model.refreshPairStatus()
+                        await model.prepareWeeklyResult()
                         await model.refreshHealthDistance()
+                    }
+                    .onChange(of: model.pairStatus) { _, _ in
+                        Task { await model.prepareWeeklyResult() }
+                    }
+                    .onChange(of: model.pairStatusReady) { _, ready in
+                        guard ready else { return }
+                        Task { await model.prepareWeeklyResult() }
                     }
                     .alert(model.weeklyResultTitle ?? "", isPresented: weeklyResultPresented) {
                         Button(WeeklyResultConst.closeTitle) {

@@ -14,6 +14,20 @@ enum WeeklyResult {
         return calendar.date(byAdding: .day, value: -daysFromMonday, to: startOfDay) ?? startOfDay
     }
 
+    static func previousWeekStart(now: Date, calendar: Calendar = WeeklyResult.mondayCalendar()) -> Date {
+        let current = weekStart(now: now, calendar: calendar)
+        return calendar.date(byAdding: .day, value: -WeeklyResultConst.daysInWeek, to: current) ?? current
+    }
+
+    static func previousWeekKey(now: Date, calendar: Calendar = WeeklyResult.mondayCalendar()) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: previousWeekStart(now: now, calendar: calendar))
+    }
+
     static func weekKey(now: Date, calendar: Calendar = WeeklyResult.mondayCalendar()) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar

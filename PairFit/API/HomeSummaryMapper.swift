@@ -37,7 +37,11 @@ enum HomeSummaryMapper {
     }
 
     static func matches(_ summary: HomeSummary, period: HomeBattlePeriod) -> Bool {
-        summary.period.rawValue == period.rawValue
+        matches(summary, periodRaw: period.rawValue)
+    }
+
+    static func matches(_ summary: HomeSummary, periodRaw: String) -> Bool {
+        summary.period.rawValue == periodRaw
     }
 
     static func axisLabels(listDates: [String]) -> [String] {

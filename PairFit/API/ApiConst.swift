@@ -65,6 +65,7 @@ enum ApiConst {
     static let travelPath = "/v1/travel-challenges"
     static let travelActivateSuffix = "/activate"
     static let periodQuery = "period"
+    static let lastWeekPeriod = "last_week"
 
     static let getMethod = "GET"
     static let postMethod = "POST"
