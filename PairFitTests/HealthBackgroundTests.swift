@@ -232,7 +232,16 @@ final class HealthBackgroundTests: XCTestCase {
         inputData16.snapshot.hasCompletedOnboarding = true
         inputData16.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
         await inputData16.refreshHealthDistance()
-        XCTAssertEqual(inputData16.snapshot.myWeeklyDistanceKm, 2.4)
+        let weekKeys = HealthDistanceImport.currentWeekDayKeys(
+            weekStart: HealthKitService.currentWeekStart()
+        )
+        let walkingByDay = Dictionary(uniqueKeysWithValues: weekKeys.map { ($0, 2.4) })
+        let expected = HealthDistanceImport.weeklyCreditedKm(
+            dayKeys: weekKeys,
+            routes: [],
+            walkingByDay: walkingByDay
+        )
+        XCTAssertEqual(inputData16.snapshot.myWeeklyDistanceKm, expected)
     }
 
     @MainActor
