@@ -1,7 +1,54 @@
 // このファイルは scripts/generate_swift_models.py が openapi.yaml から自動生成します。直接編集しないでください。
-// スキーマ数: 31
+// スキーマ数: 35
 
 import Foundation
+
+public struct AccountDeletionJob: Codable, Sendable, Equatable {
+    /// 削除ジョブ ID
+    public var deletion_id: String
+    /// Cognito 削除後も状態を照会するための receipt。暗号学的に安全な乱数で作り、推測できない値にする。ログに出さない。
+    public var deletion_receipt: String
+    /// pending は削除処理中、completed は削除完了、failed は再試行が必要。開始前か開始後かは deletion_started で見分ける
+    public var status: Status
+    /// 削除を始めたあとなら true。開始前の failed は false。開始後の failed は true
+    public var deletion_started: Bool
+
+    public init(deletion_id: String, deletion_receipt: String, status: Status, deletion_started: Bool) {
+        self.deletion_id = deletion_id
+        self.deletion_receipt = deletion_receipt
+        self.status = status
+        self.deletion_started = deletion_started
+    }
+
+    /// pending は削除処理中、completed は削除完了、failed は再試行が必要。開始前か開始後かは deletion_started で見分ける
+    public enum Status: String, Codable, Sendable, CaseIterable {
+        case pending = "pending"
+        case completed = "completed"
+        case failed = "failed"
+    }
+}
+
+public struct AccountDeletionStatus: Codable, Sendable, Equatable {
+    /// 削除ジョブ ID
+    public var deletion_id: String
+    /// pending は削除処理中、completed は削除完了、failed は再試行が必要。開始前か開始後かは deletion_started で見分ける
+    public var status: Status
+    /// 削除を始めたあとなら true。開始前の failed は false。開始後の failed は true
+    public var deletion_started: Bool
+
+    public init(deletion_id: String, status: Status, deletion_started: Bool) {
+        self.deletion_id = deletion_id
+        self.status = status
+        self.deletion_started = deletion_started
+    }
+
+    /// pending は削除処理中、completed は削除完了、failed は再試行が必要。開始前か開始後かは deletion_started で見分ける
+    public enum Status: String, Codable, Sendable, CaseIterable {
+        case pending = "pending"
+        case completed = "completed"
+        case failed = "failed"
+    }
+}
 
 public struct Error: Codable, Sendable, Equatable {
     /// エラー種別
@@ -347,6 +394,41 @@ public struct WeightLog: Codable, Sendable, Equatable {
     }
 }
 
+public struct WalkingDistanceInput: Codable, Sendable, Equatable {
+    /// その日の歩行距離（km）。0.1km 単位。
+    public var distance_km: Double
+    /// healthkit はヘルスケアの自動取り込み。
+    public var source: Source
+
+    public init(distance_km: Double, source: Source) {
+        self.distance_km = distance_km
+        self.source = source
+    }
+
+    /// healthkit はヘルスケアの自動取り込み。
+    public enum Source: String, Codable, Sendable, CaseIterable {
+        case healthkit = "healthkit"
+    }
+}
+
+public struct WalkingDistance: Codable, Sendable, Equatable {
+    public var recorded_date: String
+    public var distance_km: Double
+    public var source: Source
+    public var updated_at: String
+
+    public init(recorded_date: String, distance_km: Double, source: Source, updated_at: String) {
+        self.recorded_date = recorded_date
+        self.distance_km = distance_km
+        self.source = source
+        self.updated_at = updated_at
+    }
+
+    public enum Source: String, Codable, Sendable, CaseIterable {
+        case healthkit = "healthkit"
+    }
+}
+
 public struct WeightInput: Codable, Sendable, Equatable {
     public var recorded_date: String
     /// 体重（kg）。±0.1kg 単位。
@@ -476,7 +558,7 @@ public struct WalkDetail: Codable, Sendable, Equatable {
 }
 
 public struct Media: Codable, Sendable, Equatable {
-    /// S3 オブジェクトキー（Spots テーブルの photo_s3_keys）
+    /// S3 オブジェクトキー（Spots テーブルの photo_s3_keys）。アップロードする利用者の Cognito sub を含む。
     public var s3_key: String
     public var media_type: MediaType
     /// CloudFront 署名付き URL（閲覧用）
@@ -586,8 +668,9 @@ public struct PresignedUpload: Codable, Sendable, Equatable {
     public var method: Method
     /// アップロード時に付けるヘッダ
     public var headers: [String: String]?
+    /// アップロードする利用者の Cognito sub を含む写真キー
     public var s3_key: String
-    /// URL の有効期間（秒）
+    /// URL の有効期間（秒）。常に 900 を返す。
     public var expires_in_sec: Int
 
     public init(upload_url: String, method: Method, headers: [String: String]? = nil, s3_key: String, expires_in_sec: Int) {

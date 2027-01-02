@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     private var notificationApplyTask: Task<NotificationApplyResult, Never>?
     @Published var walkShowsJourney = false
     @Published var homeScreen: HomeScreenData?
+    var homeBattlePeriod: HomeBattlePeriod = .week
 
     let healthKit = HealthKitService()
     let tracker = WalkTrackingService()
@@ -79,6 +80,7 @@ final class AppModel: ObservableObject {
     var profileEditID = 0
     var courseFetchID = 0
     var courseSelectPending = 0
+    var walkingUploadPending = 0
     var pairFetchID = 0
     var walkListFetchID = 0
     var spotListFetchID = 0
@@ -351,6 +353,7 @@ final class AppModel: ObservableObject {
     }
 
     func loadHomeSummary(period: HomeBattlePeriod) async {
+        homeBattlePeriod = period
         if ProcessInfo.processInfo.environment[ApiConst.testEnvKey] != nil {
             return
         }
@@ -461,7 +464,7 @@ final class AppModel: ObservableObject {
             await loadWalks()
         }
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
-        let health = await healthKit.weeklyWalkingDistanceKm()
+        let health = await importedWeeklyDistance()
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
         lastHealthWeeklyKm = health.km
         lastHealthFallback = health.usedFallback
@@ -473,6 +476,128 @@ final class AppModel: ObservableObject {
         await loadTravel()
         guard generation == resetGeneration, !accountDeleteServerDone else { return }
         await persist()
+    }
+
+    var healthDistanceStatusTitle: String {
+        HealthDistanceImport.statusTitle(
+            isAvailable: healthKit.isAvailable,
+            authorized: inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey),
+            readable: inviteDefaults.bool(forKey: HealthDistanceConst.readableDefaultsKey)
+        )
+    }
+
+    func connectHealthDistance() async {
+        let generation = resetGeneration
+        let requested = await healthKit.requestReadAuthorization()
+        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        inviteDefaults.set(requested, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await refreshHealthDistance()
+    }
+
+    var healthDistanceShowsSettings: Bool {
+        healthDistanceStatusTitle != HealthDistanceConst.connectedTitle
+    }
+
+    func openHealthSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+
+    private func importedWeeklyDistance(upload: Bool = true) async -> (km: Double, usedFallback: Bool) {
+        let generation = resetGeneration
+        let dayKeys = HealthDistanceImport.recentDayKeys()
+        var walkingByDay: [String: Double] = [:]
+        let source = WalkingDistanceInput.Source.healthkit
+        let authorized = inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey)
+        if authorized, healthKit.isAvailable {
+            var healthByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
+            var readable = false
+            let notBefore = inviteDefaults.object(forKey: HealthDistanceConst.importNotBeforeKey) as? Date
+            for key in dayKeys {
+                let km = await healthKit.dailyWalkingDistanceKm(dayKey: key, notBefore: notBefore)
+                guard generation == resetGeneration, !accountDeleteServerDone else {
+                    return (0, true)
+                }
+                if let km {
+                    healthByDay[key] = km
+                    readable = true
+                }
+            }
+            inviteDefaults.set(readable, forKey: HealthDistanceConst.readableDefaultsKey)
+            if readable {
+                walkingByDay = healthByDay
+                HealthDistanceStore.save(healthByDay, defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
+            }
+        }
+        let weekKeys = HealthDistanceImport.currentWeekDayKeys(
+            weekStart: HealthKitService.currentWeekStart()
+        )
+        let weekly = HealthDistanceImport.weeklyCreditedKm(
+            dayKeys: weekKeys,
+            routes: snapshot.routes,
+            walkingByDay: walkingByDay
+        )
+        if upload, !skipsApi {
+            await enqueueWalkingUpload(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                return (weekly, walkingByDay.isEmpty)
+            }
+            await loadHomeSummary(period: homeBattlePeriod)
+        }
+        let usedFallback = walkingByDay.isEmpty
+        return (weekly, usedFallback)
+    }
+
+    private var walkingUploadTask: Task<Void, Never>?
+    private var walkingUploadSeq = 0
+
+    private func enqueueWalkingUpload(
+        dayKeys: [String],
+        walkingByDay: [String: Double],
+        source: WalkingDistanceInput.Source
+    ) async {
+        walkingUploadSeq += 1
+        let seq = walkingUploadSeq
+        let previous = walkingUploadTask
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self, seq == self.walkingUploadSeq else { return }
+            await self.uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+        }
+        walkingUploadTask = task
+        await task.value
+    }
+
+    private func uploadWalkingDistances(
+        dayKeys: [String],
+        walkingByDay: [String: Double],
+        source: WalkingDistanceInput.Source
+    ) async {
+        let generation = resetGeneration
+        walkingUploadPending += 1
+        defer { walkingUploadPending = max(0, walkingUploadPending - 1) }
+        for key in dayKeys {
+            guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return }
+            guard let km = walkingByDay[key] else { continue }
+            guard !HealthDistanceImport.closedDays(defaults: inviteDefaults).contains(key) else { continue }
+            do {
+                _ = try await api.saveWalkingDistance(
+                    recordedDate: key,
+                    body: WalkingDistanceInput(distance_km: km, source: source)
+                )
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+            } catch {
+                if (error as? ApiFault) == .weeklyResultClosed {
+                    HealthDistanceImport.rememberClosedDay(key, defaults: inviteDefaults)
+                    continue
+                }
+                if Self.stopsWalkingUpload(error) {
+                    noteRemoteWriteFailure(error, generation: generation)
+                    return
+                }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+            }
+        }
     }
 
     func completeOnboarding(_ input: OnboardingProfileInput) {
@@ -1246,6 +1371,8 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
+            HealthDistanceStore.clear(defaults: inviteDefaults)
+            inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle
@@ -1516,6 +1643,10 @@ final class AppModel: ObservableObject {
                 deletedWhileCreating.remove(credited.id)
                 return
             }
+            if HealthDistanceImport.closedWalks(defaults: inviteDefaults).contains(credited.id.uuidString) {
+                creatingWalkIDs.remove(credited.id)
+                return
+            }
             let latest = snapshot.routes.first(where: { $0.id == credited.id }) ?? credited
             let spotIDs = latest.spotIDs.compactMap { spotRemoteID(for: $0) }
             let body = ApiScreenMapper.walkInput(from: latest, spotIDs: spotIDs)
@@ -1576,6 +1707,10 @@ final class AppModel: ObservableObject {
             } catch {
                 creatingWalkIDs.remove(credited.id)
                 deletedWhileCreating.remove(credited.id)
+                if (error as? ApiFault) == .weeklyResultClosed {
+                    HealthDistanceImport.rememberClosedWalk(credited.id, defaults: inviteDefaults)
+                    return
+                }
                 if (error as? ApiFault) == .accountDeleted {
                     noteRemoteWriteFailure(error, generation: generation)
                     return
@@ -1984,6 +2119,7 @@ final class AppModel: ObservableObject {
             || !deletingSpotIDs.isEmpty
             || profileSavePending > 0
             || courseSelectPending > 0
+            || walkingUploadPending > 0
     }
 
     func commitReset() {
@@ -2092,7 +2228,7 @@ final class AppModel: ObservableObject {
                 resetAllowsStaleGeneration = false
                 return
             }
-            let health = await healthKit.weeklyWalkingDistanceKm()
+            let health = await importedWeeklyDistance(upload: false)
             guard generation == resetGeneration, !accountDeleteServerDone else {
                 isResetting = false
                 resetAllowsStaleGeneration = false
@@ -2157,6 +2293,8 @@ final class AppModel: ObservableObject {
         weightDayGeneration = [:]
         persistWeightDayGeneration()
         clearPendingDeletionRestores()
+        HealthDistanceStore.clear(defaults: inviteDefaults, keepAuthorization: true)
+        inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
         resetClearedRecords = true
         resetClearedGeneration = resetGeneration
         refreshWeightFromLogs()
@@ -2456,6 +2594,12 @@ final class AppModel: ObservableObject {
 
     func prepareShare() async {
         await issueInvite()
+    }
+
+    /// 歩行距離の送信を止め、削除追跡へ進める応答かどうか。
+    static func stopsWalkingUpload(_ error: Swift.Error) -> Bool {
+        let fault = error as? ApiFault
+        return fault == .accountDeleted || fault == .deletionInProgress
     }
 }
 
