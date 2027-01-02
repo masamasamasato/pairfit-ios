@@ -65,40 +65,6 @@ final class HealthKitService: HealthStore {
         return HealthDistanceImport.roundedKm(meters / HealthDistanceConst.metersPerKm)
     }
 
-    func requestReadAuthorization() async -> Bool {
-        guard isAvailable else { return false }
-        let distanceType = HKQuantityType(.distanceWalkingRunning)
-        do {
-            try await store.requestAuthorization(toShare: [], read: [distanceType])
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date? = nil) async -> Double? {
-        guard isAvailable else { return nil }
-        let calendar = HealthDistanceImport.recordCalendar()
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = Locale(identifier: HealthDistanceConst.posixLocale)
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = HealthDistanceConst.dayKeyFormat
-        guard let dayStart = formatter.date(from: dayKey) else { return nil }
-        let start = max(dayStart, notBefore ?? dayStart)
-        guard let end = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return nil }
-        guard start < end else { return HealthDistanceConst.minimumKm }
-        let distanceType = HKQuantityType(.distanceWalkingRunning)
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
-        do {
-            let meters = try await fetchSum(type: distanceType, predicate: predicate, unit: .meter())
-            guard meters > 0 else { return HealthDistanceConst.minimumKm }
-            return HealthDistanceImport.roundedKm(meters / HealthDistanceConst.metersPerKm)
-        } catch {
-            return nil
-        }
-    }
-
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool) {
         // 単体テストでは許可シートを出せず、リセット成功後の読み取りが終わらない。
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
