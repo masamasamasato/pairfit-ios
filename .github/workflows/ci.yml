@@ -30,3 +30,18 @@ jobs:
           PY
       - name: Models.swift の生成差分と構文を検証
         run: python scripts/check_models.py
+      - name: Release の本番 URL 検査を確認
+        run: |
+          CONFIGURATION=Release PAIRFIT_PRODUCTION_URL='https://api.example.test' bash scripts/check_release_api_url.sh
+          if CONFIGURATION=Release PAIRFIT_PRODUCTION_URL='https://api.example.test?x=1' bash scripts/check_release_api_url.sh; then
+            echo "問い合わせ付きの本番 URL を拒否できませんでした。"
+            exit 1
+          fi
+          if CONFIGURATION=Release PAIRFIT_PRODUCTION_URL='https://api.example.test#v1' bash scripts/check_release_api_url.sh; then
+            echo "断片付きの本番 URL を拒否できませんでした。"
+            exit 1
+          fi
+          if CONFIGURATION=Release PAIRFIT_PRODUCTION_URL='https://api.example.test:999999999999999999999999' bash scripts/check_release_api_url.sh; then
+            echo "整数範囲を超えるポートを拒否できませんでした。"
+            exit 1
+          fi
