@@ -1445,10 +1445,11 @@ final class AccountDeleteTests: XCTestCase {
             return (200, "{}")
         }
         inputData79.noteRemoteWriteFailure(ApiFault.accountDeleted)
-        for _ in 0..<50 where inputData79.snapshot.hasCompletedOnboarding {
+        for _ in 0..<80 where inputData79.snapshot.hasCompletedOnboarding || inputData79.accountDeleteServerDone {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertFalse(inputData79.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(inputData79.accountDeleteServerDone)
         let loading = Task { await inputData79.loadMe() }
         for _ in 0..<50 where !AccountDeleteURLProtocol.records.contains(where: { $0.method == "GET" && $0.path.hasSuffix(ApiConst.mePath) }) {
             try await Task.sleep(nanoseconds: 20_000_000)
@@ -1484,10 +1485,11 @@ final class AccountDeleteTests: XCTestCase {
             return (200, Self.jobJSON(status: "pending", receipt: nil))
         }
         inputData80.noteRemoteWriteFailure(ApiFault.accountDeleted)
-        for _ in 0..<50 where inputData80.snapshot.hasCompletedOnboarding {
+        for _ in 0..<80 where inputData80.snapshot.hasCompletedOnboarding || inputData80.accountDeleteServerDone {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertFalse(inputData80.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(inputData80.accountDeleteServerDone)
         inputData80.completeOnboarding(
             OnboardingProfileInput(
                 displayName: "みお",
@@ -1991,10 +1993,11 @@ final class AccountDeleteTests: XCTestCase {
         inputData95.recordWeight(62.0)
         inputData95.recordWeight(63.0)
         inputData95.noteRemoteWriteFailure(ApiFault.accountDeleted)
-        for _ in 0..<50 where inputData95.snapshot.hasCompletedOnboarding {
+        for _ in 0..<80 where inputData95.snapshot.hasCompletedOnboarding || inputData95.accountDeleteServerDone {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertFalse(inputData95.snapshot.hasCompletedOnboarding)
+        XCTAssertFalse(inputData95.accountDeleteServerDone)
         inputData95.completeOnboarding(
             OnboardingProfileInput(
                 displayName: "みお",

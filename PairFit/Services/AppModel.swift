@@ -1612,6 +1612,7 @@ final class AppModel: ObservableObject {
         do {
             try photoStore.removeAllStoredPhotos()
             LocalInviteStore.clear(defaults: inviteDefaults)
+            await stopHealthBackgroundDelivery()
             let fresh = CoupleSnapshot.clearedAfterAccountDeletion
             try await sync.clearStoredSnapshot()
             try await sync.saveSnapshot(fresh)
@@ -1633,7 +1634,6 @@ final class AppModel: ObservableObject {
             inviteDefaults.removeObject(forKey: WeeklyResultConst.previousPartnerDefaultsKey)
             inviteDefaults.removeObject(forKey: WeeklyResultConst.storedWeekDefaultsKey)
             HealthDistanceStore.clear(defaults: inviteDefaults)
-            await stopHealthBackgroundDelivery()
             inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
             return true
         } catch {
