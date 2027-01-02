@@ -12,8 +12,18 @@ enum NotificationConst {
     static let timeTitle = "時刻"
     static let saveTitle = "保存"
     static let permissionDenied = "通知が許可されていません"
+    static let permissionRequestFailed = "通知の許可を確認できませんでした。もう一度保存してください"
     static let scheduleFailed = "通知を予約できませんでした"
-    static let body = "今週の記録を確認しましょう"
+    static let openSettingsTitle = "設定を開く"
+    static let weeklyBody = "今週の記録を確認しましょう"
+    static let dailyBody = "今日の記録を確認しましょう"
+    static let timeZoneIdentifier = "Asia/Tokyo"
+    static let timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
     static let defaultWeekday = 2
     static let defaultHour = 9
     static let defaultMinute = 0

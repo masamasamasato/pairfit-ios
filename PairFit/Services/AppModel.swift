@@ -401,49 +401,51 @@ final class AppModel: ObservableObject {
         return homeLoadID
     }
 
-    func saveNotificationSettings(_ settings: NotificationSettings) async {
+    func saveNotificationSettings(_ settings: NotificationSettings) async -> NotificationApplyResult {
+        guard !accountDeleteServerDone else { return .cancelled }
         let value = settings.normalized()
         notificationApplySeq += 1
         let applyID = notificationApplySeq
-        let generation = resetGeneration
-        let applied = await enqueueNotificationApply(value, applyID: applyID, generation: generation)
-        guard applyID == notificationApplySeq else { return }
-        guard generation == resetGeneration, !accountDeleteServerDone else { return }
-        switch applied {
-        case .applied:
-            notificationSettings = value
-            NotificationSettingsStore.save(value, defaults: inviteDefaults)
-        case .permissionDenied:
-            statusMessage = NotificationConst.permissionDenied
-        case .scheduleFailed:
-            statusMessage = NotificationConst.scheduleFailed
-        case .cancelled:
-            return
-        }
+        let applied = await enqueueNotificationApply(
+            value,
+            applyID: applyID,
+            requestPermission: true
+        )
+        guard applyID == notificationApplySeq else { return .cancelled }
+        guard !accountDeleteServerDone else { return .cancelled }
+        return applied
     }
 
     private func applyStoredNotificationSettings() async {
+        guard !accountDeleteServerDone else { return }
         notificationApplySeq += 1
         let applyID = notificationApplySeq
-        let generation = resetGeneration
         let value = notificationSettings.normalized()
-        _ = await enqueueNotificationApply(value, applyID: applyID, generation: generation)
+        _ = await enqueueNotificationApply(
+            value,
+            applyID: applyID,
+            requestPermission: false
+        )
         guard applyID == notificationApplySeq else { return }
-        guard generation == resetGeneration, !accountDeleteServerDone else { return }
+        guard !accountDeleteServerDone else { return }
     }
 
     private func enqueueNotificationApply(
         _ settings: NotificationSettings,
         applyID: Int,
-        generation: Int
+        requestPermission: Bool
     ) async -> NotificationApplyResult {
         let previous = notificationApplyTask
         let task = Task { () -> NotificationApplyResult in
             _ = await previous?.value
             guard applyID == self.notificationApplySeq else { return .cancelled }
-            guard generation == self.resetGeneration else { return .cancelled }
             if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
-            return await LocalNotificationService.apply(settings)
+            let result = await LocalNotificationService.apply(settings, requestPermission: requestPermission)
+            guard result == .applied else { return result }
+            if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
+            self.notificationSettings = settings
+            NotificationSettingsStore.save(settings, defaults: self.inviteDefaults)
+            return .applied
         }
         notificationApplyTask = task
         return await task.value
@@ -1162,6 +1164,15 @@ final class AppModel: ObservableObject {
     }
 
     private func clearAccountLocalData() async -> Bool {
+        notificationSettings = .off
+        NotificationSettingsStore.save(.off, defaults: inviteDefaults)
+        notificationApplySeq += 1
+        let applyID = notificationApplySeq
+        _ = await enqueueNotificationApply(
+            .off,
+            applyID: applyID,
+            requestPermission: false
+        )
         do {
             try photoStore.removeAllStoredPhotos()
             LocalInviteStore.clear(defaults: inviteDefaults)
@@ -1178,11 +1189,6 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
-            notificationSettings = .off
-            NotificationSettingsStore.save(.off, defaults: inviteDefaults)
-            notificationApplySeq += 1
-            let applyID = notificationApplySeq
-            _ = await enqueueNotificationApply(.off, applyID: applyID, generation: resetGeneration)
             return true
         } catch {
             statusMessage = AccountDeleteConst.failedTitle
