@@ -109,6 +109,8 @@ struct LaunchRootView: View {
                 RootTabView()
                     .accessibilityHidden(showsPairStatusRetry)
                     .task {
+                        await model.startHealthBackgroundDeliveryIfNeeded()
+                        await model.sendPendingHealthDistanceIfNeeded()
                         await model.refreshPairStatus()
                         await model.prepareWeeklyResult()
                         await model.refreshHealthDistance()

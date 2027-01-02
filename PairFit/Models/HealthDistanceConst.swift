@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 
 /// ヘルスケアの歩行距離。
 enum HealthDistanceConst {
@@ -23,7 +24,11 @@ enum HealthDistanceConst {
     static let dayKeyFormat = "yyyy-MM-dd"
     static let posixLocale = "en_US_POSIX"
     static let sourceHealthKit = "healthkit"
+    static let backgroundPendingKey = "pairfit.health.backgroundUploadPending"
     static let closedDayDefaultsKey = "pairfit.health.closedWalkingDays"
     static let closedWalkDefaultsKey = "pairfit.walk.closedCreates"
+    static let backgroundDeliveryEntitlement = "com.apple.developer.healthkit.background-delivery"
+    static let backgroundFrequency = HKUpdateFrequency.hourly
+    static let daySeconds: TimeInterval = 86_400
     static let importNotBeforeKey = "pairfit.health.importNotBefore"
 }

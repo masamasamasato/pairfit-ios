@@ -115,6 +115,7 @@ enum HealthDistanceStore {
             defaults.removeObject(forKey: HealthDistanceConst.authorizedDefaultsKey)
         }
         defaults.removeObject(forKey: HealthDistanceConst.readableDefaultsKey)
+        defaults.removeObject(forKey: HealthDistanceConst.backgroundPendingKey)
         defaults.removeObject(forKey: HealthDistanceConst.closedDayDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.closedWalkDefaultsKey)
     }
