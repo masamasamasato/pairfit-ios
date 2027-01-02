@@ -30,7 +30,7 @@ jobs:
           - name: pr-34
             sha: aff9b5b0d3e9072f809f2924bfbc5262a78c091f
           - name: pr-35
-            sha: ea34599c57beaf70b2fe13406da9d1714ef588fb
+            sha: 229fddee735ac54fd2e3581e7469bd38d3dcc4e7
     steps:
       - uses: actions/checkout@v4
         with:
