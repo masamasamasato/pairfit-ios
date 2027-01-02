@@ -36,9 +36,13 @@ private final class FakeHealthStore: HealthStore {
         startBackgroundObserver(onUpdate: onUpdate)
     }
 
+    func stopBackgroundObserver() {
+        onUpdate = nil
+    }
+
     func stopBackgroundDelivery() async {
         stopCount += 1
-        onUpdate = nil
+        stopBackgroundObserver()
     }
 
     func emitUpdate() async {

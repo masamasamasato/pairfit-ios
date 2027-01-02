@@ -12,6 +12,7 @@ protocol HealthStore: AnyObject {
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool)
     func startBackgroundObserver(onUpdate: @escaping @MainActor () async -> Void)
     func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async
+    func stopBackgroundObserver()
     func stopBackgroundDelivery() async
 }
 
@@ -129,12 +130,16 @@ final class HealthKitService: HealthStore {
         }
     }
 
-    func stopBackgroundDelivery() async {
+    func stopBackgroundObserver() {
         if let observerQuery {
             store.stop(observerQuery)
         }
         observerQuery = nil
         updateHandler = nil
+    }
+
+    func stopBackgroundDelivery() async {
+        stopBackgroundObserver()
         guard isAvailable else { return }
         let distanceType = HKQuantityType(.distanceWalkingRunning)
         do {

@@ -1472,6 +1472,7 @@ final class AppModel: ObservableObject {
         hiddenWalkRemoteIDs = []
         hiddenSpotRemoteIDs = []
         hiddenWeightDays = []
+        await stopHealthBackgroundDelivery()
     }
 
     private struct StaleAccountDeletion: Swift.Error {}
@@ -1612,7 +1613,6 @@ final class AppModel: ObservableObject {
         do {
             try photoStore.removeAllStoredPhotos()
             LocalInviteStore.clear(defaults: inviteDefaults)
-            await stopHealthBackgroundDelivery()
             let fresh = CoupleSnapshot.clearedAfterAccountDeletion
             try await sync.clearStoredSnapshot()
             try await sync.saveSnapshot(fresh)
@@ -1624,6 +1624,7 @@ final class AppModel: ObservableObject {
             pairStatusReady = false
             homeScreen = nil
             shareURL = nil
+            healthKit.stopBackgroundObserver()
             snapshot = fresh
             selectedTab = .home
             weeklyResultTitle = nil
