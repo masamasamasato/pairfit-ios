@@ -82,6 +82,7 @@ enum ApiConst {
     static let createdStatus = 201
     static let acceptedStatus = 202
     static let noContentStatus = 204
+    static let badRequestStatus = 400
     static let unauthorizedStatus = 401
     static let notFoundStatus = 404
     static let conflictStatus = 409

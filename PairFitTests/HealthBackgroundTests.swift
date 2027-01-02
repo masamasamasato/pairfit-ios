@@ -210,6 +210,32 @@ final class HealthBackgroundTests: XCTestCase {
     }
 
     @MainActor
+    func testケース15_読み取り結果が空のときあとで送る印を残すことを確認する() async throws {
+        let store = FakeHealthStore()
+        store.dailyKm = nil
+        let inputData15 = try Self.makeModel(store: store)
+        inputData15.snapshot.hasCompletedOnboarding = true
+        inputData15.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        inputData15.inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
+        await inputData15.handleHealthBackgroundUpdate()
+        XCTAssertTrue(inputData15.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
+    func testケース16_通信できなくても読めた距離を画面へ反映することを確認する() async throws {
+        let store = FakeHealthStore()
+        let inputData16 = try Self.makeModel(store: store)
+        inputData16.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HealthBackgroundFailingURLProtocol.self]
+        inputData16.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData16.snapshot.hasCompletedOnboarding = true
+        inputData16.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData16.refreshHealthDistance()
+        XCTAssertEqual(inputData16.snapshot.myWeeklyDistanceKm, 2.4)
+    }
+
+    @MainActor
     func testケース13_ヘルスケアの読み取りに失敗したときあとで送る印を残すことを確認する() async throws {
         let store = FakeHealthStore()
         store.readFails = true

@@ -538,7 +538,6 @@ final class AppModel: ObservableObject {
         guard generation == resetGeneration, !accountDeleteServerDone else { return false }
         let health = await importedWeeklyDistance()
         guard generation == resetGeneration, !accountDeleteServerDone else { return false }
-        guard health.succeeded else { return false }
         lastHealthWeeklyKm = health.km
         lastHealthFallback = health.usedFallback
         snapshot.myWeeklyDistanceKm = health.km
@@ -549,7 +548,7 @@ final class AppModel: ObservableObject {
         await loadTravel()
         guard generation == resetGeneration, !accountDeleteServerDone else { return false }
         await persist()
-        return true
+        return health.succeeded
     }
 
     var healthDistanceStatusTitle: String {
@@ -595,15 +594,23 @@ final class AppModel: ObservableObject {
                     km = try await healthKit.dailyWalkingDistanceKm(dayKey: key, notBefore: notBefore)
                 } catch {
                     readFailed = true
+                    guard generation == resetGeneration, !accountDeleteServerDone else {
+                        return (0, true, false)
+                    }
                     continue
                 }
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     return (0, true, false)
                 }
-                if let km {
-                    healthByDay[key] = km
-                    readable = true
+                guard let km else {
+                    readFailed = true
+                    continue
                 }
+                healthByDay[key] = km
+                readable = true
+            }
+            guard generation == resetGeneration, !accountDeleteServerDone else {
+                return (0, true, false)
             }
             inviteDefaults.set(readable, forKey: HealthDistanceConst.readableDefaultsKey)
             if readable {
@@ -674,6 +681,9 @@ final class AppModel: ObservableObject {
             } catch {
                 if (error as? ApiFault) == .weeklyResultClosed {
                     HealthDistanceImport.rememberClosedDay(key, defaults: inviteDefaults)
+                    continue
+                }
+                if (error as? ApiFault) == .badStatus(ApiConst.badRequestStatus) {
                     continue
                 }
                 if Self.stopsWalkingUpload(error) {
