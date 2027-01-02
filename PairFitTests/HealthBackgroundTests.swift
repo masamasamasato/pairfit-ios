@@ -27,9 +27,13 @@ private final class FakeHealthStore: HealthStore {
         (dailyKm ?? 0, false)
     }
 
+    func startBackgroundObserver(onUpdate: @escaping @MainActor () async -> Void) {
+        self.onUpdate = onUpdate
+    }
+
     func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async {
         startCount += 1
-        self.onUpdate = onUpdate
+        startBackgroundObserver(onUpdate: onUpdate)
     }
 
     func stopBackgroundDelivery() async {
@@ -162,6 +166,7 @@ final class HealthBackgroundTests: XCTestCase {
         XCTAssertTrue(inputData9.contains("UIApplicationDelegateAdaptor"))
         XCTAssertTrue(inputData9.contains("didFinishLaunchingWithOptions"))
         XCTAssertTrue(inputData9.contains("prepareHealthBackgroundDeliveryForLaunch"))
+        XCTAssertTrue(inputData9.contains("startHealthObserverForLaunch"))
     }
 
     @MainActor
@@ -279,6 +284,51 @@ final class HealthBackgroundTests: XCTestCase {
         inputData11.inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
         await inputData11.handleHealthBackgroundUpdate()
         XCTAssertTrue(inputData11.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
+    func testケース17_リセットが失敗したときバックグラウンド配信を再開することを確認する() async throws {
+        let store = FakeHealthStore()
+        let inputData17 = try Self.makeModel(store: store)
+        inputData17.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HealthBackgroundFailingURLProtocol.self]
+        inputData17.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData17.snapshot.hasCompletedOnboarding = true
+        inputData17.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData17.startHealthBackgroundDeliveryIfNeeded()
+        inputData17.resetAllJourneyCourses()
+        for _ in 0..<80 where store.startCount < 2 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertGreaterThan(store.stopCount, 0)
+        XCTAssertGreaterThan(store.startCount, 1)
+    }
+
+    @MainActor
+    func testケース18_起動時の同期が失敗したときあとで送る印を付けることを確認する() async throws {
+        let store = FakeHealthStore()
+        let inputData18 = try Self.makeModel(store: store)
+        inputData18.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HealthBackgroundFailingURLProtocol.self]
+        inputData18.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData18.snapshot.hasCompletedOnboarding = true
+        inputData18.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData18.refreshHealthDistance()
+        XCTAssertTrue(inputData18.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
+    func testケース19_一日も読めなかったとき前回の週距離を残すことを確認する() async throws {
+        let store = FakeHealthStore()
+        store.dailyKm = nil
+        let inputData19 = try Self.makeModel(store: store)
+        inputData19.snapshot.hasCompletedOnboarding = true
+        inputData19.snapshot.myWeeklyDistanceKm = 4.2
+        inputData19.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData19.refreshHealthDistance()
+        XCTAssertEqual(inputData19.snapshot.myWeeklyDistanceKm, 4.2)
     }
 
     @MainActor

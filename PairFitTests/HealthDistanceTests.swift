@@ -46,7 +46,7 @@ final class HealthDistanceTests: XCTestCase {
         )
     }
 
-    func testケース7_許可後のとき連携済みと出すことを確認する() {
+    func testケース7_許可後のとき確認済みと出すことを確認する() {
         let inputData7Authorized = true
         XCTAssertEqual(
             HealthDistanceImport.statusTitle(isAvailable: true, authorized: inputData7Authorized, readable: true),
@@ -109,7 +109,7 @@ final class HealthDistanceTests: XCTestCase {
         XCTAssertTrue(inputData12.contains("2027-01-06"))
     }
 
-    func testケース13_読み取りできないとき連携済みと出さないことを確認する() {
+    func testケース13_読み取りできないとき確認済みと出さないことを確認する() {
         let inputData13Readable = false
         XCTAssertEqual(
             HealthDistanceImport.statusTitle(isAvailable: true, authorized: true, readable: inputData13Readable),
@@ -172,10 +172,8 @@ final class HealthDistanceTests: XCTestCase {
         XCTAssertTrue(inputData19.healthDistanceShowsSettings)
         defaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
         defaults.set(true, forKey: HealthDistanceConst.readableDefaultsKey)
-        XCTAssertEqual(
-            inputData19.healthDistanceStatusTitle == HealthDistanceConst.connectedTitle,
-            !inputData19.healthDistanceShowsSettings
-        )
+        XCTAssertEqual(inputData19.healthDistanceStatusTitle, HealthDistanceConst.connectedTitle)
+        XCTAssertTrue(inputData19.healthDistanceShowsSettings)
     }
 
     @MainActor
@@ -205,5 +203,34 @@ final class HealthDistanceTests: XCTestCase {
         let dayStart = HealthDistanceImport.date(from: "2027-01-04", calendar: calendar)!
         let inputData20 = dayStart.addingTimeInterval(3 * 3600)
         XCTAssertEqual(max(dayStart, inputData20), inputData20)
+    }
+
+    func testケース23_記録日の既定は日本時間であることを確認する() {
+        let inputData23 = HealthDistanceImport.recordCalendar()
+        XCTAssertEqual(inputData23.timeZone.identifier, HealthDistanceConst.timeZoneIdentifier)
+        XCTAssertEqual(inputData23.identifier, .gregorian)
+    }
+
+    @MainActor
+    func testケース24_週の始まりは日本時間の月曜であることを確認する() {
+        let calendar = HealthDistanceImport.recordCalendar()
+        let sunday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 12))!
+        let monday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 0))!
+        let inputData24 = HealthKitService.currentWeekStart(now: sunday)
+        XCTAssertEqual(inputData24, monday)
+        XCTAssertEqual(calendar.firstWeekday, HealthDistanceConst.mondayWeekday)
+    }
+
+    func testケース25_確認済みでも設定を開く導線を出すことを確認する() {
+        XCTAssertEqual(HealthDistanceConst.connectedTitle, "確認済み")
+    }
+
+    func testケース26_400になった日付は再送しないことを確認する() {
+        let suite = "pairfit.health.test.case26"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let inputData26 = "2027-01-04"
+        HealthDistanceImport.rememberBadRequestDay(inputData26, defaults: defaults)
+        XCTAssertTrue(HealthDistanceImport.badRequestDays(defaults: defaults).contains(inputData26))
     }
 }

@@ -12,10 +12,11 @@ enum HealthDistanceImport {
         (km * HealthDistanceConst.kmScale).rounded() / HealthDistanceConst.kmScale
     }
 
-    static func recordCalendar(timeZone: TimeZone = .current) -> Calendar {
+    static func recordCalendar(timeZone: TimeZone = HealthDistanceConst.timeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         calendar.locale = Locale(identifier: HealthDistanceConst.posixLocale)
+        calendar.firstWeekday = HealthDistanceConst.mondayWeekday
         return calendar
     }
 
@@ -90,6 +91,14 @@ enum HealthDistanceImport {
         HealthDistanceStore.rememberClosedDay(day, defaults: defaults)
     }
 
+    static func badRequestDays(defaults: UserDefaults) -> Set<String> {
+        HealthDistanceStore.badRequestDays(defaults: defaults)
+    }
+
+    static func rememberBadRequestDay(_ day: String, defaults: UserDefaults) {
+        HealthDistanceStore.rememberBadRequestDay(day, defaults: defaults)
+    }
+
     static func closedWalks(defaults: UserDefaults) -> Set<String> {
         HealthDistanceStore.closedWalks(defaults: defaults)
     }
@@ -118,6 +127,7 @@ enum HealthDistanceStore {
         defaults.removeObject(forKey: HealthDistanceConst.backgroundPendingKey)
         defaults.removeObject(forKey: HealthDistanceConst.closedDayDefaultsKey)
         defaults.removeObject(forKey: HealthDistanceConst.closedWalkDefaultsKey)
+        defaults.removeObject(forKey: HealthDistanceConst.badRequestDayDefaultsKey)
     }
 
     static func closedDays(defaults: UserDefaults) -> Set<String> {
@@ -128,6 +138,16 @@ enum HealthDistanceStore {
         var days = closedDays(defaults: defaults)
         days.insert(day)
         defaults.set(Array(days), forKey: HealthDistanceConst.closedDayDefaultsKey)
+    }
+
+    static func badRequestDays(defaults: UserDefaults) -> Set<String> {
+        Set(defaults.stringArray(forKey: HealthDistanceConst.badRequestDayDefaultsKey) ?? [])
+    }
+
+    static func rememberBadRequestDay(_ day: String, defaults: UserDefaults) {
+        var days = badRequestDays(defaults: defaults)
+        days.insert(day)
+        defaults.set(Array(days), forKey: HealthDistanceConst.badRequestDayDefaultsKey)
     }
 
     static func closedWalks(defaults: UserDefaults) -> Set<String> {

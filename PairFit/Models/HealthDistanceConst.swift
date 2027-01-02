@@ -6,7 +6,7 @@ enum HealthDistanceConst {
     static let sectionTitle = "歩行距離"
     static let healthRowTitle = "ヘルスケア"
     static let connectTitle = "連携する"
-    static let connectedTitle = "連携済み"
+    static let connectedTitle = "確認済み"
     static let unreadableTitle = "読み取れません"
     static let unavailableTitle = "使えません"
     static let permissionHint = "許可すると、歩いた距離も対決に入ります。"
@@ -26,6 +26,10 @@ enum HealthDistanceConst {
     static let sourceHealthKit = "healthkit"
     static let backgroundPendingKey = "pairfit.health.backgroundUploadPending"
     static let closedDayDefaultsKey = "pairfit.health.closedWalkingDays"
+    static let badRequestDayDefaultsKey = "pairfit.health.badRequestWalkingDays"
+    static let timeZoneIdentifier = "Asia/Tokyo"
+    static let timeZone = TimeZone(identifier: timeZoneIdentifier) ?? TimeZone(secondsFromGMT: 9 * 3600)!
+    static let mondayWeekday = 2
     static let closedWalkDefaultsKey = "pairfit.walk.closedCreates"
     static let backgroundDeliveryEntitlement = "com.apple.developer.healthkit.background-delivery"
     static let backgroundFrequency = HKUpdateFrequency.hourly

@@ -222,7 +222,12 @@ final class AppModel: ObservableObject {
     }
 
     private func loadStoredSnapshotAndRestore() async throws {
-        snapshot = try await sync.loadSnapshot()
+        let loaded = try await sync.loadSnapshot()
+        applyLoadedSnapshot(loaded)
+    }
+
+    private func applyLoadedSnapshot(_ loaded: CoupleSnapshot) {
+        snapshot = loaded
         ApiId.restore(snapshot.remoteUUIDs)
         snapshot.rememberDemoSeedIfNeeded()
         snapshot.journey.finishLegacyHealthKitSplit(routes: snapshot.routes)
@@ -533,6 +538,10 @@ final class AppModel: ObservableObject {
         return applied
     }
 
+    func rescheduleNotificationsAfterBecomingActive() async {
+        await applyStoredNotificationSettings()
+    }
+
     private func applyStoredNotificationSettings() async {
         guard !accountDeleteServerDone else { return }
         notificationApplySeq += 1
@@ -568,21 +577,34 @@ final class AppModel: ObservableObject {
         return await task.value
     }
 
+    func startHealthObserverForLaunch() {
+        guard !healthSendBlockedByAccountDeletion else { return }
+        guard inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey) else { return }
+        observeProtectedDataIfNeeded()
+        healthKit.startBackgroundObserver { [weak self] in
+            await self?.handleHealthBackgroundUpdate()
+        }
+    }
+
     func prepareHealthBackgroundDeliveryForLaunch() async {
+        let generation = resetGeneration
         if !isLoaded {
             do {
-                try await loadStoredSnapshotAndRestore()
+                let loaded = try await sync.loadSnapshot()
+                guard !isLoaded, generation == resetGeneration, !accountDeleteServerDone else { return }
+                applyLoadedSnapshot(loaded)
             } catch {
                 return
             }
         }
+        guard generation == resetGeneration, !healthSendBlockedByAccountDeletion else { return }
         await startHealthBackgroundDeliveryIfNeeded()
         await sendPendingHealthDistanceIfNeeded()
     }
 
     func startHealthBackgroundDeliveryIfNeeded() async {
         guard inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey) else { return }
-        guard snapshot.hasCompletedOnboarding, !accountDeleteServerDone else { return }
+        guard snapshot.hasCompletedOnboarding, !healthSendBlockedByAccountDeletion else { return }
         observeProtectedDataIfNeeded()
         await healthKit.startBackgroundDelivery { [weak self] in
             await self?.handleHealthBackgroundUpdate()
@@ -590,17 +612,41 @@ final class AppModel: ObservableObject {
     }
 
     func handleHealthBackgroundUpdate() async {
-        guard !accountDeleteServerDone, !isResetting else { return }
+        let generation = resetGeneration
+        guard !healthSendBlockedByAccountDeletion, !isResetting else { return }
+        if !isLoaded {
+            do {
+                let loaded = try await sync.loadSnapshot()
+                guard !isLoaded, generation == resetGeneration, !accountDeleteServerDone else { return }
+                applyLoadedSnapshot(loaded)
+            } catch {
+                inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
+                return
+            }
+        }
         guard healthKit.isProtectedDataAvailable else {
             inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
             return
         }
         let sent = await refreshHealthDistance()
+        guard generation == resetGeneration, !healthSendBlockedByAccountDeletion, !isResetting else { return }
         if sent {
             inviteDefaults.set(false, forKey: HealthDistanceConst.backgroundPendingKey)
             return
         }
         inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
+    }
+
+    private var healthSendBlockedByAccountDeletion: Bool {
+        if accountDeleteServerDone { return true }
+        if accountDeleteInFlight || accountDeleteStep == .confirm { return true }
+        if inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey) { return true }
+        return AccountDeleteModel.shouldResume(
+            receipt: AccountDeleteCredentialStore.receipt(),
+            requestKey: AccountDeleteCredentialStore.requestKey(),
+            serverDone: accountDeleteServerDone,
+            remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
+        )
     }
 
     func handleProtectedDataDidBecomeAvailable() async {
@@ -653,6 +699,8 @@ final class AppModel: ObservableObject {
         await loadTravel()
         guard generation == resetGeneration, !accountDeleteServerDone else { return false }
         await persist()
+        guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return false }
+        inviteDefaults.set(!health.succeeded, forKey: HealthDistanceConst.backgroundPendingKey)
         return health.succeeded
     }
 
@@ -674,7 +722,7 @@ final class AppModel: ObservableObject {
     }
 
     var healthDistanceShowsSettings: Bool {
-        healthDistanceStatusTitle != HealthDistanceConst.connectedTitle
+        healthKit.isAvailable
     }
 
     func openHealthSettings() {
@@ -721,6 +769,8 @@ final class AppModel: ObservableObject {
             if readable {
                 walkingByDay = healthByDay
                 HealthDistanceStore.save(healthByDay, defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
+            } else if readFailed {
+                return (snapshot.myWeeklyDistanceKm, lastHealthFallback, false)
             }
         }
         let weekKeys = HealthDistanceImport.currentWeekDayKeys(
@@ -777,6 +827,7 @@ final class AppModel: ObservableObject {
             guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return false }
             guard let km = walkingByDay[key] else { continue }
             guard !HealthDistanceImport.closedDays(defaults: inviteDefaults).contains(key) else { continue }
+            guard !HealthDistanceImport.badRequestDays(defaults: inviteDefaults).contains(key) else { continue }
             do {
                 _ = try await api.saveWalkingDistance(
                     recordedDate: key,
@@ -789,6 +840,7 @@ final class AppModel: ObservableObject {
                     continue
                 }
                 if (error as? ApiFault) == .badStatus(ApiConst.badRequestStatus) {
+                    HealthDistanceImport.rememberBadRequestDay(key, defaults: inviteDefaults)
                     continue
                 }
                 if Self.stopsWalkingUpload(error) {
@@ -2426,8 +2478,7 @@ final class AppModel: ObservableObject {
         let generation = resetGeneration
         await waitForPendingSaves()
         guard generation == resetGeneration, !accountDeleteServerDone else {
-            isResetting = false
-            resetAllowsStaleGeneration = false
+            await abandonResetKeepingHiddenRecords()
             return
         }
         if skipsApi {
@@ -2441,14 +2492,12 @@ final class AppModel: ObservableObject {
         do {
             _ = try await api.resetMyData()
             guard generation == resetGeneration, !accountDeleteServerDone else {
-                isResetting = false
-                resetAllowsStaleGeneration = false
+                await abandonResetKeepingHiddenRecords()
                 return
             }
             let health = await importedWeeklyDistance(upload: false)
             guard generation == resetGeneration, !accountDeleteServerDone else {
-                isResetting = false
-                resetAllowsStaleGeneration = false
+                await abandonResetKeepingHiddenRecords()
                 return
             }
             clearResetRecords(healthKitWeeklyKm: health.km)
@@ -2465,25 +2514,37 @@ final class AppModel: ObservableObject {
         } catch {
             if (error as? ApiFault) == .accountDeleted {
                 guard !shouldSkipStaleAccountDeletionClear(generation) else { return }
-                isResetting = false
-                resetAllowsStaleGeneration = false
+                await abandonResetKeepingHiddenRecords()
                 noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
                 return
             }
             guard generation == resetGeneration, !accountDeleteServerDone else {
-                isResetting = false
-                resetAllowsStaleGeneration = false
+                await abandonResetKeepingHiddenRecords()
                 return
             }
             isResetting = false
             if (error as? ApiFault) == .deletionInProgress {
                 resetAllowsStaleGeneration = false
+                restoreRecordsHiddenDuringDeletionFailure()
+                await startHealthBackgroundDeliveryIfNeeded()
                 noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
                 return
             }
             restoreRecordsHiddenDuringDeletionFailure()
             resetAllowsStaleGeneration = false
+            await startHealthBackgroundDeliveryIfNeeded()
             noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+        }
+    }
+
+    private func abandonResetKeepingHiddenRecords() async {
+        isResetting = false
+        resetAllowsStaleGeneration = false
+        if !resetClearedRecords, !accountDeleteServerDone {
+            restoreRecordsHiddenDuringDeletionFailure()
+        }
+        if !accountDeleteServerDone {
+            await startHealthBackgroundDeliveryIfNeeded()
         }
     }
 
