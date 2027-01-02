@@ -108,6 +108,7 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(components?.weekday, inputData4.weekday)
         XCTAssertEqual(components?.hour, inputData4.hour)
         XCTAssertEqual(components?.minute, inputData4.minute)
+        XCTAssertEqual(components?.calendar?.identifier, .gregorian)
     }
 
     func testケース5_不正な曜日と時刻を既定に戻すことを確認する() {
@@ -427,8 +428,14 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertTrue(inputData20.contains(.weekly))
     }
 
+    func testケース21_通知の予約はグレゴリオ暦で組むことを確認する() {
+        let inputData21 = NotificationSchedule.dateComponents(for: .default)
+        XCTAssertEqual(inputData21?.calendar?.identifier, .gregorian)
+        XCTAssertEqual(inputData21?.timeZone?.identifier, NotificationConst.timeZoneIdentifier)
+    }
+
     @MainActor
-    func testケース21_許可を断られた入力を保存し設定で許可して戻ったとき予約することを確認する() async throws {
+    func testケース22_許可を断られた入力を保存し設定で許可して戻ったとき予約することを確認する() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("notification-denied-return-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -438,17 +445,17 @@ final class NotificationSettingsTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         NotificationSettingsStore.save(.off, defaults: defaults)
-        let inputData21 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
-        inputData21.notificationSettings = .off
+        let inputData22 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        inputData22.notificationSettings = .off
         center.status = .notDetermined
         center.requestGranted = false
-        let denied = await inputData21.saveNotificationSettings(.default)
+        let denied = await inputData22.saveNotificationSettings(.default)
         XCTAssertEqual(denied, .permissionDenied)
-        XCTAssertEqual(inputData21.notificationSettings, NotificationSettings.default)
+        XCTAssertEqual(inputData22.notificationSettings, NotificationSettings.default)
         XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults), NotificationSettings.default)
         XCTAssertTrue(center.added.isEmpty)
         center.status = .authorized
-        await inputData21.rescheduleNotificationsAfterBecomingActive()
+        await inputData22.rescheduleNotificationsAfterBecomingActive()
         XCTAssertEqual(center.added.count, 1)
         XCTAssertEqual(center.added.first?.content.body, NotificationConst.weeklyBody)
     }

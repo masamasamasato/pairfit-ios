@@ -82,6 +82,7 @@ enum NotificationSchedule {
         let value = settings.normalized()
         guard value.mode != .off else { return nil }
         var components = DateComponents()
+        components.calendar = NotificationConst.calendar
         components.timeZone = NotificationConst.timeZone
         components.hour = value.hour
         components.minute = value.minute

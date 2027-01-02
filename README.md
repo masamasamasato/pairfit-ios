@@ -130,7 +130,7 @@ GitHub Actions の `TestFlight` は手動実行だけです。secrets を登録�
 7. 上の名前で GitHub の secrets と variable に登録する。
 8. Actions から `TestFlight` を手動実行する。
 
-secrets が1つでも無いときは、ワークフローは配信せず成功で終わります。secrets を登録しても、今は署名なしでアーカイブするだけで、TestFlight へは上げません。ビルド番号は `github.run_number` です。Sign in with Apple の entitlement は入れてあります。署名付きビルドの前に、App ID で Sign in with Apple を有効にしてください。
+secrets が1つでも無いときは、ワークフローは配信せず成功で終わります。secrets を登録しても、今は署名なしでアーカイブするだけで、TestFlight へは上げません。ビルド番号は `github.run_number` と `github.run_attempt` を組み合わせます。Sign in with Apple の entitlement は入れてあります。署名付きビルドの前に、App ID で Sign in with Apple を有効にしてください。
 
 `Local.xcconfig` に本番 URL を書くときは、xcconfig の `//` がコメントになるので `https:/$()/` のあとにホストを書きます。GitHub Actions の variable は、この書き方ではなく通常の URL を置きます。
 
