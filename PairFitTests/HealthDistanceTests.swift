@@ -178,6 +178,28 @@ final class HealthDistanceTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testケース21_記録リセットのときヘルスケアの許可を残すことを確認する() {
+        let suite = "pairfit.health.test.case21"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        let inputData21 = AppModel(inviteDefaults: defaults)
+        inputData21.clearResetRecords()
+        XCTAssertTrue(defaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey))
+    }
+
+    @MainActor
+    func testケース22_アカウント削除のときヘルスケアの許可を消すことを確認する() async {
+        let suite = "pairfit.health.test.case22"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        let inputData22 = AppModel(inviteDefaults: defaults)
+        await inputData22.deleteAccount(apiSucceeded: true)
+        XCTAssertFalse(defaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey))
+    }
+
     func testケース20_リセット境界より前の取り込み開始を後ろへずらすことを確認する() {
         let calendar = HealthDistanceImport.recordCalendar(timeZone: TimeZone(secondsFromGMT: 0)!)
         let dayStart = HealthDistanceImport.date(from: "2027-01-04", calendar: calendar)!

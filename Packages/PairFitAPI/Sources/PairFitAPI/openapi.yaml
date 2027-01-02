@@ -590,9 +590,11 @@ paths:
 
         距離は、散歩記録と歩行距離のうち、同じ日は大きい方だけを使う。歩行距離はヘルスケアの自動取り込みだけである。ヘルスケアを許可しない人は、散歩記録の距離だけで対決する。
 
+        last_week は、確定時に保存した先週の距離と勝敗だけを返す。確定のあとのリセットや散歩削除では変わらない。週は日本時間（Asia/Tokyo）の月曜から日曜。先週の勝敗は、ペアのふたりとも日本時間のその月曜の日付の距離を 1 回でも送った時点で確定する。月曜に歩かず距離が送られない人がいるペアは、月曜 12:00（日本時間、定数 WEEKLY_RESULT_CUTOFF）に確定する。確定の前は weekly_result を null にし、iOS は null のあいだ勝ち負けのポップアップを出さない。途中のペア成立、解除、相手のアカウント削除は none。weekly_result が none、null、tie のときは lead.distance.leader を null にする。確定のあとでは前週の日付の登録と上書き、散歩の登録を受け付けず、409 WEEKLY_RESULT_CLOSED を返す。iOS はこの応答を受けたら再送しない。
+
         '
       parameters:
-      - $ref: '#/components/parameters/Period'
+      - $ref: '#/components/parameters/HomePeriod'
       responses:
         '200':
           description: 取得成功
@@ -682,6 +684,7 @@ paths:
                   next_checkpoint:
                     name: 横浜
                     remaining_km: 16.2
+                weekly_result: null
               x-period-examples:
                 month:
                   summary: 先月比
@@ -1766,6 +1769,20 @@ components:
         - start
         default: week
       example: week
+    HomePeriod:
+      name: period
+      in: query
+      required: false
+      description: ホームの比較期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定。省略時は week。確定の前は weekly_result を null にする。最終確定は月曜 12:00（日本時間、定数 WEEKLY_RESULT_CUTOFF）。
+      schema:
+        type: string
+        enum:
+        - week
+        - month
+        - start
+        - last_week
+        default: week
+      example: week
     WalkId:
       name: walk_id
       in: path
@@ -2141,6 +2158,16 @@ components:
       - partner
       - tie
       description: リードしている側
+    HomeWeeklyResult:
+      type: string
+      nullable: true
+      enum:
+      - me
+      - partner
+      - tie
+      - none
+      - null
+      description: 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。last_week で確定の前も null とし、未確定を表す。
     HomeSummary:
       type: object
       description: S-01 ホーム画面の集計。生体重・BMI は含めない。
@@ -2151,6 +2178,7 @@ components:
       - lead
       - weight_series
       - distance_series
+      - weekly_result
       properties:
         period:
           type: string
@@ -2158,6 +2186,7 @@ components:
           - week
           - month
           - start
+          - last_week
         period_start_date:
           type: string
           format: date
@@ -2187,9 +2216,20 @@ components:
               description: 距離のリード差（より歩いた方がリード）
               properties:
                 leader:
-                  $ref: '#/components/schemas/Leader'
+                  type: string
+                  nullable: true
+                  enum:
+                  - me
+                  - partner
+                  - tie
+                  - null
+                  description: 距離のリード。last_week で weekly_result が none、null、tie のときは null。
                 diff_km:
                   type: number
+        weekly_result:
+          allOf:
+          - $ref: '#/components/schemas/HomeWeeklyResult'
+          description: last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で確定の前も null。
         weight_series:
           type: array
           description: 体重変化の2本折れ線グラフ用データ（期間開始時点からの差分）

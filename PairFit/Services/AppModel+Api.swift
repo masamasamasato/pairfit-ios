@@ -47,6 +47,11 @@ extension AppModel {
                 }
                 await persist()
             } catch {
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, generation: generation)
+                    profileSavePending -= 1
+                    return
+                }
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     profileSavePending -= 1
                     return
@@ -87,6 +92,11 @@ extension AppModel {
                 applyCourseSelection(id, displayed: displayed)
                 await persist()
             } catch {
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, generation: generation)
+                    courseSelectPending -= 1
+                    return
+                }
                 guard generation == resetGeneration, !accountDeleteServerDone else {
                     courseSelectPending -= 1
                     return
@@ -131,6 +141,10 @@ extension AppModel {
             Task { await refreshRest() }
             return true
         } catch {
+            if (error as? ApiFault) == .accountDeleted {
+                noteRemoteWriteFailure(error, generation: generation)
+                return false
+            }
             guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             noteRemoteWriteFailure(error, generation: generation)
             return false
@@ -140,6 +154,8 @@ extension AppModel {
     func unlinkPair() {
         if skipsApi { return }
         let generation = resetGeneration
+        pairFetchID += 1
+        dismissWeeklyResult()
         Task {
             do {
                 let pair = try await api.deletePair()
@@ -163,6 +179,10 @@ extension AppModel {
                 }
                 await persist()
             } catch {
+                if (error as? ApiFault) == .accountDeleted {
+                    noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
+                    return
+                }
                 guard generation == resetGeneration, !accountDeleteServerDone else { return }
                 noteRemoteWriteFailure(error, fallback: ApiConst.deleteFailed, generation: generation)
             }
@@ -234,6 +254,10 @@ extension AppModel {
             guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             return true
         } catch {
+            if (error as? ApiFault) == .accountDeleted {
+                noteRemoteWriteFailure(error, generation: generation)
+                return false
+            }
             guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             noteRemoteWriteFailure(error, generation: generation)
             return false

@@ -1,2 +1,3 @@
 // Debug。Local.xcconfig の PAIRFIT_MOCK_HOST を使う。
+PAIRFIT_PRODUCTION_URL =
 #include "Signing.xcconfig"
