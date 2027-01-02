@@ -108,6 +108,7 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(components?.weekday, inputData4.weekday)
         XCTAssertEqual(components?.hour, inputData4.hour)
         XCTAssertEqual(components?.minute, inputData4.minute)
+        XCTAssertEqual(components?.calendar?.identifier, .gregorian)
     }
 
     func testケース5_不正な曜日と時刻を既定に戻すことを確認する() {
@@ -425,6 +426,12 @@ final class NotificationSettingsTests: XCTestCase {
         let inputData20: Set<NotificationMode> = [.off, .daily, .weekly]
         XCTAssertEqual(inputData20.count, 3)
         XCTAssertTrue(inputData20.contains(.weekly))
+    }
+
+    func testケース21_通知の予約はグレゴリオ暦で組むことを確認する() {
+        let inputData21 = NotificationSchedule.dateComponents(for: .default)
+        XCTAssertEqual(inputData21?.calendar?.identifier, .gregorian)
+        XCTAssertEqual(inputData21?.timeZone?.identifier, NotificationConst.timeZoneIdentifier)
     }
 }
 
