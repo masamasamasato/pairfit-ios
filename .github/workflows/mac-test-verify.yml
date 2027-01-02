@@ -1,5 +1,4 @@
 name: 一時検証
-# #36 の macOS 実行が待ち時間切れで打ち切られたため、同じ head を再実行する
 
 on:
   push:
@@ -19,7 +18,7 @@ jobs:
       matrix:
         include:
           - name: pr-36
-            sha: 4a0a0ccf3f3acbc5d9d22258b60906e70b76c55c
+            sha: 709d478da87f89dd7a23ff4f23644c5f04cd98a8
     steps:
       - uses: actions/checkout@v4
         with:
