@@ -1,0 +1,93 @@
+name: 一時検証
+
+on:
+  push:
+    branches:
+      - cursor/mac-test-verify-525a
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: main
+            sha: bd990244f014b3f09a088542d031bf8105a03f11
+          - name: pr-28
+            sha: d5d66f75ab1763d72c78a7531dad9a6fd88e2f09
+          - name: pr-29
+            sha: 831aee9a54e79f6a925b71ce413d97cb6ea892b1
+          - name: pr-30
+            sha: fd8a497d37bcfb2bfcb77690dfb86adf01b8fd94
+          - name: pr-33
+            sha: 1fefc2302b10385289c8c7f9b129c39ac69b45b0
+          - name: pr-34
+            sha: aff9b5b0d3e9072f809f2924bfbc5262a78c091f
+          - name: pr-35
+            sha: 4b6de5604c5dd728db1e08507c7fbd8852ef3898
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+
+      - name: Xcode とシミュレータを確認する
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available
+
+      - name: 利用可能な iPhone シミュレータを選ぶ
+        id: simulator
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
+          data = json.loads(raw)
+          chosen = None
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for device in devices:
+                  if device.get("isAvailable") and str(device.get("name", "")).startswith("iPhone"):
+                      chosen = device
+                      break
+              if chosen:
+                  break
+          if not chosen:
+              raise SystemExit("利用可能な iPhone シミュレータがありません。")
+          print(f"選んだシミュレータ: {chosen['name']} {chosen['udid']}")
+          with open("/tmp/simulator_udid", "w", encoding="utf-8") as handle:
+              handle.write(chosen["udid"])
+          PY
+          echo "udid=$(cat /tmp/simulator_udid)" >> "$GITHUB_OUTPUT"
+
+      - name: ビルドする
+        run: |
+          xcodebuild \
+            -scheme PairFit \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: 全テストを実行する
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -scheme PairFit \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -sdk iphonesimulator \
+            -resultBundlePath "$RUNNER_TEMP/PairFitTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            test | tee "$RUNNER_TEMP/xcodebuild-test.log"
+          echo "---- テスト件数 ----"
+          grep -E "Executed [0-9]+ tests|TEST SUCCEEDED|TEST FAILED|Failing tests:" "$RUNNER_TEMP/xcodebuild-test.log" || true
