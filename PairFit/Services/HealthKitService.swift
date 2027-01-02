@@ -8,7 +8,7 @@ protocol HealthStore: AnyObject {
     var isAvailable: Bool { get }
     var isProtectedDataAvailable: Bool { get }
     func requestReadAuthorization() async -> Bool
-    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date?) async -> Double?
+    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date?) async throws -> Double?
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool)
     func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async
     func stopBackgroundDelivery() async
@@ -46,7 +46,7 @@ final class HealthKitService: HealthStore {
         }
     }
 
-    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date? = nil) async -> Double? {
+    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date? = nil) async throws -> Double? {
         guard isAvailable, isProtectedDataAvailable else { return nil }
         let calendar = HealthDistanceImport.recordCalendar()
         let formatter = DateFormatter()
@@ -60,13 +60,9 @@ final class HealthKitService: HealthStore {
         guard start < end else { return HealthDistanceConst.minimumKm }
         let distanceType = HKQuantityType(.distanceWalkingRunning)
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
-        do {
-            let meters = try await fetchSum(type: distanceType, predicate: predicate, unit: .meter())
-            guard meters > 0 else { return HealthDistanceConst.minimumKm }
-            return HealthDistanceImport.roundedKm(meters / HealthDistanceConst.metersPerKm)
-        } catch {
-            return nil
-        }
+        let meters = try await fetchSum(type: distanceType, predicate: predicate, unit: .meter())
+        guard meters > 0 else { return HealthDistanceConst.minimumKm }
+        return HealthDistanceImport.roundedKm(meters / HealthDistanceConst.metersPerKm)
     }
 
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool) {

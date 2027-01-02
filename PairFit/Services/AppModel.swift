@@ -161,11 +161,7 @@ final class AppModel: ObservableObject {
             remoteFollow: inviteDefaults.bool(forKey: AccountDeleteConst.remoteFollowDefaultsKey)
         )
         do {
-            snapshot = try await sync.loadSnapshot()
-            ApiId.restore(snapshot.remoteUUIDs)
-            snapshot.rememberDemoSeedIfNeeded()
-            snapshot.journey.finishLegacyHealthKitSplit(routes: snapshot.routes)
-            keepsStoredSnapshot = false
+            try await loadStoredSnapshotAndRestore()
         } catch {
             if shouldResumeDeletion {
                 keepsStoredSnapshot = true
@@ -182,9 +178,6 @@ final class AppModel: ObservableObject {
             isLoaded = true
             return
         }
-        restoreDemoPhotosIfNeeded()
-        restoreRemoteIDs()
-        loadPendingDeletionRestores()
         if !shouldResumeDeletion, !accountDeleteServerDone {
             await startHealthBackgroundDeliveryIfNeeded()
         }
@@ -218,6 +211,17 @@ final class AppModel: ObservableObject {
             guard generation == resetGeneration, !accountDeleteServerDone else { return }
             await persist()
         }
+    }
+
+    private func loadStoredSnapshotAndRestore() async throws {
+        snapshot = try await sync.loadSnapshot()
+        ApiId.restore(snapshot.remoteUUIDs)
+        snapshot.rememberDemoSeedIfNeeded()
+        snapshot.journey.finishLegacyHealthKitSplit(routes: snapshot.routes)
+        keepsStoredSnapshot = false
+        restoreDemoPhotosIfNeeded()
+        restoreRemoteIDs()
+        loadPendingDeletionRestores()
     }
 
     func restoreRemoteIDs() {
@@ -461,8 +465,10 @@ final class AppModel: ObservableObject {
 
     func prepareHealthBackgroundDeliveryForLaunch() async {
         if !isLoaded {
-            if let loaded = try? await sync.loadSnapshot() {
-                snapshot = loaded
+            do {
+                try await loadStoredSnapshotAndRestore()
+            } catch {
+                return
             }
         }
         await startHealthBackgroundDeliveryIfNeeded()
@@ -532,6 +538,7 @@ final class AppModel: ObservableObject {
         guard generation == resetGeneration, !accountDeleteServerDone else { return false }
         let health = await importedWeeklyDistance()
         guard generation == resetGeneration, !accountDeleteServerDone else { return false }
+        guard health.succeeded else { return false }
         lastHealthWeeklyKm = health.km
         lastHealthFallback = health.usedFallback
         snapshot.myWeeklyDistanceKm = health.km
@@ -571,20 +578,27 @@ final class AppModel: ObservableObject {
         UIApplication.shared.open(url)
     }
 
-    private func importedWeeklyDistance(upload: Bool = true) async -> (km: Double, usedFallback: Bool) {
+    private func importedWeeklyDistance(upload: Bool = true) async -> (km: Double, usedFallback: Bool, succeeded: Bool) {
         let generation = resetGeneration
         let dayKeys = HealthDistanceImport.recentDayKeys()
         var walkingByDay: [String: Double] = [:]
         let source = WalkingDistanceInput.Source.healthkit
         let authorized = inviteDefaults.bool(forKey: HealthDistanceConst.authorizedDefaultsKey)
+        var readFailed = false
         if authorized, healthKit.isAvailable {
             var healthByDay = HealthDistanceStore.load(defaults: inviteDefaults, key: HealthDistanceConst.dailyDefaultsKey)
             var readable = false
             let notBefore = inviteDefaults.object(forKey: HealthDistanceConst.importNotBeforeKey) as? Date
             for key in dayKeys {
-                let km = await healthKit.dailyWalkingDistanceKm(dayKey: key, notBefore: notBefore)
+                let km: Double?
+                do {
+                    km = try await healthKit.dailyWalkingDistanceKm(dayKey: key, notBefore: notBefore)
+                } catch {
+                    readFailed = true
+                    continue
+                }
                 guard generation == resetGeneration, !accountDeleteServerDone else {
-                    return (0, true)
+                    return (0, true, false)
                 }
                 if let km {
                     healthByDay[key] = km
@@ -605,15 +619,16 @@ final class AppModel: ObservableObject {
             routes: snapshot.routes,
             walkingByDay: walkingByDay
         )
+        var uploaded = true
         if upload, !skipsApi {
-            await enqueueWalkingUpload(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+            uploaded = await enqueueWalkingUpload(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
             guard generation == resetGeneration, !accountDeleteServerDone else {
-                return (weekly, walkingByDay.isEmpty)
+                return (weekly, walkingByDay.isEmpty, false)
             }
             await loadHomeSummary(period: homeBattlePeriod)
         }
         let usedFallback = walkingByDay.isEmpty
-        return (weekly, usedFallback)
+        return (weekly, usedFallback, !readFailed && uploaded)
     }
 
     private var walkingUploadTask: Task<Void, Never>?
@@ -623,29 +638,31 @@ final class AppModel: ObservableObject {
         dayKeys: [String],
         walkingByDay: [String: Double],
         source: WalkingDistanceInput.Source
-    ) async {
+    ) async -> Bool {
         walkingUploadSeq += 1
         let seq = walkingUploadSeq
         let previous = walkingUploadTask
+        var uploaded = false
         let task = Task { [weak self] in
             await previous?.value
             guard let self, seq == self.walkingUploadSeq else { return }
-            await self.uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
+            uploaded = await self.uploadWalkingDistances(dayKeys: dayKeys, walkingByDay: walkingByDay, source: source)
         }
         walkingUploadTask = task
         await task.value
+        return uploaded
     }
 
     private func uploadWalkingDistances(
         dayKeys: [String],
         walkingByDay: [String: Double],
         source: WalkingDistanceInput.Source
-    ) async {
+    ) async -> Bool {
         let generation = resetGeneration
         walkingUploadPending += 1
         defer { walkingUploadPending = max(0, walkingUploadPending - 1) }
         for key in dayKeys {
-            guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return }
+            guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return false }
             guard let km = walkingByDay[key] else { continue }
             guard !HealthDistanceImport.closedDays(defaults: inviteDefaults).contains(key) else { continue }
             do {
@@ -653,7 +670,7 @@ final class AppModel: ObservableObject {
                     recordedDate: key,
                     body: WalkingDistanceInput(distance_km: km, source: source)
                 )
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return false }
             } catch {
                 if (error as? ApiFault) == .weeklyResultClosed {
                     HealthDistanceImport.rememberClosedDay(key, defaults: inviteDefaults)
@@ -661,11 +678,13 @@ final class AppModel: ObservableObject {
                 }
                 if Self.stopsWalkingUpload(error) {
                     noteRemoteWriteFailure(error, generation: generation)
-                    return
+                    return false
                 }
-                guard generation == resetGeneration, !accountDeleteServerDone else { return }
+                guard generation == resetGeneration, !accountDeleteServerDone else { return false }
+                return false
             }
         }
+        return true
     }
 
     func completeOnboarding(_ input: OnboardingProfileInput) {

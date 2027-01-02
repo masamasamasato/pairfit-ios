@@ -6,6 +6,7 @@ private final class FakeHealthStore: HealthStore {
     var isAvailable = true
     var isProtectedDataAvailable = true
     var dailyKm: Double? = 2.4
+    var readFails = false
     var startCount = 0
     var stopCount = 0
     var readCount = 0
@@ -13,9 +14,12 @@ private final class FakeHealthStore: HealthStore {
 
     func requestReadAuthorization() async -> Bool { true }
 
-    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date?) async -> Double? {
+    func dailyWalkingDistanceKm(dayKey: String, notBefore: Date?) async throws -> Double? {
         readCount += 1
         guard isProtectedDataAvailable else { return nil }
+        if readFails {
+            throw HealthBackgroundTestError.readFailed
+        }
         return dailyKm
     }
 
@@ -36,6 +40,19 @@ private final class FakeHealthStore: HealthStore {
     func emitUpdate() async {
         await onUpdate?()
     }
+}
+
+private enum HealthBackgroundTestError: Error {
+    case readFailed
+}
+
+private final class HealthBackgroundFailingURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+    override func stopLoading() {}
 }
 
 final class HealthBackgroundTests: XCTestCase {
@@ -159,6 +176,64 @@ final class HealthBackgroundTests: XCTestCase {
         await inputData10.handleProtectedDataDidBecomeAvailable()
         XCTAssertGreaterThan(store.readCount, 0)
         XCTAssertFalse(inputData10.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
+    func testケース12_裏の起動でも散歩の対応づけを戻すことを確認する() async throws {
+        let store = FakeHealthStore()
+        let suite = "health-background-restore-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        var snapshot = CoupleSnapshot.demo
+        snapshot.hasCompletedOnboarding = true
+        let routeID = UUID()
+        snapshot.routes = [
+            WalkRoute(
+                id: routeID,
+                name: "朝の散歩",
+                startedAt: Date(),
+                endedAt: Date(),
+                points: [],
+                distanceKm: 1.2,
+                remoteID: "walk_restore"
+            )
+        ]
+        try await sync.saveSnapshot(snapshot)
+        let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let inputData12 = AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
+        inputData12.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData12.prepareHealthBackgroundDeliveryForLaunch()
+        XCTAssertEqual(inputData12.mapWalkID[routeID], "walk_restore")
+    }
+
+    @MainActor
+    func testケース13_ヘルスケアの読み取りに失敗したときあとで送る印を残すことを確認する() async throws {
+        let store = FakeHealthStore()
+        store.readFails = true
+        let inputData13 = try Self.makeModel(store: store)
+        inputData13.snapshot.hasCompletedOnboarding = true
+        inputData13.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        inputData13.inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
+        await inputData13.handleHealthBackgroundUpdate()
+        XCTAssertTrue(inputData13.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
+    func testケース14_通信エラーで送れなかったときあとで送る印を残すことを確認する() async throws {
+        let store = FakeHealthStore()
+        let inputData14 = try Self.makeModel(store: store)
+        inputData14.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HealthBackgroundFailingURLProtocol.self]
+        inputData14.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData14.snapshot.hasCompletedOnboarding = true
+        inputData14.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        inputData14.inviteDefaults.set(true, forKey: HealthDistanceConst.backgroundPendingKey)
+        await inputData14.handleHealthBackgroundUpdate()
+        XCTAssertTrue(inputData14.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
     }
 
     @MainActor
