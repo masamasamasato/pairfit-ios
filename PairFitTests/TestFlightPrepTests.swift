@@ -83,6 +83,12 @@ final class TestFlightPrepTests: XCTestCase {
         XCTAssertTrue(inputData9.contains("! [ \"$port\" -le \"$maximum_port\" ]"))
     }
 
+    func testケース10_再実行でもビルド番号が前回と重ならないことを確認する() throws {
+        let inputData10 = try String(contentsOf: Self.repoFile(".github/workflows/testflight.yml"), encoding: .utf8)
+        XCTAssertTrue(inputData10.contains("github.run_number"))
+        XCTAssertTrue(inputData10.contains("github.run_attempt"))
+    }
+
     private static func repoFile(_ relativePath: String) -> URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
