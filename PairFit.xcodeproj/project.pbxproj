@@ -10,6 +10,9 @@
 		W1A1525A00000000000006 /* WeeklyResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1A1525A00000000000005 /* WeeklyResultTests.swift */; };
 		W1A1525A00000000000004 /* WeeklyResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1A1525A00000000000003 /* WeeklyResult.swift */; };
 		W1A1525A00000000000002 /* WeeklyResultConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = W1A1525A00000000000001 /* WeeklyResultConst.swift */; };
+		H1A1525A00000000000006 /* HealthDistanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = H1A1525A00000000000005 /* HealthDistanceTests.swift */; };
+		H1A1525A00000000000004 /* HealthDistanceImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = H1A1525A00000000000003 /* HealthDistanceImport.swift */; };
+		H1A1525A00000000000002 /* HealthDistanceConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = H1A1525A00000000000001 /* HealthDistanceConst.swift */; };
 		N1A1525A0000000000000A /* NotificationSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000009 /* NotificationSettingsTests.swift */; };
 		N1A1525A00000000000008 /* NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000007 /* NotificationSettingsView.swift */; };
 		N1A1525A00000000000006 /* LocalNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = N1A1525A00000000000005 /* LocalNotificationService.swift */; };
@@ -33,6 +36,8 @@
 		C0DE525A0000000000000A /* terms.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A00000000000009 /* terms.md */; };
 		C0DE525A0000000000000C /* privacy.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A0000000000000B /* privacy.md */; };
 		C0DE525A0000000000000E /* licenses.md in Resources */ = {isa = PBXBuildFile; fileRef = C0DE525A0000000000000D /* licenses.md */; };
+		C0TF525A00000000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0TF525A00000000000001 /* PrivacyInfo.xcprivacy */; };
+		C0TF525A00000000000004 /* TestFlightPrepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0TF525A00000000000003 /* TestFlightPrepTests.swift */; };
 		B1EAD7A60000000000000002 /* LeadTagConst.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000001 /* LeadTagConst.swift */; };
 		B1EAD7A60000000000000004 /* LeadTagModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000003 /* LeadTagModel.swift */; };
 		B1EAD7A60000000000000006 /* AvatarFaceCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */; };
@@ -393,6 +398,9 @@
 		W1A1525A00000000000005 /* WeeklyResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyResultTests.swift; sourceTree = "<group>"; };
 		W1A1525A00000000000003 /* WeeklyResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyResult.swift; sourceTree = "<group>"; };
 		W1A1525A00000000000001 /* WeeklyResultConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyResultConst.swift; sourceTree = "<group>"; };
+		H1A1525A00000000000005 /* HealthDistanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthDistanceTests.swift; sourceTree = "<group>"; };
+		H1A1525A00000000000003 /* HealthDistanceImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthDistanceImport.swift; sourceTree = "<group>"; };
+		H1A1525A00000000000001 /* HealthDistanceConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthDistanceConst.swift; sourceTree = "<group>"; };
 		N1A1525A00000000000009 /* NotificationSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsTests.swift; sourceTree = "<group>"; };
 		N1A1525A00000000000007 /* NotificationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsView.swift; sourceTree = "<group>"; };
 		N1A1525A00000000000005 /* LocalNotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotificationService.swift; sourceTree = "<group>"; };
@@ -416,6 +424,8 @@
 		C0DE525A00000000000009 /* terms.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = terms.md; sourceTree = "<group>"; };
 		C0DE525A0000000000000B /* privacy.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = privacy.md; sourceTree = "<group>"; };
 		C0DE525A0000000000000D /* licenses.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = licenses.md; sourceTree = "<group>"; };
+		C0TF525A00000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C0TF525A00000000000003 /* TestFlightPrepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestFlightPrepTests.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000001 /* LeadTagConst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagConst.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000003 /* LeadTagModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTagModel.swift; sourceTree = "<group>"; };
 		B1EAD7A60000000000000005 /* AvatarFaceCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarFaceCrop.swift; sourceTree = "<group>"; };
@@ -863,6 +873,7 @@
 				A11CE525A000000000000015 /* AccountDeleteTests.swift */,
 				FCB43CBCEC47B33A07EE458A /* JourneyTests.swift */,
 				C0DE525A00000000000007 /* LegalDocumentTests.swift */,
+				C0TF525A00000000000003 /* TestFlightPrepTests.swift */,
 				CC5CC65E462BFE316645BE46 /* OnboardingTests.swift */,
 				C26B60780E7117573D92A4D2 /* PairFitAPIOperationTests.swift */,
 				C4A4B9B732419638CC69AE42 /* PairFitAPITests.swift */,
@@ -882,6 +893,7 @@
 				29049827CF7871BF180FBC2A /* WalkHistoryTests.swift */,
 				933DC5F8BC636B7E1F33C577 /* WalkSessionTests.swift */,
 				W1A1525A00000000000005 /* WeeklyResultTests.swift */,
+				H1A1525A00000000000005 /* HealthDistanceTests.swift */,
 				N1A1525A00000000000009 /* NotificationSettingsTests.swift */,
 			);
 			path = PairFitTests;
@@ -916,6 +928,8 @@
 				5A77911B760905082B6A096F /* ResidenceArea.swift */,
 				W1A1525A00000000000001 /* WeeklyResultConst.swift */,
 				W1A1525A00000000000003 /* WeeklyResult.swift */,
+				H1A1525A00000000000001 /* HealthDistanceConst.swift */,
+				H1A1525A00000000000003 /* HealthDistanceImport.swift */,
 				N1A1525A00000000000001 /* NotificationConst.swift */,
 				N1A1525A00000000000003 /* NotificationSettings.swift */,
 			);
@@ -1245,6 +1259,7 @@
 				814003F791A241229E427689 /* PairFitApp.swift */,
 				C0A1525A00000000000007 /* InfoPlist.strings */,
 				C0A1525A0000000000000A /* Localizable.strings */,
+				C0TF525A00000000000001 /* PrivacyInfo.xcprivacy */,
 				48A21F458594BF9144A77997 /* API */,
 				C9B65BB10AE3DB928832E3E7 /* Avatar */,
 				307FB34B4D919EEA3FEF2365 /* Models */,
@@ -1342,6 +1357,7 @@
 				A9072F1E166228B472ACB215 /* Sources */,
 				2C58F164A3B46E7E812FABE6 /* Resources */,
 				C4B0C21668746AF24E3C421F /* Frameworks */,
+				C0TF525A00000000000005 /* Release の本番 URL を確認する */,
 			);
 			buildRules = (
 			);
@@ -1650,6 +1666,7 @@
 				C0DE525A0000000000000A /* terms.md in Resources */,
 				C0DE525A0000000000000C /* privacy.md in Resources */,
 				C0DE525A0000000000000E /* licenses.md in Resources */,
+				C0TF525A00000000000002 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1662,6 +1679,8 @@
 			files = (
 				W1A1525A00000000000004 /* WeeklyResult.swift in Sources */,
 				W1A1525A00000000000002 /* WeeklyResultConst.swift in Sources */,
+				H1A1525A00000000000004 /* HealthDistanceImport.swift in Sources */,
+				H1A1525A00000000000002 /* HealthDistanceConst.swift in Sources */,
 				N1A1525A00000000000008 /* NotificationSettingsView.swift in Sources */,
 				N1A1525A00000000000006 /* LocalNotificationService.swift in Sources */,
 				N1A1525A00000000000004 /* NotificationSettings.swift in Sources */,
@@ -1751,6 +1770,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				W1A1525A00000000000006 /* WeeklyResultTests.swift in Sources */,
+				H1A1525A00000000000006 /* HealthDistanceTests.swift in Sources */,
 				N1A1525A0000000000000A /* NotificationSettingsTests.swift in Sources */,
 				E1872FF232E04B3850096230 /* AvatarStillTests.swift in Sources */,
 				B61EBCDB7CAFC78EFFC1C44D /* BMICalculatorTests.swift in Sources */,
@@ -1783,10 +1803,33 @@
 				C0A1525A00000000000004 /* JapaneseLocalizationTests.swift in Sources */,
 				C0AD525A00000000000006 /* LoadingIndicatorTests.swift in Sources */,
 				C0DE525A00000000000008 /* LegalDocumentTests.swift in Sources */,
+				C0TF525A00000000000004 /* TestFlightPrepTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C0TF525A00000000000005 /* Release の本番 URL を確認する */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Release の本番 URL を確認する";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "bash scripts/check_release_api_url.sh\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXTargetDependency section */
 		87B0063D1644CF4726D912A2 /* PBXTargetDependency */ = {

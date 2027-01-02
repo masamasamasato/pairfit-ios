@@ -5,8 +5,32 @@ enum ApiConst {
     static let localMockPort = 4010
     static let localMockDefaultHost = "localhost"
     static let localMockHostPlistKey = "PairFitMockHost"
+    static let productionURLPlistKey = "PairFitProductionURL"
+    static let urlPathSeparator = "/"
     static let apiGatewayMockURL = ""
-    static let productionURL = ""
+    static var productionURL: String {
+        resolvedProductionURL(
+            plistURL: Bundle.main.object(forInfoDictionaryKey: productionURLPlistKey) as? String
+        )
+    }
+
+    /// 空、空白、未展開のビルド変数は空文字にする。実 URL はビルド設定から入れる。
+    static func resolvedProductionURL(plistURL: String?) -> String {
+        let trimmed = (plistURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.hasPrefix("$(") {
+            return ""
+        }
+        return trimmedWithoutTrailingSeparator(trimmed)
+    }
+
+    /// ベース URL の末尾の区切りを除き、パス結合で二重スラッシュにしない。
+    static func trimmedWithoutTrailingSeparator(_ url: String) -> String {
+        var value = url
+        while value.hasSuffix(urlPathSeparator) {
+            value.removeLast()
+        }
+        return value
+    }
 
     /// 未設定時のローカルモック URL。
     static var localMockURL: String {
@@ -50,6 +74,7 @@ enum ApiConst {
     static let deletionRequestKeyHeader = "Deletion-Request-Key"
     static let appleAuthorizationCodeHeader = "Apple-Authorization-Code"
     static let deletionInProgressCode = "ACCOUNT_DELETION_IN_PROGRESS"
+    static let weeklyResultClosedCode = "WEEKLY_RESULT_CLOSED"
     static let accountDeletedCode = "ACCOUNT_DELETED"
     static let appleAuthorizationCodeRequired = "APPLE_AUTHORIZATION_CODE_REQUIRED"
     static let appleAuthorizationCodeInvalid = "APPLE_AUTHORIZATION_CODE_INVALID"
@@ -58,6 +83,7 @@ enum ApiConst {
     static let pairInvitePath = "/v1/pair/invite"
     static let pairJoinPath = "/v1/pair/join"
     static let homeSummaryPath = "/v1/home/summary"
+    static let walkingDistancesPath = "/v1/walking-distances"
     static let weightsPath = "/v1/weights"
     static let walksPath = "/v1/walks"
     static let spotsPath = "/v1/spots"

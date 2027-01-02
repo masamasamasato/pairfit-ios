@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private enum DataManagementEditor: Identifiable {
     case displayName
@@ -74,6 +75,29 @@ struct DataManagementView: View {
                             selected: model.snapshot.profile.imageColor
                         ) { color in
                             model.updateImageColor(color)
+                        }
+                    }
+
+                    section(title: HealthDistanceConst.sectionTitle) {
+                        ProfileSettingsRow(
+                            title: HealthDistanceConst.healthRowTitle,
+                            valueText: model.healthDistanceStatusTitle,
+                            icon: "heart",
+                            tint: DS.ColorToken.sage,
+                            id: "row_data_health"
+                        ) {
+                            Task { await model.connectHealthDistance() }
+                        }
+                        Text(HealthDistanceConst.permissionHint)
+                            .font(DS.FontToken.caption)
+                            .foregroundStyle(DS.ColorToken.textSecondary)
+                            .padding(.horizontal, DS.Space.xxs)
+                            .accessibilityIdentifier("text_data_health_hint")
+                        if model.healthDistanceShowsSettings {
+                            Button(HealthDistanceConst.openSettingsTitle) {
+                                model.openHealthSettings()
+                            }
+                            .accessibilityIdentifier("button_data_health_settings")
                         }
                     }
 
