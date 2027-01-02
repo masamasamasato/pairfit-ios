@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: pr-30
-            sha: 73cd1703f8e31bd5a3b7e84595ff5a3f740d05ad
+          - name: pr-35
+            sha: 18760d56e65a88fb4256219797d8f457964722c6
     steps:
       - uses: actions/checkout@v4
         with:
