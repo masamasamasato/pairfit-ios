@@ -13,21 +13,27 @@ final class PairFitAPITests: XCTestCase {
         XCTAssertEqual(inputData2.baseURL, "")
     }
 
-    func testケース3_本番を選んだとき接続先URLが空であることを確認する() {
+    func testケース3_本番を選んだとき接続先が設定した本番URLであることを確認する() {
         let inputData3 = ApiEnv.production
-        XCTAssertEqual(inputData3.baseURL, "")
+        XCTAssertEqual(inputData3.baseURL, ApiConst.productionURL)
     }
 
     func testケース4_起動引数で接続先を指定したときその接続先になることを確認する() {
         let inputData4 = ["PairFit", ApiConst.envArg, ApiEnv.production.rawValue]
         XCTAssertEqual(ApiEnv.envFromArguments(inputData4), .production)
-        XCTAssertEqual(ApiEnv.current(arguments: inputData4, defaults: UserDefaults(suiteName: "pairfit.api.test.case4")!).baseURL, "")
+        XCTAssertEqual(
+            ApiEnv.current(arguments: inputData4, defaults: UserDefaults(suiteName: "pairfit.api.test.case4")!).baseURL,
+            ApiConst.productionURL
+        )
     }
 
     func testケース5_保存した接続先があるとき起動引数がなければその接続先になることを確認する() {
         let inputData5 = UserDefaults(suiteName: "pairfit.api.test.case5")!
         inputData5.set(ApiEnv.apiGatewayMock.rawValue, forKey: ApiConst.envDefaultsKey)
-        XCTAssertEqual(ApiEnv.current(arguments: ["PairFit"], defaults: inputData5), .apiGatewayMock)
+        XCTAssertEqual(
+            ApiEnv.current(arguments: ["PairFit"], defaults: inputData5, isDebugBuild: true),
+            .apiGatewayMock
+        )
     }
 
     func testケース6_ホーム集計のexampleJSONをデコードしたとき自分の体重変化と距離が取れることを確認する() throws {
@@ -107,8 +113,32 @@ final class PairFitAPITests: XCTestCase {
         )
     }
 
+    func testケース137_Releaseでは起動引数でモックへ切り替えられないことを確認する() {
+        let inputData137 = UserDefaults(suiteName: "pairfit.api.test.case137")!
+        inputData137.removePersistentDomain(forName: "pairfit.api.test.case137")
+        XCTAssertEqual(
+            ApiEnv.current(
+                arguments: ["PairFit", ApiConst.envArg, ApiEnv.localMock.rawValue],
+                defaults: inputData137,
+                isDebugBuild: false
+            ),
+            .production
+        )
+    }
+
+    func testケース138_Releaseでは保存値でモックへ切り替えられないことを確認する() {
+        let inputData138 = UserDefaults(suiteName: "pairfit.api.test.case138")!
+        inputData138.removePersistentDomain(forName: "pairfit.api.test.case138")
+        inputData138.set(ApiEnv.localMock.rawValue, forKey: ApiConst.envDefaultsKey)
+        XCTAssertEqual(
+            ApiEnv.current(arguments: ["PairFit"], defaults: inputData138, isDebugBuild: false),
+            .production
+        )
+    }
+
     func testケース10_接続先URLが空のときホーム集計URLを作れないことを確認する() {
-        let inputData10 = PairFitClient(env: .production)
+        let inputData10 = PairFitClient(env: .apiGatewayMock)
+        XCTAssertEqual(ApiEnv.apiGatewayMock.baseURL, "")
         XCTAssertThrowsError(try inputData10.homeSummaryURL(period: .month)) { error in
             XCTAssertEqual(error as? ApiFault, .emptyURL)
         }

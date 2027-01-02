@@ -51,6 +51,10 @@ final class HealthKitService {
     }
 
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool) {
+        // 単体テストでは許可シートを出せず、リセット成功後の読み取りが終わらない。
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return (Self.fallbackWeeklyKm, true)
+        }
         guard isAvailable else {
             return (Self.fallbackWeeklyKm, true)
         }

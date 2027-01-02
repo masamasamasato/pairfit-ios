@@ -1,6 +1,6 @@
 import Foundation
 
-enum NotificationMode: String, Codable, Equatable {
+enum NotificationMode: String, Codable, Hashable {
     case off
     case daily
     case weekly
@@ -82,11 +82,21 @@ enum NotificationSchedule {
         let value = settings.normalized()
         guard value.mode != .off else { return nil }
         var components = DateComponents()
+        components.timeZone = NotificationConst.timeZone
         components.hour = value.hour
         components.minute = value.minute
         if value.mode == .weekly {
             components.weekday = value.weekday
         }
         return components
+    }
+
+    static func body(for settings: NotificationSettings) -> String {
+        switch settings.normalized().mode {
+        case .daily:
+            return NotificationConst.dailyBody
+        case .weekly, .off:
+            return NotificationConst.weeklyBody
+        }
     }
 }

@@ -41,9 +41,9 @@ open PairFit.xcodeproj
 | --- | --- |
 | ローカルモック | `http://localhost:4010`。実機は `Config/Local.xcconfig` の `PAIRFIT_MOCK_HOST` を使う |
 | API Gateway モック | 未デプロイのため空 |
-| 本番 | 未デプロイのため空 |
+| 本番 | 未デプロイのため空。`PAIRFIT_PRODUCTION_URL` で入れる |
 
-Debug ビルドの既定はローカルモック、Release ビルドの既定は本番です。起動引数 `-PairFitAPIEnv localMock` / `apiGatewayMock` / `production` でも切り替えられます。認証は当面ダミートークン `mock-token` を `Authorization` ヘッダーに付けます。
+Debug ビルドの既定はローカルモック、Release ビルドの既定は本番です。起動引数と保存値での切り替えは Debug だけです。Release で本番 URL が空ならビルドが失敗します。認証は当面ダミートークン `mock-token` を `Authorization` ヘッダーに付けます。
 
 ホーム（S-01）は `getHomeSummary` を呼びます。起動・プロフィール・記録・散歩・スポット・旅チャレンジも、対応する API を呼びます。取得に失敗したときは、これまでのデモ表示に戻します。保存や削除に失敗したときは「保存できませんでした」「削除できませんでした」と出します。ホームとパートナー向けの応答は生体重・BMI を含みません。写真は署名付き URL の取得まで行い、モックでは実アップロードしません。
 
@@ -103,7 +103,7 @@ python3 scripts/check_models.py
 
 ## TestFlight 配信の下準備
 
-GitHub Actions の `TestFlight` は手動実行だけです。Apple Developer 登録前は、必要な secrets が無いのでスキップして成功します。secrets があっても、今は署名なしでアーカイブするだけです。署名と TestFlight へのアップロードは、Apple Developer 登録後に有効にします。
+GitHub Actions の `TestFlight` は手動実行だけです。secrets を登録しても、今はまだ配信されません。
 
 <details>
 <summary>必要な secrets と設定手順</summary>
@@ -117,15 +117,22 @@ GitHub Actions の `TestFlight` は手動実行だけです。Apple Developer �
 | `APP_STORE_CONNECT_API_KEY` | App Store Connect API キーの本文 |
 | `APPLE_TEAM_ID` | Apple Developer の Team ID |
 | `PAIRFIT_BUNDLE_ID` | アプリの Bundle ID |
+| `PAIRFIT_PRODUCTION_URL` | 本番 API の URL。Variables に置く。値は未確定 |
 
 設定手順:
 
 1. Apple Developer に登録する。
-2. App Store Connect で API キーを作る。
-3. 上の名前で GitHub の secrets に登録する。
-4. Actions から `TestFlight` を手動実行する。
+2. App ID を登録し、HealthKit と Sign in with Apple を有効にする。
+3. App Store Connect でアプリを登録する。
+4. API キーは App Manager 以上の権限で作る。
+5. 配布用の証明書とプロファイルを用意する。
+6. テスターを追加する。
+7. 上の名前で GitHub の secrets と variable に登録する。
+8. Actions から `TestFlight` を手動実行する。
 
-secrets が1つでも無いときは、ワークフローは配信せず成功で終わります。
+secrets が1つでも無いときは、ワークフローは配信せず成功で終わります。secrets を登録しても、今は署名なしでアーカイブするだけで、TestFlight へは上げません。ビルド番号は `github.run_number` です。Sign in with Apple の entitlement は入れてあります。署名付きビルドの前に、App ID で Sign in with Apple を有効にしてください。
+
+`Local.xcconfig` に本番 URL を書くときは、xcconfig の `//` がコメントになるので `https:/$()/` のあとにホストを書きます。GitHub Actions の variable は、この書き方ではなく通常の URL を置きます。
 
 </details>
 
