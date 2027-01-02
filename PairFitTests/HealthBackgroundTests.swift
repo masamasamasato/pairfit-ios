@@ -154,6 +154,7 @@ final class HealthBackgroundTests: XCTestCase {
         snapshot.hasCompletedOnboarding = true
         try await sync.saveSnapshot(snapshot)
         let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        AccountDeleteCredentialStore.clear()
         let inputData8 = AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
         inputData8.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
         await inputData8.prepareHealthBackgroundDeliveryForLaunch()
@@ -208,6 +209,7 @@ final class HealthBackgroundTests: XCTestCase {
         ]
         try await sync.saveSnapshot(snapshot)
         let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        AccountDeleteCredentialStore.clear()
         let inputData12 = AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
         inputData12.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
         await inputData12.prepareHealthBackgroundDeliveryForLaunch()
@@ -340,6 +342,7 @@ final class HealthBackgroundTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
         let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        AccountDeleteCredentialStore.clear()
         return AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
     }
 

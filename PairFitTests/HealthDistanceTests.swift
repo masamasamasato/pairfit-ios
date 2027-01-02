@@ -215,7 +215,7 @@ final class HealthDistanceTests: XCTestCase {
     func testケース24_週の始まりは日本時間の月曜であることを確認する() {
         let calendar = HealthDistanceImport.recordCalendar()
         let sunday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 12))!
-        let monday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 0))!
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 0))!
         let inputData24 = HealthKitService.currentWeekStart(now: sunday)
         XCTAssertEqual(inputData24, monday)
         XCTAssertEqual(calendar.firstWeekday, HealthDistanceConst.mondayWeekday)
