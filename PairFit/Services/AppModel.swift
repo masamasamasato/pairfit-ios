@@ -93,13 +93,13 @@ final class AppModel: ObservableObject {
         photoStore: SpotPhotoStore = .shared,
         api: PairFitClient = PairFitClient(),
         inviteDefaults: UserDefaults = .standard,
-        healthKit: HealthStore = HealthKitService()
+        healthKit: HealthStore? = nil
     ) {
         self.sync = sync
         self.photoStore = photoStore
         self.api = api
         self.inviteDefaults = inviteDefaults
-        self.healthKit = healthKit
+        self.healthKit = healthKit ?? HealthKitService()
         loadPendingDeletionRestores()
         loadWeightDayGeneration()
         tracker.objectWillChange
