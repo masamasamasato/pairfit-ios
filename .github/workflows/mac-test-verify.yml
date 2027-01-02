@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - name: pr-36
-            sha: a9bc619fd067c939965bf184e668cf86aa6b1eeb
+            sha: 3282d060d3245503f0a0bb43924c68218b1dffb9
     steps:
       - uses: actions/checkout@v4
         with:
