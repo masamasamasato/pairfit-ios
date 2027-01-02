@@ -338,6 +338,32 @@ final class HealthBackgroundTests: XCTestCase {
     }
 
     @MainActor
+    func testケース20_400になった日は同じ同期で残りを送り次の同期で送り直すことを確認する() async throws {
+        WalkingRetryURLProtocol.reset()
+        let dayKeys = HealthDistanceImport.recentDayKeys()
+        let badDay = try XCTUnwrap(dayKeys.first)
+        WalkingRetryURLProtocol.badDay = badDay
+        let store = FakeHealthStore()
+        let inputData20 = try Self.makeModel(store: store)
+        inputData20.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [WalkingRetryURLProtocol.self]
+        inputData20.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData20.snapshot.hasCompletedOnboarding = true
+        inputData20.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData20.refreshHealthDistance()
+        let firstPuts = WalkingRetryURLProtocol.walkingDays
+        XCTAssertTrue(firstPuts.contains(badDay))
+        for key in dayKeys.dropFirst() {
+            XCTAssertTrue(firstPuts.contains(key), key)
+        }
+        WalkingRetryURLProtocol.badDay = nil
+        WalkingRetryURLProtocol.clearWalkingDays()
+        await inputData20.refreshHealthDistance()
+        XCTAssertTrue(WalkingRetryURLProtocol.walkingDays.contains(badDay))
+    }
+
+    @MainActor
     private static func makeModel(store: FakeHealthStore) throws -> AppModel {
         let suite = "health-background-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -356,4 +382,62 @@ final class HealthBackgroundTests: XCTestCase {
             .deletingLastPathComponent()
             .appendingPathComponent("PairFit/PairFitApp.swift")
     }
+}
+
+private final class WalkingRetryURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var storedWalkingDays: [String] = []
+    static var badDay: String?
+
+    static var walkingDays: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedWalkingDays
+    }
+
+    static func reset() {
+        lock.lock()
+        storedWalkingDays = []
+        badDay = nil
+        lock.unlock()
+    }
+
+    static func clearWalkingDays() {
+        lock.lock()
+        storedWalkingDays = []
+        lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        let isWalking = path.contains(ApiConst.walkingDistancesPath + "/")
+        let day = request.url?.lastPathComponent ?? ""
+        Self.lock.lock()
+        if isWalking {
+            Self.storedWalkingDays.append(day)
+        }
+        let reject = isWalking && day == Self.badDay
+        Self.lock.unlock()
+        let status = reject ? ApiConst.badRequestStatus : (isWalking ? ApiConst.okStatus : 500)
+        let body: String
+        if isWalking, !reject {
+            body = #"{"recorded_date":"\#(day)","distance_km":2.4,"source":"healthkit","updated_at":"2027-01-02T00:00:00Z"}"#
+        } else {
+            body = #"{"code":"UNHANDLED","message":"未処理"}"#
+        }
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "http://localhost")!,
+            statusCode: status,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

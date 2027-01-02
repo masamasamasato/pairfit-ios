@@ -567,6 +567,13 @@ final class AppModel: ObservableObject {
             guard applyID == self.notificationApplySeq else { return .cancelled }
             if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
             let result = await LocalNotificationService.apply(settings, requestPermission: requestPermission)
+            if result == .permissionDenied {
+                guard applyID == self.notificationApplySeq else { return .cancelled }
+                if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
+                self.notificationSettings = settings
+                NotificationSettingsStore.save(settings, defaults: self.inviteDefaults)
+                return .permissionDenied
+            }
             guard result == .applied else { return result }
             if self.accountDeleteServerDone, settings.mode != .off { return .cancelled }
             self.notificationSettings = settings
@@ -827,7 +834,6 @@ final class AppModel: ObservableObject {
             guard generation == resetGeneration, !accountDeleteServerDone, !isResetting else { return false }
             guard let km = walkingByDay[key] else { continue }
             guard !HealthDistanceImport.closedDays(defaults: inviteDefaults).contains(key) else { continue }
-            guard !HealthDistanceImport.badRequestDays(defaults: inviteDefaults).contains(key) else { continue }
             do {
                 _ = try await api.saveWalkingDistance(
                     recordedDate: key,
@@ -840,7 +846,6 @@ final class AppModel: ObservableObject {
                     continue
                 }
                 if (error as? ApiFault) == .badStatus(ApiConst.badRequestStatus) {
-                    HealthDistanceImport.rememberBadRequestDay(key, defaults: inviteDefaults)
                     continue
                 }
                 if Self.stopsWalkingUpload(error) {

@@ -26,7 +26,6 @@ enum HealthDistanceConst {
     static let sourceHealthKit = "healthkit"
     static let backgroundPendingKey = "pairfit.health.backgroundUploadPending"
     static let closedDayDefaultsKey = "pairfit.health.closedWalkingDays"
-    static let badRequestDayDefaultsKey = "pairfit.health.badRequestWalkingDays"
     static let timeZoneIdentifier = "Asia/Tokyo"
     static let timeZone = TimeZone(identifier: timeZoneIdentifier) ?? TimeZone(secondsFromGMT: 9 * 3600)!
     static let mondayWeekday = 2

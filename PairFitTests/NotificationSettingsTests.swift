@@ -426,6 +426,32 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(inputData20.count, 3)
         XCTAssertTrue(inputData20.contains(.weekly))
     }
+
+    @MainActor
+    func testケース21_許可を断られた入力を保存し設定で許可して戻ったとき予約することを確認する() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("notification-denied-return-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
+        let store = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        let suite = "notification-denied-return-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        NotificationSettingsStore.save(.off, defaults: defaults)
+        let inputData21 = AppModel(sync: sync, photoStore: store, inviteDefaults: defaults)
+        inputData21.notificationSettings = .off
+        center.status = .notDetermined
+        center.requestGranted = false
+        let denied = await inputData21.saveNotificationSettings(.default)
+        XCTAssertEqual(denied, .permissionDenied)
+        XCTAssertEqual(inputData21.notificationSettings, NotificationSettings.default)
+        XCTAssertEqual(NotificationSettingsStore.load(defaults: defaults), NotificationSettings.default)
+        XCTAssertTrue(center.added.isEmpty)
+        center.status = .authorized
+        await inputData21.rescheduleNotificationsAfterBecomingActive()
+        XCTAssertEqual(center.added.count, 1)
+        XCTAssertEqual(center.added.first?.content.body, NotificationConst.weeklyBody)
+    }
 }
 
 private enum NotificationTestError: Error {

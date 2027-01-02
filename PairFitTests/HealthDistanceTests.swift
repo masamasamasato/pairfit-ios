@@ -225,12 +225,25 @@ final class HealthDistanceTests: XCTestCase {
         XCTAssertEqual(HealthDistanceConst.connectedTitle, "確認済み")
     }
 
-    func testケース26_400になった日付は再送しないことを確認する() {
-        let suite = "pairfit.health.test.case26"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let inputData26 = "2027-01-04"
-        HealthDistanceImport.rememberBadRequestDay(inputData26, defaults: defaults)
-        XCTAssertTrue(HealthDistanceImport.badRequestDays(defaults: defaults).contains(inputData26))
+    func testケース27_旅チャレンジの週判定は日本時間の月曜始まりであることを確認する() {
+        let calendar = HealthDistanceImport.recordCalendar()
+        let sunday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 12))!
+        let monday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 12))!
+        var inputData27 = JourneyState.empty
+        inputData27.applyHealthKitWalkingDistance(
+            weeklyKm: 3,
+            usedFallback: false,
+            weekStart: sunday,
+            walkKmThisWeek: 0
+        )
+        XCTAssertEqual(inputData27.healthKitCreditedKm, 3, accuracy: 0.001)
+        inputData27.applyHealthKitWalkingDistance(
+            weeklyKm: 2,
+            usedFallback: false,
+            weekStart: monday,
+            walkKmThisWeek: 0
+        )
+        XCTAssertEqual(inputData27.healthKitCreditedKm, 2, accuracy: 0.001)
+        XCTAssertEqual(inputData27.localHealthKitKm["kanto"], 5)
     }
 }
