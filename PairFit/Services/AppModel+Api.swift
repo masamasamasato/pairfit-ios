@@ -154,6 +154,8 @@ extension AppModel {
     func unlinkPair() {
         if skipsApi { return }
         let generation = resetGeneration
+        pairFetchID += 1
+        dismissWeeklyResult()
         Task {
             do {
                 let pair = try await api.deletePair()

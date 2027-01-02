@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LaunchRootView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var splashFinished = false
     @State private var logoVisible = false
     @State private var showRegister = false
@@ -108,10 +109,48 @@ struct LaunchRootView: View {
                 RootTabView()
                     .accessibilityHidden(showsPairStatusRetry)
                     .task {
+                        await model.refreshPairStatus()
+                        await model.prepareWeeklyResult()
                         await model.refreshHealthDistance()
+                    }
+                    .onChange(of: model.pairStatus) { _, _ in
+                        Task { await model.prepareWeeklyResult() }
+                    }
+                    .onChange(of: model.pairStatusReady) { _, ready in
+                        guard ready else { return }
+                        Task { await model.prepareWeeklyResult() }
+                    }
+                    .onChange(of: scenePhase) { _, phase in
+                        model.setWeeklyResultSceneActive(phase == .active)
+                        guard phase == .active else { return }
+                        Task {
+                            await model.refreshPairStatus()
+                            await model.prepareWeeklyResult()
+                        }
+                    }
+                    .onAppear {
+                        model.setWeeklyResultSceneActive(scenePhase == .active)
+                    }
+                    .alert(model.weeklyResultTitle ?? "", isPresented: weeklyResultPresented) {
+                        Button(WeeklyResultConst.closeTitle) {
+                            model.dismissWeeklyResult()
+                        }
+                    } message: {
+                        Text(model.weeklyResultDetail ?? "")
                     }
             }
         }
+    }
+
+    private var weeklyResultPresented: Binding<Bool> {
+        Binding(
+            get: { model.weeklyResultTitle != nil },
+            set: { presented in
+                if !presented {
+                    model.dismissWeeklyResult()
+                }
+            }
+        )
     }
 
     private var showsPairStatusRetry: Bool {

@@ -1,5 +1,5 @@
 // このファイルは scripts/generate_swift_models.py が openapi.yaml から自動生成します。直接編集しないでください。
-// スキーマ数: 35
+// スキーマ数: 36
 
 import Foundation
 
@@ -265,6 +265,14 @@ public enum Leader: String, Codable, Sendable, CaseIterable {
     case tie = "tie"
 }
 
+/// 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。last_week で確定の前も null とし、未確定を表す。
+public enum HomeWeeklyResult: String, Codable, Sendable, CaseIterable {
+    case me = "me"
+    case partner = "partner"
+    case tie = "tie"
+    case none = "none"
+}
+
 /// S-01 ホーム画面の集計。生体重・BMI は含めない。
 public struct HomeSummary: Codable, Sendable, Equatable {
     public var period: Period
@@ -274,6 +282,8 @@ public struct HomeSummary: Codable, Sendable, Equatable {
     /// 未連携なら null
     public var partner: HomeMember?
     public var lead: Lead
+    /// last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で確定の前も null。
+    public var weekly_result: HomeWeeklyResult?
     /// 体重変化の2本折れ線グラフ用データ（期間開始時点からの差分）
     public var weight_series: [WeightSeriesItem]
     /// 距離の2本折れ線グラフ用データ（期間開始からの累計距離）
@@ -281,13 +291,14 @@ public struct HomeSummary: Codable, Sendable, Equatable {
     /// ホームのミニマップに表示中の旅チャレンジ概要
     public var travel_challenge: TravelChallenge?
 
-    public init(period: Period, period_start_date: String? = nil, period_end_date: String? = nil, me: HomeMember, partner: HomeMember? = nil, lead: Lead, weight_series: [WeightSeriesItem], distance_series: [DistanceSeriesItem], travel_challenge: TravelChallenge? = nil) {
+    public init(period: Period, period_start_date: String? = nil, period_end_date: String? = nil, me: HomeMember, partner: HomeMember? = nil, lead: Lead, weekly_result: HomeWeeklyResult? = nil, weight_series: [WeightSeriesItem], distance_series: [DistanceSeriesItem], travel_challenge: TravelChallenge? = nil) {
         self.period = period
         self.period_start_date = period_start_date
         self.period_end_date = period_end_date
         self.me = me
         self.partner = partner
         self.lead = lead
+        self.weekly_result = weekly_result
         self.weight_series = weight_series
         self.distance_series = distance_series
         self.travel_challenge = travel_challenge
@@ -297,6 +308,7 @@ public struct HomeSummary: Codable, Sendable, Equatable {
         case week = "week"
         case month = "month"
         case start = "start"
+        case lastWeek = "last_week"
     }
 
     public struct Lead: Codable, Sendable, Equatable {
@@ -323,12 +335,20 @@ public struct HomeSummary: Codable, Sendable, Equatable {
 
         /// 距離のリード差（より歩いた方がリード）
         public struct Distance: Codable, Sendable, Equatable {
+            /// 距離のリード。last_week で weekly_result が none、null、tie のときは null。
             public var leader: Leader?
             public var diff_km: Double?
 
             public init(leader: Leader? = nil, diff_km: Double? = nil) {
                 self.leader = leader
                 self.diff_km = diff_km
+            }
+
+            /// 距離のリード。last_week で weekly_result が none、null、tie のときは null。
+            public enum Leader: String, Codable, Sendable, CaseIterable {
+                case me = "me"
+                case partner = "partner"
+                case tie = "tie"
             }
         }
     }

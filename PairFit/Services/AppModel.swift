@@ -27,6 +27,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var accountDeleteServerDone = false
     private let inviteDefaults: UserDefaults
     @Published var selectedTab: RootTab = .home
+    @Published var weeklyResultTitle: String?
+    @Published var weeklyResultDetail: String?
+    var weeklyResultSceneActive = true
+    private var pendingWeeklyResultWeek: String?
     @Published var notificationSettings = NotificationSettings.default
     private var notificationApplySeq = 0
     private var notificationApplyTask: Task<NotificationApplyResult, Never>?
@@ -271,9 +275,14 @@ final class AppModel: ObservableObject {
             startedCheckID: inviteCheckID,
             currentCheckID: invitePairCheckID
         ) else { return }
+        let wasPaired = isPaired
         pairStatus = status
         pairStatusReady = true
         pairStatusFetchFailed = false
+        if wasPaired, !isPaired {
+            pairFetchID += 1
+            dismissWeeklyResult()
+        }
         guard InvitePairStatusPresentation.confirmsInvite(
             startedCheckID: inviteCheckID,
             currentCheckID: invitePairCheckID,
@@ -406,6 +415,96 @@ final class AppModel: ObservableObject {
     func beginHomeLoad() -> Int {
         homeLoadID += 1
         return homeLoadID
+    }
+
+    func prepareWeeklyResult(now: Date = Date()) async {
+        let startedWall = Date()
+        let currentWeek = WeeklyResult.weekKey(now: now)
+        let shown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
+        let hasPartner = weeklyResultHasPartner()
+        let pairID = pairFetchID
+        let generation = resetGeneration
+        guard hasPartner else { return }
+        guard shown != currentWeek else { return }
+        guard let distances = await lastWeekDistances(now: now, pairID: pairID, generation: generation) else { return }
+        guard acceptsRemoteFetch(generation) else { return }
+        guard acceptsPairFetch(pairID) else { return }
+        let finishedNow = now.addingTimeInterval(Date().timeIntervalSince(startedWall))
+        guard WeeklyResult.isSameWeek(started: now, finished: finishedNow) else { return }
+        let latestHasPartner = weeklyResultHasPartner()
+        guard latestHasPartner else {
+            dismissWeeklyResult()
+            return
+        }
+        let latestShown = inviteDefaults.string(forKey: WeeklyResultConst.shownWeekDefaultsKey)
+        guard latestShown != currentWeek else { return }
+        guard let kind = WeeklyResult.kind(from: distances.weeklyResult) else { return }
+        inviteDefaults.set(distances.mine, forKey: WeeklyResultConst.previousMineDefaultsKey)
+        inviteDefaults.set(distances.partner, forKey: WeeklyResultConst.previousPartnerDefaultsKey)
+        inviteDefaults.set(currentWeek, forKey: WeeklyResultConst.storedWeekDefaultsKey)
+        guard WeeklyResult.shouldShow(
+            hasPartner: latestHasPartner,
+            shownWeek: latestShown,
+            currentWeek: currentWeek,
+            previousMineKm: distances.mine,
+            previousPartnerKm: distances.partner
+        ) else { return }
+        weeklyResultTitle = WeeklyResult.title(for: kind)
+        weeklyResultDetail = WeeklyResult.distanceDetail(mine: distances.mine, partner: distances.partner)
+        pendingWeeklyResultWeek = currentWeek
+        markWeeklyResultShownIfVisible()
+    }
+
+    private func weeklyResultHasPartner() -> Bool {
+        if pairStatusReady {
+            return isPaired
+        }
+        return homeScreen?.hasPartner ?? isPaired
+    }
+
+    func setWeeklyResultSceneActive(_ active: Bool) {
+        weeklyResultSceneActive = active
+        markWeeklyResultShownIfVisible()
+    }
+
+    func markWeeklyResultShownIfVisible() {
+        guard weeklyResultSceneActive else { return }
+        guard weeklyResultTitle != nil, let week = pendingWeeklyResultWeek else { return }
+        inviteDefaults.set(week, forKey: WeeklyResultConst.shownWeekDefaultsKey)
+    }
+
+    private func lastWeekDistances(
+        now: Date,
+        pairID: Int,
+        generation: Int
+    ) async -> (mine: Double, partner: Double, weeklyResult: String?)? {
+        if skipsApi {
+            let start = WeeklyResult.previousWeekStart(now: now)
+            let end = WeeklyResult.weekStart(now: now)
+            let mine = snapshot.routes
+                .filter { $0.startedAt >= start && $0.startedAt < end }
+                .reduce(0) { $0 + $1.distanceKm }
+            let partner = snapshot.partner.weeklyDistanceKm
+            return (mine, partner, WeeklyResult.resultValue(mineKm: mine, partnerKm: partner))
+        }
+        do {
+            let summary = try await api.getHomeSummary(periodRaw: ApiConst.lastWeekPeriod)
+            guard acceptsRemoteFetch(generation) else { return nil }
+            guard acceptsPairFetch(pairID) else { return nil }
+            guard let partnerKm = summary.partner?.distance_km else { return nil }
+            return (summary.me.distance_km, partnerKm, summary.weekly_result?.rawValue)
+        } catch ApiFault.accountDeleted {
+            await clearLocalDataAfterAccountDeleted(expectedGeneration: generation)
+            return nil
+        } catch {
+            return nil
+        }
+    }
+
+    func dismissWeeklyResult() {
+        weeklyResultTitle = nil
+        weeklyResultDetail = nil
+        pendingWeeklyResultWeek = nil
     }
 
     func saveNotificationSettings(_ settings: NotificationSettings) async -> NotificationApplyResult {
@@ -1371,6 +1470,13 @@ final class AppModel: ObservableObject {
             shareURL = nil
             snapshot = fresh
             selectedTab = .home
+            weeklyResultTitle = nil
+            weeklyResultDetail = nil
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.shownWeekDefaultsKey)
+            pendingWeeklyResultWeek = nil
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.previousMineDefaultsKey)
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.previousPartnerDefaultsKey)
+            inviteDefaults.removeObject(forKey: WeeklyResultConst.storedWeekDefaultsKey)
             HealthDistanceStore.clear(defaults: inviteDefaults)
             inviteDefaults.set(Date(), forKey: HealthDistanceConst.importNotBeforeKey)
             return true
