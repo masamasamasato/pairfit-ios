@@ -81,6 +81,22 @@ enum HealthDistanceImport {
         guard authorized else { return HealthDistanceConst.connectTitle }
         return readable ? HealthDistanceConst.connectedTitle : HealthDistanceConst.unreadableTitle
     }
+
+    static func closedDays(defaults: UserDefaults) -> Set<String> {
+        HealthDistanceStore.closedDays(defaults: defaults)
+    }
+
+    static func rememberClosedDay(_ day: String, defaults: UserDefaults) {
+        HealthDistanceStore.rememberClosedDay(day, defaults: defaults)
+    }
+
+    static func closedWalks(defaults: UserDefaults) -> Set<String> {
+        HealthDistanceStore.closedWalks(defaults: defaults)
+    }
+
+    static func rememberClosedWalk(_ id: UUID, defaults: UserDefaults) {
+        HealthDistanceStore.rememberClosedWalk(id, defaults: defaults)
+    }
 }
 
 enum HealthDistanceStore {
