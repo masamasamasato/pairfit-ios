@@ -12,10 +12,11 @@ enum HealthDistanceImport {
         (km * HealthDistanceConst.kmScale).rounded() / HealthDistanceConst.kmScale
     }
 
-    static func recordCalendar(timeZone: TimeZone = .current) -> Calendar {
+    static func recordCalendar(timeZone: TimeZone = HealthDistanceConst.timeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         calendar.locale = Locale(identifier: HealthDistanceConst.posixLocale)
+        calendar.firstWeekday = HealthDistanceConst.mondayWeekday
         return calendar
     }
 

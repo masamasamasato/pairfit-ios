@@ -126,6 +126,7 @@ struct LaunchRootView: View {
                         model.setWeeklyResultSceneActive(phase == .active)
                         guard phase == .active else { return }
                         Task {
+                            await model.rescheduleNotificationsAfterBecomingActive()
                             await model.refreshPairStatus()
                             await model.prepareWeeklyResult()
                         }

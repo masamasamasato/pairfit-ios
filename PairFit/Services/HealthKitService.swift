@@ -10,7 +10,9 @@ protocol HealthStore: AnyObject {
     func requestReadAuthorization() async -> Bool
     func dailyWalkingDistanceKm(dayKey: String, notBefore: Date?) async throws -> Double?
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool)
+    func startBackgroundObserver(onUpdate: @escaping @MainActor () async -> Void)
     func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async
+    func stopBackgroundObserver()
     func stopBackgroundDelivery() async
 }
 
@@ -30,7 +32,10 @@ final class HealthKitService: HealthStore {
         UIApplication.shared.isProtectedDataAvailable
     }
 
-    static func currentWeekStart(now: Date = Date(), calendar: Calendar = .current) -> Date {
+    static func currentWeekStart(
+        now: Date = Date(),
+        calendar: Calendar = HealthDistanceImport.recordCalendar()
+    ) -> Date {
         calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now))
             ?? now.addingTimeInterval(-Double(HealthDistanceConst.importDayCount) * HealthDistanceConst.daySeconds)
     }
@@ -67,9 +72,11 @@ final class HealthKitService: HealthStore {
 
     func weeklyWalkingDistanceKm() async -> (km: Double, usedFallback: Bool) {
         // 単体テストでは許可シートを出せず、リセット成功後の読み取りが終わらない。
+        #if DEBUG
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             return (Self.fallbackWeeklyKm, true)
         }
+        #endif
         guard isAvailable else {
             return (Self.fallbackWeeklyKm, true)
         }
@@ -96,7 +103,7 @@ final class HealthKitService: HealthStore {
         }
     }
 
-    func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async {
+    func startBackgroundObserver(onUpdate: @escaping @MainActor () async -> Void) {
         guard isAvailable else { return }
         updateHandler = onUpdate
         let distanceType = HKQuantityType(.distanceWalkingRunning)
@@ -110,6 +117,12 @@ final class HealthKitService: HealthStore {
             observerQuery = query
             store.execute(query)
         }
+    }
+
+    func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async {
+        startBackgroundObserver(onUpdate: onUpdate)
+        guard isAvailable else { return }
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
         do {
             try await store.enableBackgroundDelivery(for: distanceType, frequency: HealthDistanceConst.backgroundFrequency)
         } catch {
@@ -117,12 +130,16 @@ final class HealthKitService: HealthStore {
         }
     }
 
-    func stopBackgroundDelivery() async {
+    func stopBackgroundObserver() {
         if let observerQuery {
             store.stop(observerQuery)
         }
         observerQuery = nil
         updateHandler = nil
+    }
+
+    func stopBackgroundDelivery() async {
+        stopBackgroundObserver()
         guard isAvailable else { return }
         let distanceType = HKQuantityType(.distanceWalkingRunning)
         do {
@@ -136,6 +153,11 @@ final class HealthKitService: HealthStore {
         try await withCheckedThrowingContinuation { continuation in
             let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, stats, error in
                 if let error {
+                    let nsError = error as NSError
+                    if nsError.domain == HKErrorDomain, nsError.code == HKError.errorNoData.rawValue {
+                        continuation.resume(returning: 0)
+                        return
+                    }
                     continuation.resume(throwing: error)
                     return
                 }

@@ -788,7 +788,7 @@ struct JourneyState: Codable, Equatable {
     }
 
     private static func isSameWeek(_ lhs: Date, _ rhs: Date) -> Bool {
-        let calendar = Calendar.current
+        let calendar = HealthDistanceImport.recordCalendar()
         return calendar.component(.yearForWeekOfYear, from: lhs) == calendar.component(.yearForWeekOfYear, from: rhs)
             && calendar.component(.weekOfYear, from: lhs) == calendar.component(.weekOfYear, from: rhs)
     }

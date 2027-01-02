@@ -27,14 +27,22 @@ private final class FakeHealthStore: HealthStore {
         (dailyKm ?? 0, false)
     }
 
+    func startBackgroundObserver(onUpdate: @escaping @MainActor () async -> Void) {
+        self.onUpdate = onUpdate
+    }
+
     func startBackgroundDelivery(onUpdate: @escaping @MainActor () async -> Void) async {
         startCount += 1
-        self.onUpdate = onUpdate
+        startBackgroundObserver(onUpdate: onUpdate)
+    }
+
+    func stopBackgroundObserver() {
+        onUpdate = nil
     }
 
     func stopBackgroundDelivery() async {
         stopCount += 1
-        onUpdate = nil
+        stopBackgroundObserver()
     }
 
     func emitUpdate() async {
@@ -150,6 +158,7 @@ final class HealthBackgroundTests: XCTestCase {
         snapshot.hasCompletedOnboarding = true
         try await sync.saveSnapshot(snapshot)
         let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        AccountDeleteCredentialStore.clear()
         let inputData8 = AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
         inputData8.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
         await inputData8.prepareHealthBackgroundDeliveryForLaunch()
@@ -162,6 +171,7 @@ final class HealthBackgroundTests: XCTestCase {
         XCTAssertTrue(inputData9.contains("UIApplicationDelegateAdaptor"))
         XCTAssertTrue(inputData9.contains("didFinishLaunchingWithOptions"))
         XCTAssertTrue(inputData9.contains("prepareHealthBackgroundDeliveryForLaunch"))
+        XCTAssertTrue(inputData9.contains("startHealthObserverForLaunch"))
     }
 
     @MainActor
@@ -203,6 +213,7 @@ final class HealthBackgroundTests: XCTestCase {
         ]
         try await sync.saveSnapshot(snapshot)
         let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        AccountDeleteCredentialStore.clear()
         let inputData12 = AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
         inputData12.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
         await inputData12.prepareHealthBackgroundDeliveryForLaunch()
@@ -282,6 +293,77 @@ final class HealthBackgroundTests: XCTestCase {
     }
 
     @MainActor
+    func testケース17_リセットが失敗したときバックグラウンド配信を再開することを確認する() async throws {
+        let store = FakeHealthStore()
+        let inputData17 = try Self.makeModel(store: store)
+        inputData17.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HealthBackgroundFailingURLProtocol.self]
+        inputData17.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData17.snapshot.hasCompletedOnboarding = true
+        inputData17.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData17.startHealthBackgroundDeliveryIfNeeded()
+        inputData17.resetAllJourneyCourses()
+        for _ in 0..<80 where store.startCount < 2 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertGreaterThan(store.stopCount, 0)
+        XCTAssertGreaterThan(store.startCount, 1)
+    }
+
+    @MainActor
+    func testケース18_起動時の同期が失敗したときあとで送る印を付けることを確認する() async throws {
+        let store = FakeHealthStore()
+        let inputData18 = try Self.makeModel(store: store)
+        inputData18.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [HealthBackgroundFailingURLProtocol.self]
+        inputData18.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData18.snapshot.hasCompletedOnboarding = true
+        inputData18.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData18.refreshHealthDistance()
+        XCTAssertTrue(inputData18.inviteDefaults.bool(forKey: HealthDistanceConst.backgroundPendingKey))
+    }
+
+    @MainActor
+    func testケース19_一日も読めなかったとき前回の週距離を残すことを確認する() async throws {
+        let store = FakeHealthStore()
+        store.dailyKm = nil
+        let inputData19 = try Self.makeModel(store: store)
+        inputData19.snapshot.hasCompletedOnboarding = true
+        inputData19.snapshot.myWeeklyDistanceKm = 4.2
+        inputData19.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData19.refreshHealthDistance()
+        XCTAssertEqual(inputData19.snapshot.myWeeklyDistanceKm, 4.2)
+    }
+
+    @MainActor
+    func testケース20_400になった日は同じ同期で残りを送り次の同期で送り直すことを確認する() async throws {
+        WalkingRetryURLProtocol.reset()
+        let dayKeys = HealthDistanceImport.recentDayKeys()
+        let badDay = try XCTUnwrap(dayKeys.first)
+        WalkingRetryURLProtocol.badDay = badDay
+        let store = FakeHealthStore()
+        let inputData20 = try Self.makeModel(store: store)
+        inputData20.forcesApiForTests = true
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [WalkingRetryURLProtocol.self]
+        inputData20.replaceAPIForTests(PairFitClient(session: URLSession(configuration: configuration)))
+        inputData20.snapshot.hasCompletedOnboarding = true
+        inputData20.inviteDefaults.set(true, forKey: HealthDistanceConst.authorizedDefaultsKey)
+        await inputData20.refreshHealthDistance()
+        let firstPuts = WalkingRetryURLProtocol.walkingDays
+        XCTAssertTrue(firstPuts.contains(badDay))
+        for key in dayKeys.dropFirst() {
+            XCTAssertTrue(firstPuts.contains(key), key)
+        }
+        WalkingRetryURLProtocol.badDay = nil
+        WalkingRetryURLProtocol.clearWalkingDays()
+        await inputData20.refreshHealthDistance()
+        XCTAssertTrue(WalkingRetryURLProtocol.walkingDays.contains(badDay))
+    }
+
+    @MainActor
     private static func makeModel(store: FakeHealthStore) throws -> AppModel {
         let suite = "health-background-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -290,6 +372,7 @@ final class HealthBackgroundTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let sync = LocalCoupleSyncService(fileURL: folder.appendingPathComponent("couple-snapshot.json"))
         let photos = SpotPhotoStore(directory: folder.appendingPathComponent("photos", isDirectory: true))
+        AccountDeleteCredentialStore.clear()
         return AppModel(sync: sync, photoStore: photos, inviteDefaults: defaults, healthKit: store)
     }
 
@@ -299,4 +382,62 @@ final class HealthBackgroundTests: XCTestCase {
             .deletingLastPathComponent()
             .appendingPathComponent("PairFit/PairFitApp.swift")
     }
+}
+
+private final class WalkingRetryURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var storedWalkingDays: [String] = []
+    static var badDay: String?
+
+    static var walkingDays: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedWalkingDays
+    }
+
+    static func reset() {
+        lock.lock()
+        storedWalkingDays = []
+        badDay = nil
+        lock.unlock()
+    }
+
+    static func clearWalkingDays() {
+        lock.lock()
+        storedWalkingDays = []
+        lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        let isWalking = path.contains(ApiConst.walkingDistancesPath + "/")
+        let day = request.url?.lastPathComponent ?? ""
+        Self.lock.lock()
+        if isWalking {
+            Self.storedWalkingDays.append(day)
+        }
+        let reject = isWalking && day == Self.badDay
+        Self.lock.unlock()
+        let status = reject ? ApiConst.badRequestStatus : (isWalking ? ApiConst.okStatus : 500)
+        let body: String
+        if isWalking, !reject {
+            body = #"{"recorded_date":"\#(day)","distance_km":2.4,"source":"healthkit","updated_at":"2027-01-02T00:00:00Z"}"#
+        } else {
+            body = #"{"code":"UNHANDLED","message":"未処理"}"#
+        }
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "http://localhost")!,
+            statusCode: status,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

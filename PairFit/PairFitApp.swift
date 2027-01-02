@@ -9,6 +9,7 @@ final class PairFitAppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        model.startHealthObserverForLaunch()
         Task { @MainActor in
             await model.prepareHealthBackgroundDeliveryForLaunch()
         }
